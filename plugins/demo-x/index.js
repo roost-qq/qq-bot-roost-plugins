@@ -41,6 +41,7 @@
  *   §6 富媒体       rich / menu / stream：Markdown、可点菜单、流式
  *   §7 事件与会话   listen / ask / push：被动关键词、中间件、多轮、主动额度
  *   §8 面板与工具   panel / tool / sched：运行数据、页面、路由、AI 工具、定时任务
+ *                  页面也是「主题适配样板」——见 buildDemoPage()，用注入变量跟随深浅色与主色
  *   §9 边界         limits / perm：权限、平台限制、发布自查清单
  *
  * 聊天里也能看：/demo start 是分步教程，/demo skeleton 是两段可复制的完整模块，
@@ -109,6 +110,97 @@ function refresh(ctx) {
       `加载于：${new Date(s.startedAt ?? Date.now()).toLocaleString('zh-CN')}`,
     ].join('\n'),
   });
+}
+
+/**
+ * 面板页面（registerPage）的 HTML —— 也是「插件页怎么适配主题」的完整样板。
+ *
+ * 面板把当前外观通过 iframe 地址交给插件页，并在页面最前面注入：
+ *   1. web/theme-vars.css 的全套 CSS 变量（--panel / --text / --primary / --border …）；
+ *   2. 当前明暗与配色写成的 data-* 属性（data-theme / data-palette / data-bg …）。
+ * 所以下面**不写死任何颜色**：用变量就自动跟随主题、自定义主色和背景图玻璃；
+ * 想改某一处，就写自己的 CSS 覆盖同名变量或直接用具体值——插件 CSS 优先于注入的。
+ *
+ * 关键：body 用 `background: var(--panel)` 而不是 transparent，卡片用 --panel-2。
+ * 这样开背景图时注入的半透明 --panel 会透出磨砂效果，跟面板卡片一致。
+ */
+function buildDemoPage() {
+  return `<!doctype html>
+<meta charset="utf-8">
+<style>
+  /* 1) 跟随宿主：字体、间距、颜色全用注入的变量，深浅色和玻璃自动适配 */
+  body {
+    margin: 0; padding: 18px;
+    font: 14px/1.7 var(--sans, system-ui, sans-serif);
+    color: var(--text, #251d19);
+    background: var(--panel, transparent);
+  }
+  h3 { margin: 0 0 6px; font-size: 16px; color: var(--text, inherit); }
+  p { margin: 6px 0; color: var(--text-2, inherit); }
+  code { background: var(--panel-2, rgba(128,128,128,.1)); padding: 1px 5px; border-radius: 4px; }
+  .card {
+    margin-top: 14px; padding: 12px 14px; border-radius: var(--radius, 9px);
+    border: 1px solid var(--border, rgba(128,128,128,.22));
+    background: var(--panel-2, transparent);
+  }
+  .card h4 { margin: 0 0 8px; font-size: 13px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+  .stat { padding: 8px 10px; border-radius: var(--radius-sm, 6px); background: var(--panel-3, transparent); }
+  .stat b { display: block; font-size: 18px; color: var(--primary, inherit); font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12px; color: var(--muted, inherit); }
+  .btn {
+    display: inline-block; margin-top: 10px; padding: 5px 12px; cursor: pointer;
+    border: 1px solid var(--primary-border, transparent); border-radius: var(--radius-sm, 6px);
+    background: var(--primary, #888); color: var(--primary-ink, #fff);
+  }
+
+  /* 2) 插件自己写：单独一块用固定色，不受宿主配色影响。
+     演示「也可以用宿主配色，也可以自己写」——注入变量只是默认值。 */
+  .custom {
+    margin-top: 14px; padding: 12px 14px; border-radius: var(--radius, 9px);
+    background: #1f2937; color: #f9fafb; border: 1px solid #374151;
+  }
+  .custom h4 { margin: 0 0 8px; font-size: 13px; color: #fbbf24; }
+  .custom p { color: #d1d5db; }
+</style>
+<h3>演示插件 · 主题适配样板</h3>
+<p>这个页面用的是面板注入的主题变量：深浅色、自定义主色、背景图玻璃都会自动跟随。</p>
+<div class="card">
+  <h4>运行数据（来自 <code>GET /stats</code> 接口）</h4>
+  <div class="stats" id="stats"><span>加载中…</span></div>
+  <button class="btn" id="refresh">刷新数据</button>
+</div>
+<div class="custom">
+  <h4>插件自定义配色</h4>
+  <p>这一块写死了颜色，不跟随宿主主题——插件 CSS 可以覆盖注入的默认值。</p>
+</div>
+<script>
+  // 面板把页面令牌和当前机器人拼在 iframe 地址上，转发给自己的接口才能拿到正确数据。
+  const sp = new URLSearchParams(location.search);
+  const q = new URLSearchParams();
+  if (sp.get('pt')) q.set('pt', sp.get('pt'));
+  else if (sp.get('key')) q.set('key', sp.get('key'));
+  if (sp.get('bot')) q.set('bot', sp.get('bot'));
+  const qs = q.toString() ? '?' + q.toString() : '';
+
+  const box = document.getElementById('stats');
+  function load() {
+    fetch('/api/plugins/demo-x/stats' + qs)
+      .then((r) => r.json())
+      .then((d) => {
+        const data = d.data || d;
+        box.innerHTML = [
+          ['演示命令', data.commands], ['定时器滴答', data.ticks],
+          ['收到消息', data.seen], ['关键词命中', data.listened],
+        ].map(([label, value]) =>
+          '<div class="stat"><b>' + (value ?? 0) + '</b><span>' + label + '</span></div>'
+        ).join('');
+      })
+      .catch((e) => { box.textContent = '读取失败：' + (e.message || e); });
+  }
+  document.getElementById('refresh').addEventListener('click', load);
+  load();
+</script>`;
 }
 
 /** 教程章节：/demo help 的目录和 ctx.menu 的分组共用同一份，不会两处不同步 */
@@ -618,6 +710,10 @@ const DEMOS = {
           '页面在 iframe 里渲染，路由挂在 /api/plugins/demo-x/r... 下，鉴权复用面板那套；',
           '插件卸载时页面、路由、中间件、定时任务、工具都会被框架清掉。',
           '运行数据也可以不推，改成在插件导出里写 dashboard() 每次现算，二选一。',
+          '',
+          '主题适配：页面用 var(--panel)/var(--text)/var(--primary) 等注入变量，',
+          '深浅色、自定义主色、背景图玻璃都自动跟随；要改某处就写自己的 CSS 覆盖。',
+          '完整样板见本文件 buildDemoPage()。',
         ].join('\n'),
       );
     },
@@ -798,11 +894,8 @@ export default {
       s.pageKey = ctx.registerPage({
         key: 'stats',
         label: '演示数据',
-        html:
-          '<div style="font:14px/1.7 system-ui;padding:16px">' +
-          '<h3>演示插件</h3><p>这是 ctx.registerPage 注册的页面。</p>' +
-          '<p>数据来自 ctx.registerRoute 注册的 GET /stats 接口。</p>' +
-          '</div>',
+        // 完整样板见文件顶部的 buildDemoPage()：用宿主主题变量、跟随玻璃、也能自己覆盖
+        html: buildDemoPage(),
       });
     }
     if (typeof ctx.registerRoute === 'function') {
