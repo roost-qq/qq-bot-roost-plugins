@@ -2,7 +2,7 @@
   "schema": 4,
   "repo": "roost-qq/qq-bot-roost-plugins",
   "branch": "main",
-  "updated": "2026-11-28",
+  "updated": "2026-11-29",
   "plugins": [
     {
       "id": "ai-native",
@@ -182,6 +182,37 @@
       "category": "游戏与娱乐",
       "sha256_v2": "cecf315c80d5dd56c9adc7fb2320659ec88e0d7d9fa1e81f922f28b3cc186bd0",
       "verified": "official"
+    },
+    {
+      "id": "douyin",
+      "name": "刷抖音",
+      "version": "1.0.0",
+      "description": "用专用浏览器刷抖音：看推荐、点赞评论，把好玩的视频分享给主人，也能看别人发来的抖音链接。",
+      "tags": [
+        "抖音",
+        "短视频",
+        "浏览器",
+        "主动推送",
+        "可配置开关"
+      ],
+      "kind": "dsh-extension",
+      "runtime": "mcp",
+      "scopes": [
+        "memory:read",
+        "memory:write",
+        "state:read",
+        "proactive:write",
+        "agent:write",
+        "message:write"
+      ],
+      "ui": {
+        "page": "ui/index.html",
+        "runtime": "inprocess"
+      },
+      "path": "plugins/douyin",
+      "sha256": "50e761a1ce68824d3287f074a41af4c271e7b23056b5c5385bb36ffd9a66fcd9",
+      "sha256_v2": "6ef79ca007db7e5d22ff2308964516a5f48c766fbc2c3997f17afb4be82f2358",
+      "category": "媒体与内容"
     },
     {
       "id": "echo",
