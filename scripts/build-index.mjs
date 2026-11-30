@@ -74,6 +74,29 @@ function field(src, key) {
   return src.match(re)?.[1] ?? '';
 }
 
+/**
+ * 读字符串数组字面量：`tags: ['示例', '入门']` / `commands: ["roll", 'rank']`。
+ *
+ * 内建插件（只有 index.js、没有 plugin.json）的 tags/commands 以前只能靠
+ * 维护者在 index.json 里手工加，而 check-index-submission 又拿「空索引 +
+ * 插件目录」的生成结果当唯一标准 —— 生成器读不到这两个字段，产出恒为 []，
+ * 于是作者一改内建插件、或手工加个标签，投稿校验就报「与插件目录不一致」。
+ * 给内建插件一个和 name/description 同级的声明入口，投稿人写进 index.js
+ * 即可通过校验。
+ *
+ * 只认纯字面量、不 eval：这是解析第三方投稿的源码，不能执行它。混用单双引号、
+ * 带尾逗号都能吃；读不到返回 []，与迁移前的行为一致（存量空值不受影响）。
+ */
+function fieldArray(src, key) {
+  const re = new RegExp(`^\\s*${key}:\\s*\\[([^\\]]*)\\]`, 'm');
+  const body = src.match(re)?.[1];
+  if (body == null) return [];
+  const out = [];
+  const item = /['"`]([^'"`]*)['"`]/g;
+  for (const m of body.matchAll(item)) out.push(m[1]);
+  return out;
+}
+
 async function readMeta(dir) {
   // 外部插件（python / go / exec）：plugin.json
   const manifest = path.join(dir, 'plugin.json');
@@ -145,9 +168,12 @@ async function readMeta(dir) {
     name: field(src, 'name') || id,
     version: field(src, 'version'),
     description: field(src, 'description'),
-    tags: [],
+    tags: fieldArray(src, 'tags'),
+    commands: fieldArray(src, 'commands'),
     frameworkVersion: field(src, 'frameworkVersion'),
     runtime: 'node',
+    /** 内部标记：内建插件的 tags/commands 以 index.js 为准，merge 后删掉 */
+    __builtin: true,
   };
 }
 
@@ -316,7 +342,19 @@ async function build() {
         for (const k of STRUCT_FIELDS) {
           if (p[k] !== undefined && p[k] !== '') out[k] = p[k];
         }
+        /**
+         * 内建插件的 tags/commands 有 index.js 这个声明源了，得以磁盘为准，
+         * 否则作者改了 index.js 再跑生成器，index.json 还留着旧标签 ——
+         * check-index-submission 的「空索引生成」就永远和提交值对不上，投稿必红。
+         * 外部插件（plugin.json）的展示字段仍是维护者手工管理、允许偏离 manifest，
+         * 所以只对 __builtin 覆盖，不动它们。
+         */
+        if (p.__builtin) {
+          out.tags = p.tags;
+          out.commands = p.commands;
+        }
       }
+      delete out.__builtin;
       /**
        * 清空判据必须看**磁盘实读的 `p`**，不能看合并结果 `out`。
        * `out` 里旧值还在（`{...old}`），`if (!out.kind)` 恒假 —— 上一版就错在这里：
@@ -331,6 +369,8 @@ async function build() {
       return out;
     })
     .map((p) => {
+      /** 内部标记不落盘 */
+      delete p.__builtin;
       /**
        * `frameworkVersion` 是可选的（插件可以不声明最低框架版本）。
        * 空值一律删掉——否则老插件留着 `""`、新插件干脆没这个键，

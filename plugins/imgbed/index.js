@@ -49,9 +49,11 @@ export function fileNameFromUrl(url) {
 export default {
   id: 'imgbed',
   name: '图床',
-  version: '0.1.0',
+  version: '0.1.1',
   description: '把图片转存到自己的图床，支持 base64 / multipart 两种上传方式',
 
+  tags: ["工具", "图床"],
+  commands: ["imgbed"],
   config: {
     /** 上传地址，留空时命令只提示怎么配 */
     endpoint: '',

@@ -260,8 +260,9 @@ function describeNetError(e, timeoutMs) {
 export default {
   id: 'pixiv-pid',
   name: 'Pixiv 发图',
-  version: '1.0.1',
+  version: '1.0.2',
   description: '群里出现「pid 12345678」就把那张 Pixiv 插画取回来发到会话，带缓存防重',
+  tags: ["Pixiv", "插画", "发图"],
   // 图文同一条依赖 replyImage 的 text 选项
   frameworkVersion: '>=0.6.13',
   priority: 40,

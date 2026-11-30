@@ -30,9 +30,11 @@
 export default {
   id: 'group-admin',
   name: '群管',
-  version: '1.1.1',
+  version: '1.1.2',
   description: '禁言、解禁、踢人、群信息（需要机器人是群管理员）',
 
+  tags: ["群管", "管理", "安全"],
+  commands: ["禁言", "解禁", "踢人", "群信息", "群管状态"],
   setup(ctx) {
     const P = ctx.prefix;
     const api = ctx.api;

@@ -13,9 +13,11 @@ const startedAt = Date.now();
 export default {
   id: 'echo',
   name: '回声',
-  version: '1.1.0',
+  version: '1.1.1',
   description: '复读机，演示命令、消息监听与面板运行数据',
 
+  tags: ["示例", "入门"],
+  commands: ["echo"],
   /**
    * 面板「运行数据」标签。
    * 写成函数就每次拉取时现算（框架有 1 秒缓存，不会打爆）；

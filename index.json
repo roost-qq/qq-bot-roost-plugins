@@ -2,12 +2,12 @@
   "schema": 4,
   "repo": "roost-qq/qq-bot-roost-plugins",
   "branch": "main",
-  "updated": "2026-11-29",
+  "updated": "2026-11-30",
   "plugins": [
     {
       "id": "ai-native",
       "name": "AI 原生对话",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "description": "直连模型（OpenAI 兼容），带人格、多话题、记忆检索、知识库与工具调用；不依赖 DSH",
       "tags": [
         "AI",
@@ -17,19 +17,19 @@
       "frameworkVersion": ">=0.8.1",
       "runtime": "node",
       "path": "plugins/ai-native",
-      "sha256": "99ada6fb4bd3016836185aeec5de33ab7a67b399a7d791d1ab56655f8a4d0382",
+      "sha256": "d739e2da79389ac380ec2a7f16dd5bb79f40d654751b727e5e90f09abe75da5b",
       "author": "tdcq9594",
       "commands": [
         "ai"
       ],
       "verified": "official",
       "category": "AI 对话",
-      "sha256_v2": "195df2dfe8e2982192c2bbc04b59803390849b4d4526d63fa33c53ed33b1b08e"
+      "sha256_v2": "5e6c96ba8e7f437c569ced19e6c484d9cc768d012d1baaf7e1cb4aec831b9e44"
     },
     {
       "id": "anime-img",
       "name": "二次元图",
-      "version": "2.0.1",
+      "version": "2.0.2",
       "description": "来张二次元图：夜轻图源拉取 → 本地缓存 → 图文同一条发到群里",
       "tags": [
         "图片",
@@ -39,7 +39,7 @@
       "frameworkVersion": ">=0.6.13",
       "runtime": "node",
       "path": "plugins/anime-img",
-      "sha256": "39b200c7c4942e718b3b20e96830a3f84a6cd4a2616c441da81e760b21b45719",
+      "sha256": "f6b45acf33cf767274beed2d9e84d2a394a210d81b3ee699c81d2df6309d22f3",
       "author": "tdcq9594",
       "commands": [
         "来张图",
@@ -50,7 +50,7 @@
       ],
       "verified": "official",
       "category": "绘图与生图",
-      "sha256_v2": "7722aca85aabeb11f8fde2bafbf79b31d667284ea4ebaf38ef4a6c2bb62b587a"
+      "sha256_v2": "bc821baf8fe5065f1e53a6334e8646f1d1df376681073249eca91fdc5c73cec9"
     },
     {
       "id": "bili",
@@ -89,7 +89,7 @@
     {
       "id": "comfy-draw",
       "name": "本地绘图 (ComfyUI)",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "发「ai绘图+一只猫」，它就用你电脑上的 ComfyUI 画出来并直接发到会话",
       "author": "haibiandefengshu",
       "path": "plugins/comfy-draw",
@@ -103,10 +103,10 @@
         "绘图"
       ],
       "runtime": "node",
-      "sha256": "5a4503b929bad82cb628227e38c2da622c5802b81a8c012ad403cb4d609b4e0b",
+      "sha256": "7d1c21c5d0af9d1e90b81b4971b5a30c099bea79722005dbed99f7412af67872",
       "frameworkVersion": ">=0.6.13",
       "category": "绘图与生图",
-      "sha256_v2": "892cbc7ec1db9460475bad25c289737fe264cff203859700c40111056e1667bf",
+      "sha256_v2": "6715b18ce4a4df85511cc20187f318fd60f1e322f987023b9f7253b8f2a1a6fd",
       "verified": "official"
     },
     {
@@ -130,7 +130,7 @@
     {
       "id": "demo-x",
       "name": "演示插件",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "description": "读完源码就能写插件：分步教程、可复制骨架、全接口可运行示例",
       "tags": [
         "示例",
@@ -138,7 +138,7 @@
       ],
       "runtime": "node",
       "path": "plugins/demo-x",
-      "sha256": "4bf67ff953f1125df51c440427f113c35940accce8fa238b6e504dc711671d3f",
+      "sha256": "5699a5ca17a8de23e5d8df813a521e0e963c886a615970d01891513b0f2f6129",
       "author": "tdcq9594",
       "commands": [
         "demo"
@@ -146,12 +146,12 @@
       "verified": "official",
       "frameworkVersion": ">=1.0.0",
       "category": "开发示例",
-      "sha256_v2": "4bf67ff953f1125df51c440427f113c35940accce8fa238b6e504dc711671d3f"
+      "sha256_v2": "5699a5ca17a8de23e5d8df813a521e0e963c886a615970d01891513b0f2f6129"
     },
     {
       "id": "dice",
       "name": "掷骰子",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "description": "演示参数解析、玩家数据持久化与关键词被动触发",
       "author": "tdcq9594",
       "path": "plugins/dice",
@@ -165,10 +165,10 @@
         "rank",
         "reset"
       ],
-      "sha256": "8dfd8c402a368655546fe4f00896a60ddde0e503885f98cf83613fb4e10647ae",
+      "sha256": "c65aeb695a06d0936294c7a082752ba1a92a23d844a2328f2164f212b08b3b46",
       "verified": "official",
       "category": "游戏与娱乐",
-      "sha256_v2": "8dfd8c402a368655546fe4f00896a60ddde0e503885f98cf83613fb4e10647ae"
+      "sha256_v2": "c65aeb695a06d0936294c7a082752ba1a92a23d844a2328f2164f212b08b3b46"
     },
     {
       "id": "douluo",
@@ -181,7 +181,8 @@
       "sha256": "964c34e58bd0dc3a35b232b525b0644ec0767138fd2a224ce9264c716dd483b0",
       "category": "游戏与娱乐",
       "sha256_v2": "cecf315c80d5dd56c9adc7fb2320659ec88e0d7d9fa1e81f922f28b3cc186bd0",
-      "verified": "official"
+      "verified": "official",
+      "commands": []
     },
     {
       "id": "douyin",
@@ -217,7 +218,7 @@
     {
       "id": "echo",
       "name": "回声",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "description": "复读机，演示命令、消息监听与面板运行数据",
       "author": "tdcq9594",
       "path": "plugins/echo",
@@ -229,15 +230,15 @@
       "commands": [
         "echo"
       ],
-      "sha256": "815d28c030aca24a36ef0386c63766560249268fa41fe9385794bf424307e0c0",
+      "sha256": "f1a0e3c289ff9e44803ef4ee251e65b28cc826b3a6c52e2d880854dc21bf9522",
       "verified": "official",
       "category": "开发示例",
-      "sha256_v2": "815d28c030aca24a36ef0386c63766560249268fa41fe9385794bf424307e0c0"
+      "sha256_v2": "f1a0e3c289ff9e44803ef4ee251e65b28cc826b3a6c52e2d880854dc21bf9522"
     },
     {
       "id": "group-admin",
       "name": "群管",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "description": "禁言、解禁、踢人、群信息（需要机器人是群管理员）",
       "tags": [
         "群管",
@@ -246,7 +247,7 @@
       ],
       "runtime": "node",
       "path": "plugins/group-admin",
-      "sha256": "3d7180b12e0aed44d78a0c3e8758dd32801e503eb106b3677f994034c5f0dfe1",
+      "sha256": "2144d236edc3fdda0a05255b842b07788d48004701b53c70d04061152fc5581a",
       "author": "tdcq9594",
       "commands": [
         "禁言",
@@ -257,7 +258,7 @@
       ],
       "verified": "official",
       "category": "群管与效率",
-      "sha256_v2": "3d7180b12e0aed44d78a0c3e8758dd32801e503eb106b3677f994034c5f0dfe1"
+      "sha256_v2": "2144d236edc3fdda0a05255b842b07788d48004701b53c70d04061152fc5581a"
     },
     {
       "id": "hello-py",
@@ -308,7 +309,7 @@
     {
       "id": "imgbed",
       "name": "图床",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "把图片转存到自己的图床，支持 base64 / multipart 两种上传方式",
       "tags": [
         "工具",
@@ -316,19 +317,19 @@
       ],
       "runtime": "node",
       "path": "plugins/imgbed",
-      "sha256": "955e76ee37a3c78534c990147cee99bac95a245c1dcd50494a8a52d291cfcdc2",
+      "sha256": "52381881b7b3b93e25bbfa47e2484389de4127e93cf935656edae029d6d0c15e",
       "author": "tdcq9594",
       "commands": [
         "imgbed"
       ],
       "verified": "official",
       "category": "媒体与内容",
-      "sha256_v2": "955e76ee37a3c78534c990147cee99bac95a245c1dcd50494a8a52d291cfcdc2"
+      "sha256_v2": "52381881b7b3b93e25bbfa47e2484389de4127e93cf935656edae029d6d0c15e"
     },
     {
       "id": "jm-comic",
       "name": "禁漫下载",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "群里发禁漫 ID（jm123456 / 18comic 链接），后台下载整本、还原竖切打乱、合成 PDF 并发回会话",
       "author": "haibiandefengshu",
       "path": "plugins/jm-comic",
@@ -342,16 +343,16 @@
         "jm"
       ],
       "runtime": "node",
-      "sha256": "fb6e8f0d8a9952345f41581d312f29b90704dd061babb5f6228cebdef748d227",
+      "sha256": "dcfb25fd97c8d52c485e80bb472462ee6dda332cf54f8b3b24c99d283f881a26",
       "frameworkVersion": ">=0.6.13",
       "category": "媒体与内容",
-      "sha256_v2": "184ebc3a5b09541d9c892d92c5a122f82c072e61d176b140748038c0f751180d",
+      "sha256_v2": "c6f2b711b857ead74f61c4b767e0310d2b9e6c5ef230294154f241796977eeb2",
       "verified": "official"
     },
     {
       "id": "kun",
       "name": "养鲲",
-      "version": "4.1.4",
+      "version": "4.1.5",
       "description": "开局一条鲲，进化全靠吞：养成、道具、拍卖行、BOSS、群主互动（24 个命令）；玩法设计来自 Agam《简单的养鲲游戏》(CQP, 2020)",
       "author": "tdcq9594",
       "path": "plugins/kun",
@@ -400,11 +401,11 @@
         "当前游戏",
         "报名"
       ],
-      "sha256": "9ddcbd0d257afb6ca25f20d31caa0fd256eb6b6acc8fcd3969bc17d2022eaa8a",
+      "sha256": "4be95cf7808fbe5013da80ceaf1c73961f5a0c1f3f26028884672a38f7c95751",
       "frameworkVersion": ">=0.6.0",
       "verified": "official",
       "category": "游戏与娱乐",
-      "sha256_v2": "a87a7791c397cf4aeee62b4f600eedd1733adc7d2616c9349171f4af28d48625"
+      "sha256_v2": "f6717c49882f4a27c799488d7a9ce037ec0ae5cbcfd5eea460535e19a72aa972"
     },
     {
       "id": "media-parser",
@@ -417,12 +418,14 @@
       "path": "plugins/media-parser",
       "sha256": "a94c88feef34b9cb3e6993da59de310604c80f08a67d8a9d805346af7c82198a",
       "sha256_v2": "bde7616e5956545e5d8e3b16782a696d456caa928b143a65c759a574bd13816f",
-      "verified": "official"
+      "verified": "official",
+      "commands": [],
+      "category": "媒体与内容"
     },
     {
       "id": "media-vision",
       "name": "识图与看视频",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "视频抽帧、大图压小，让会回话的 AI 真能看清消息里的图和视频",
       "author": "haibiandefengshu",
       "path": "plugins/media-vision",
@@ -437,10 +440,10 @@
         "识图"
       ],
       "runtime": "node",
-      "sha256": "b8bd22f91d7ae64c847a7bd9428f7d62330360e92979cbf9889e3076ab3afe4d",
+      "sha256": "1b3ab5e9bfecdc082aedda100fc80dad9c7d7ff23eef1b4cbb3017c4ff111dc0",
       "frameworkVersion": ">=0.6.13",
       "category": "媒体与内容",
-      "sha256_v2": "06e6aa9790236ca43344c60a1d6c70dec95842e68c5f84d9d078f0745c1f8635",
+      "sha256_v2": "7ce7726fbeb7a8cf6bfc0e179a9aaf067596dd804a39b75b37631db9f10f75c7",
       "verified": "official"
     },
     {
@@ -453,7 +456,8 @@
       "path": "plugins/novel-chat",
       "sha256": "9845461e278270bedd9bce0172d67dc37153700a71679de445ad3c084f35a658",
       "sha256_v2": "fc4caaac69ab1a3c77c674965b6f6ba6402ce06e7a58d1c2c74ce3044f57d9db",
-      "category": "AI 对话"
+      "category": "AI 对话",
+      "commands": []
     },
     {
       "id": "novel-writer",
@@ -516,7 +520,7 @@
     {
       "id": "persona-scope",
       "name": "rp人设",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "description": "给指定的人（如主人）单独换一套人设卡，支持正则条件分支；其他人仍是原人设",
       "author": "haibiandefengshu",
       "path": "plugins/persona-scope",
@@ -530,10 +534,10 @@
         "人设"
       ],
       "runtime": "node",
-      "sha256": "76edd707e1fbeec30f21e99c54736173b98f4917d0b654d3344d747b7bbf699f",
+      "sha256": "4c3c8a8c90ae74dde4830c979a691577e12d813132c3ff2d0c417a5b1286287a",
       "frameworkVersion": ">=0.6.18",
       "category": "人格与人设",
-      "sha256_v2": "bac880ff01cb22dc8a471fb00f3c734b8602d9f7851a2a2ba5f431d65f981f68",
+      "sha256_v2": "812c87caf3ee84a9c0b86b078a58db3c395c4716ae99df017d457260eea66966",
       "verified": "official"
     },
     {
@@ -562,7 +566,7 @@
     {
       "id": "pixiv-pid",
       "name": "Pixiv 发图",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "群里出现「pid 12345678」就把那张 Pixiv 插画取回来发到会话，带缓存防重",
       "author": "haibiandefengshu",
       "path": "plugins/pixiv-pid",
@@ -572,16 +576,17 @@
         "发图"
       ],
       "runtime": "node",
-      "sha256": "31907c937f2fbfe90272e12bcfd5f9a14bbb203cb8116ce410422a130455f0b2",
+      "sha256": "a4a5253102119de7991ad074317c3c192a92305b8678a3daec9bb31de8ae3e03",
       "frameworkVersion": ">=0.6.13",
       "category": "绘图与生图",
-      "sha256_v2": "d4479feed39b780b68b98091ec9b788c20646cd24b539b0f7be54c6cb7ce50b8",
-      "verified": "official"
+      "sha256_v2": "16492c41dacb1fd2ef22d595fc19f3212b91b312304bf75c6ccd24906e7f3bb8",
+      "verified": "official",
+      "commands": []
     },
     {
       "id": "render",
       "name": "图片渲染",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "把文字画成图片（需要可选依赖 @napi-rs/canvas）",
       "tags": [
         "工具",
@@ -589,14 +594,14 @@
       ],
       "runtime": "node",
       "path": "plugins/render",
-      "sha256": "119f21a5146d08d2bcfc8bd2dda481aa35d2bb2400fb2b186630ce01ad48ce55",
+      "sha256": "35a4e12e89f190a25a9af695f2a38569d4813a2604bb063f9d718e4f95ea4ea5",
       "author": "tdcq9594",
       "commands": [
         "card"
       ],
       "verified": "official",
       "category": "媒体与内容",
-      "sha256_v2": "119f21a5146d08d2bcfc8bd2dda481aa35d2bb2400fb2b186630ce01ad48ce55"
+      "sha256_v2": "35a4e12e89f190a25a9af695f2a38569d4813a2604bb063f9d718e4f95ea4ea5"
     },
     {
       "id": "sticker-reply",
@@ -632,7 +637,7 @@
     {
       "id": "trpg-forwarder",
       "name": "跑团转发器",
-      "version": "0.6.5",
+      "version": "0.6.6",
       "description": "把群消息桥给本机 dsh-trpg，再把骰点与剧情直发回群；单独装它不会回复",
       "author": "haibiandefengshu",
       "path": "plugins/trpg-forwarder",
@@ -646,10 +651,10 @@
         "trpg"
       ],
       "runtime": "node",
-      "sha256": "bf33b5fbd2e211c5fc55ec47afe746e140955d6163b8b12535f55af77a9f8770",
+      "sha256": "57c4b372f7610fb5804a2ed582f0e5666e0d21b16d93efe208650d55015f6c11",
       "frameworkVersion": ">=1.0.0",
       "category": "游戏与娱乐",
-      "sha256_v2": "777ec3168b25a6737125e3b6326a8fec5a0b8fe28fe609a9096aeb0ac61d9553",
+      "sha256_v2": "69ab1ed18ffeb181a49f82b48034464d54c6df22e1a2e0634c8a0546d7220268",
       "verified": "official"
     },
     {
@@ -670,12 +675,13 @@
         "page": "page.html",
         "runtime": "inprocess"
       },
-      "verified": "official"
+      "verified": "official",
+      "category": "人格与人设"
     },
     {
       "id": "weather-card",
       "name": "天气播报",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "问「上海天气」「今天天气怎么样」就回一张天气卡图片，支持多地区、四大天气源与每日定时播报",
       "author": "haibiandefengshu",
       "path": "plugins/weather-card",
@@ -689,11 +695,24 @@
         "天气"
       ],
       "runtime": "node",
-      "sha256": "44f36d30482b3ef0b71005ef896be062559b5bd53198a2f8cc7c52df3e875df4",
+      "sha256": "0910fe80208373037cd67e70f92e1a5e5184a81cd96d843b5ab0b8fc6936e031",
       "frameworkVersion": ">=0.8.6",
       "category": "群管与效率",
-      "sha256_v2": "ff433bccc80a43cbcd4aba22b7560833b1578f87af13d74699dc6ad574df8747",
+      "sha256_v2": "3c2a375f1400f7e789d3c221c7c3511a055b689ea69179f5e3511cc53d37554e",
       "verified": "official"
+    },
+    {
+      "id": "yunzai-compat",
+      "name": "Yunzai 兼容层",
+      "version": "0.4.0",
+      "description": "直接运行原版 Yunzai 插件（miao-plugin / ZZZ-Plugin 等），带插件管理页面",
+      "tags": [],
+      "commands": [],
+      "runtime": "node",
+      "path": "plugins/yunzai-compat",
+      "sha256": "445ba55dbbbe3a82caa0396dbb523318212b1c7083ea0fbc0d6ad7d7efcd46b8",
+      "sha256_v2": "29cdc7bb7dc28d28168dd17149d7004dd9504c73c7db15cd2f38fedf42819d63",
+      "category": "开发示例"
     }
   ],
   "deps": [

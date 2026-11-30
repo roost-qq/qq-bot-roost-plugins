@@ -55,8 +55,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export default {
   id: 'anime-img',
   name: '二次元图',
-  version: '2.0.1',
+  version: '2.0.2',
   description: '来张二次元图：夜轻图源拉取 → 本地缓存 → 图文同一条发到群里',
+  tags: ["图片", "二次元", "娱乐"],
+  commands: ["来张图", "二次元", "acg", "图库", "清图库"],
   // 图文同一条依赖框架 replyImage 的 text 选项（0.6.13 起）
   frameworkVersion: '>=0.6.13',
 

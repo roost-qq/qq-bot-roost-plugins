@@ -41,9 +41,11 @@ function wrapText(text, maxWidth, measure) {
 export default {
   id: 'render',
   name: '图片渲染',
-  version: '0.1.0',
+  version: '0.1.1',
   description: '把文字画成图片（需要可选依赖 @napi-rs/canvas）',
 
+  tags: ["工具", "图片"],
+  commands: ["card"],
   config: {
     width: 720,
     /** 内边距 */

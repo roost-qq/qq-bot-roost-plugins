@@ -313,9 +313,11 @@ function fixedSize(n) {
 export default {
   id: 'media-vision',
   name: '识图与看视频',
-  version: '1.0.1',
+  version: '1.0.2',
   shortDesc: '把视频抽成帧、把过大的图压小，让 AI 真的看见图和视频',
   description: '视频抽帧、大图压小，让会回话的 AI 真能看清消息里的图和视频',
+  tags: ["识图", "视频", "抽帧", "ffmpeg", "多模态"],
+  commands: ["识图"],
   icon: '👁️',
   frameworkVersion: '>=0.6.13',
   /** 排在 ai-chat（-100）之前没关系——中间件是先于所有监听器跑的，这里只影响同优先级的顺序 */

@@ -34,8 +34,10 @@ const stats = {
 export default {
   id: 'ai-native',
   name: 'AI 原生对话',
-  version: '0.8.0',
+  version: '0.8.1',
   description: '直连模型（OpenAI 兼容）：人格 + 多话题 + 三层记忆 + 知识库（可选向量）+ 工具调用，不依赖 DSH',
+  tags: ["AI", "对话", "LLM"],
+  commands: ["ai"],
   shortDesc: '直连模型的群聊 AI：人格 + 三层记忆 + 知识库',
   frameworkVersion: '>=0.8.1',
 

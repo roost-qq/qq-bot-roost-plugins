@@ -43,7 +43,7 @@ import { renderHtmlToPng, findBrowser } from './lib/render.js';
  * 版本号必须是字面量，不能写成 `version: VERSION` ——
  * scripts/check-versions.mjs 用正则读源码，引用常量读不到。升版本要同步改两处。
  */
-export const VERSION = '1.0.3';
+export const VERSION = '1.0.4';
 
 const MAX_REGIONS = 6;
 const PASSIVE_WINDOW_MS = 5 * 60 * 1000;
@@ -343,10 +343,12 @@ const configSchema = {
 export default {
   id: 'weather-card',
   name: '天气播报',
-  version: '1.0.3', // 必须是字面量，与上面的 VERSION 同步
+  version: '1.0.4', // 必须是字面量，与上面的 VERSION 同步
   shortDesc: '问一句「上海天气」回一张天气卡，可定时播报',
   // 市场索引要求 description 一句话、不超过 60 字；详细说明留在 README
   description: '问「上海天气」「今天天气怎么样」就回一张天气卡图片，支持多地区、四大天气源与每日定时播报',
+  tags: ["天气", "播报", "图片卡片", "定时"],
+  commands: ["天气"],
   icon: '🌤️',
   /**
    * `ctx.registerTool`（跨插件 AI 工具）是 **0.8.6** 才引入的（RELEASE_NOTES: v0.8.6）。

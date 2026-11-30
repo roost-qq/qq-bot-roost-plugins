@@ -263,6 +263,26 @@ plugins/<插件id>/
 | `tags` | | 分类标签 |
 | `commands` | | 主要命令名，方便用户检索 |
 
+**tags / commands 改哪**：外部插件（带 `plugin.json`）写进 `plugin.json`；
+内建插件（只有 `index.js`）在默认导出里加同名字面量：
+
+```js
+export default {
+  id: 'my-plugin',
+  name: '我的插件',
+  version: '1.0.0',
+  description: '一句话说清它能干什么',
+  tags: ['工具', '示例'],
+  commands: ['mycmd'],
+  // ...
+};
+```
+
+然后跑 `node scripts/build-index.mjs` 把生成结果一起提交。
+**不要只手改 `index.json`**——`check-index-submission.mjs` 会用「空索引 + 插件目录」
+重新生成做比对，手改的标签会被判「与插件目录不一致」，投稿 CI 变红。
+存量内建插件的标签已迁进各自的 `index.js`，读不到时退回空数组，与迁移前一致。
+
 > `credits` / `addedAt` / `contributors` 是已退役的旧流程字段，投稿人不要填；
 > 它们只作为维护者字段在校验脚本里保留识别，索引里不再出现。
 

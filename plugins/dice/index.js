@@ -8,9 +8,11 @@
 export default {
   id: 'dice',
   name: '掷骰子',
-  version: '1.2.1',
+  version: '1.2.2',
   description: '演示参数解析、玩家数据持久化与关键词被动触发',
 
+  tags: ["示例", "入门"],
+  commands: ["roll", "rank", "reset"],
   /** @param {RoostCtx} ctx */
   setup(ctx) {
     // 定义本插件自己的权限等级。

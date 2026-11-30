@@ -141,10 +141,12 @@ const sleep = (ms) =>
 export default {
   id: 'jm-comic',
   name: '禁漫下载',
-  version: '1.0.0',
+  version: '1.0.1',
   icon: '📚',
   shortDesc: '发「jm123456」就把这本漫画下好、还原、合成 PDF 发回会话',
   description: '群里发禁漫 ID（jm123456 / 18comic 链接），后台下载整本、还原竖切打乱、合成 PDF 并发回会话',
+  tags: ["漫画", "下载", "PDF", "18comic"],
+  commands: ["jm"],
   frameworkVersion: '>=0.6.13',
   priority: 60,
   config: {

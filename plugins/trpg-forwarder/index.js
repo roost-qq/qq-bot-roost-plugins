@@ -19,7 +19,7 @@
  * 和 scripts/build-index.mjs 都用正则读源码，引用常量读不到 → 索引写不进版本号、
  * CI 判红。升版本要同步改两处，`test/smoke.test.mjs` 会断言一致。
  */
-const VERSION = '0.6.5';
+const VERSION = '0.6.6';
 
 const DEFAULTS = {
   enabled: true,
@@ -36,11 +36,13 @@ const DEFAULTS = {
 export default {
   id: 'trpg-forwarder',
   name: '跑团转发器',
-  version: '0.6.5', // 必须是字面量，与上面的 VERSION 同步
+  version: '0.6.6', // 必须是字面量，与上面的 VERSION 同步
   shortDesc: '把群消息桥给本机的 dsh-trpg，再把它的骰子与剧情直发回群',
   // 市场列表只读这一行，硬要求「一句话、不超过 60 字」；多行长文会让插件市场
   // 里糊一大段说明（build-index.mjs 会原样灌进索引）。详细说明留在 README。
   description: '把群消息桥给本机 dsh-trpg，再把骰点与剧情直发回群；单独装它不会回复',
+  tags: ["跑团", "TRPG", "转发", "DSH"],
+  commands: ["trpg"],
   icon: '🎲',
   frameworkVersion: '>=1.0.0',
   supportPlatforms: ['group'],

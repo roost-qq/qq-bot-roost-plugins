@@ -46,7 +46,7 @@ import {
  * CI 会直接判「读不到 version」，索引也生成不出来。所以这里升版本要同步改那一处，
  * test/basic.mjs 会断言两者一致，改漏了本地测试就红。
  */
-export const VERSION = '1.0.3';
+export const VERSION = '1.0.4';
 
 /** 官方群聊被动回复窗口：从收到消息算起 5 分钟，超了就只能走主动额度。 */
 const PASSIVE_WINDOW_MS = 5 * 60 * 1000;
@@ -452,11 +452,13 @@ const defaultConfig = {
 export default {
   id: 'comfy-draw',
   name: '本地绘图 (ComfyUI)',
-  version: '1.0.3', // 必须是字面量，与上面的 VERSION 同步（test/basic.mjs 会断言）
+  version: '1.0.4', // 必须是字面量，与上面的 VERSION 同步（test/basic.mjs 会断言）
   // 市场列表只读 description，且要求「一句话、不超过 60 字」——详细说明留在 README，
   // 这里放长文会让插件市场里出现一大段介绍（build-index.mjs 会原样灌进索引）。
   shortDesc: '用本机 ComfyUI 出图并发到群里',
   description: '发「ai绘图+一只猫」，它就用你电脑上的 ComfyUI 画出来并直接发到会话',
+  tags: ["AI 绘图", "ComfyUI", "本地", "出图"],
+  commands: ["绘图"],
   icon: '🎨',
   frameworkVersion: '>=0.6.13',
   priority: 20,

@@ -35,7 +35,7 @@ import {
 import { buildPresetsPage, buildCardsPage } from './lib/page.js';
 import { EXAMPLE_CARD } from './lib/example-card.js';
 
-export const VERSION = '1.3.1';
+export const VERSION = '1.3.2';
 
 /** 人设块在正文里的定位标记，别的插件/日志靠它识别 */
 export const MARK = BLOCK_OPEN;
@@ -84,9 +84,11 @@ export function readCfg(ctx) {
 export default {
   id: 'persona-scope',
   name: 'rp人设',
-  version: '1.3.1', // 必须是字面量，与上面的 VERSION 同步
+  version: '1.3.2', // 必须是字面量，与上面的 VERSION 同步
   shortDesc: '对指定的人换一套人格，别人不受影响。rp向插件，建议相对懂rp再玩',
   description: '给指定的人（如主人）单独换一套人设卡，支持正则条件分支；其他人仍是原人设',
+  tags: ["人设", "RP", "条件分支", "分人"],
+  commands: ["人设"],
   icon: '🎭',
   /**
    * 面板卡片的 REST 接口用了 `ctx.registerRoute`（0.6.18 才有），
