@@ -1,0 +1,2613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yunzai 插件管理</title>
+<style>
+/*
+ * 配色**全部用宿主注入的变量**（web/theme-vars.css）：
+ *   --bg / --panel / --panel-2 / --panel-3 / --border / --text / --text-2
+ *   --muted / --primary / --primary-ink / --ok / --warn / --err
+ *   --radius / --shadow / --sans / --mono
+ *
+ * 两条硬规则，改样式前先读：
+ *   1. **不要自己定义 --panel / --text / --muted**。宿主在「有背景图（玻璃）」
+ *      时会把 --panel 换成半透明色，自己定义一次就把玻璃效果盖掉了：
+ *      面板是毛玻璃、插件页是实心块，看着像两张皮。
+ *   2. **不要在 body 上写 background**。清透主题靠 BASE_CSS 的
+ *      `html[data-bg=image] body{background:transparent}` 让父页的玻璃蒙层透上来，
+ *      这里再铺一层就彻底不透了。
+ *
+ * 深色 / 浅色 / 十套配色都由宿主的 data-* 属性切换，页面不感知主题，
+ * 也就不需要 prefers-color-scheme。
+ */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px 16px 40px;
+    color: var(--text);
+    font: 13px/1.6 var(--sans);
+  }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  .head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .head-toggle { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+  .stat { display: flex; gap: 24px; flex-wrap: wrap; }
+  .stat div { font-size: 12px; color: var(--muted); }
+  .stat b { display: block; font-size: 17px; font-weight: 600; color: var(--text); }
+  /* 首屏步骤条：装运行时 → 配对 → 开锅巴，跟着实际状态打勾 */
+  .steps { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .step {
+    flex: 1 1 150px; display: flex; gap: 8px; align-items: flex-start; text-align: left;
+    padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); font-family: inherit;
+  }
+  .step:hover:not(:disabled) { border-color: var(--primary); }
+  .step-n {
+    flex: 0 0 18px; height: 18px; line-height: 17px; text-align: center; border-radius: 50%;
+    background: var(--panel-3); border: 1px solid var(--border); font-size: 11px; color: var(--muted);
+  }
+  .step.done .step-n { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .step.next { border-color: var(--primary); }
+  .step.next .step-n { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+  .step-body { min-width: 0; display: flex; flex-direction: column; }
+  .step-body b { font-weight: 500; font-size: 12px; color: var(--text); }
+  .step-hint { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 1px; }
+  .step.done .step-hint { color: var(--ok); }
+  input[type=text], select, textarea {
+    padding: 7px 10px; font-size: 13px; font-family: inherit;
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--panel-2); color: var(--text);
+  }
+  input[type=text] { flex: 1; min-width: 220px; }
+  input::placeholder, textarea::placeholder { color: var(--faint, var(--muted)); }
+  textarea {
+    width: 100%; min-height: 240px; resize: vertical;
+    font-family: var(--mono); font-size: 12px; line-height: 1.5;
+  }
+  button {
+    padding: 7px 14px; font-size: 13px; border-radius: var(--radius-sm); cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    font-family: inherit;
+  }
+  button:hover:not(:disabled) { border-color: var(--border-strong, var(--border)); }
+  button.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+  button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+  button.small { padding: 3px 10px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; }
+  .ok { color: var(--ok); }
+  .bad { color: var(--err); }
+  .warn { color: var(--warn); }
+  tr.update-focus { background: var(--warn-soft, var(--panel-2)); }
+  tr.update-focus td:first-child { font-weight: 600; }
+  .empty { color: var(--muted); padding: 14px 0; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  #log {
+    font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all;
+    max-height: 160px; overflow: auto; color: var(--text-2);
+  }
+  /* 操作反馈：右下角浮动 toast，点按钮立刻能看见，不用滚到页面底 */
+  #toasts {
+    position: fixed; right: 16px; bottom: 16px; z-index: 9000;
+    display: flex; flex-direction: column; gap: 6px; align-items: flex-end;
+    max-width: min(380px, calc(100vw - 32px)); pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto; padding: 8px 12px; border-radius: var(--radius-sm);
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    box-shadow: var(--shadow, 0 6px 20px rgba(0,0,0,.3)); font-size: 12px; line-height: 1.5;
+    word-break: break-word; animation: toast-in .18s ease-out;
+  }
+  .toast.bad { border-color: var(--err); color: var(--err); }
+  .toast.ok { border-color: var(--ok); color: var(--ok); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .log-fold { cursor: pointer; user-select: none; }
+  .log-fold[hidden], #log[hidden] { display: none; }
+  /* 长文本单元格：规则列失败时 error 原文可能几百字，别把表格撑开 */
+  td.cell-clip { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabs { display: flex; gap: 4px; margin: 4px 0 12px; flex-wrap: wrap; }
+  .tabs button {
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    padding: 6px 12px; border-radius: var(--radius-sm);
+  }
+  .tabs button:hover:not(:disabled) { background: var(--panel-2); }
+  .tabs button.on { background: var(--panel-2); border-color: var(--border); color: var(--text); }
+  .banner { display: none; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
+  .banner.show { display: block; }
+  .banner.err { background: var(--err-soft); border: 1px solid var(--err-border, var(--err)); color: var(--err); }
+  .banner.warnbox { background: var(--warn-soft); border: 1px solid var(--warn-border, var(--warn)); color: var(--warn-text, var(--warn)); }
+  .banner b { font-weight: 600; }
+  .banner ul { margin: 6px 0 0; padding-left: 18px; }
+  /* 配对引导：待配对时顶到推送对象卡片最前面，别埋在灰字里 */
+  .ct-hint {
+    background: var(--warn-soft, var(--panel-2)); border: 1px solid var(--warn-border, var(--border));
+    border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 8px; font-size: 12px;
+    color: var(--warn-text, var(--text));
+  }
+  .ct-hint b { font-weight: 600; }
+  .ct-hint code { font-family: var(--mono); background: var(--panel-2); padding: 1px 4px; border-radius: 3px; }
+  .ct-hint[hidden] { display: none; }
+  .field { padding: 9px 0; border-bottom: 1px solid var(--border); }
+  .field:last-child { border-bottom: 0; }
+  .field .flabel { font-weight: 500; }
+  .field .fhelp { color: var(--muted); font-size: 12px; white-space: pre-wrap; margin-top: 2px; }
+  .field .fctl { margin-top: 6px; }
+  .group-title {
+    font-size: 12px; color: var(--muted); letter-spacing: .04em;
+    margin: 16px 0 2px; padding-top: 10px; border-top: 1px solid var(--border);
+  }
+  .group-title:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  .switch {
+    width: 38px; height: 20px; appearance: none; border-radius: 999px;
+    background: var(--panel-3); border: 1px solid var(--border);
+    position: relative; cursor: pointer; outline: none;
+  }
+  .switch:checked { background: var(--primary); border-color: var(--primary); }
+  .switch::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: #fff; transition: .15s;
+  }
+  .switch:checked::after { left: 20px; }
+  .switch:disabled { opacity: .45; cursor: not-allowed; }
+  /*
+   * 标题右侧的运行时滑块：比通用 switch 大一圈，开绿色 / 关红色。
+   * 单独一个类，不改 .switch —— 设置项里那些开关用主题色是合适的。
+   * 60×30，圆点 22：内容区 56×26，开时 left=56-22-2=32。
+   */
+  .head-switch {
+    width: 60px; height: 30px; flex: 0 0 60px;
+    background: var(--err); border: 2px solid var(--err);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, .28);
+  }
+  .head-switch::after { top: 2px; left: 2px; width: 22px; height: 22px; background: #fff; }
+  .head-switch:checked { background: var(--ok); border-color: var(--ok); }
+  .head-switch:checked::after { left: 32px; }
+  .head-switch:disabled { opacity: .5; }
+  .pill { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--muted); }
+  .footer { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .mk-item { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .mk-item:last-child { border-bottom: 0; }
+  .mk-main { flex: 1; min-width: 0; }
+  .mk-name { font-weight: 500; }
+  .mk-name a { color: var(--primary); text-decoration: none; }
+  .mk-name a:hover { text-decoration: underline; }
+  .mk-desc {
+    color: var(--muted); font-size: 12px; margin-top: 2px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .mk-meta { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .mk-side { flex: 0 0 92px; text-align: right; }
+  /*
+   * 锅巴状态卡：放在标题下面，是整页最显眼的位置。
+   * 用宿主变量，跟着面板的明暗与玻璃走（见文件头那两条硬规则）。
+   */
+  .g-card {
+    display: flex; gap: 12px; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); padding: 12px 14px; margin: 12px 0;
+  }
+  .g-card.live { border-color: var(--primary); }
+  .g-card.missing { border-style: dashed; }
+  .g-main { min-width: 0; flex: 1; }
+  .g-title { font-weight: 500; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .g-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge-ok { color: var(--ok); }
+  .badge-warn { color: var(--warn); }
+  .badge-off { color: var(--muted); }
+  .g-cred {
+    font-family: var(--mono); background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 3px 8px; letter-spacing: .04em;
+  }
+  .g-url { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
+  .g-kv { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  /* 页面内确认框（替代 window.confirm，原因见 HTML 里的注释） */
+  .ask {
+    position: fixed; inset: 0; z-index: 9999;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    background: rgba(0, 0, 0, .48);
+  }
+  .ask[hidden] { display: none; }
+  .ask-box {
+    width: min(430px, 100%);
+    padding: 16px 18px 14px;
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); border-radius: var(--radius-lg, var(--radius));
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+    backdrop-filter: blur(16px) saturate(1.06);
+  }
+  .ask-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .ask-body { font-size: 13px; line-height: 1.65; color: var(--text-2); white-space: pre-wrap; word-break: break-word; }
+  .ask-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .ask-ok.danger { background: var(--err); border-color: var(--err); color: #fff; }
+</style>
+</head>
+<body>
+  <div class="head-row">
+    <h1>Yunzai 插件管理</h1>
+    <!-- 标题右侧滑块：和状态卡里的按钮是同一个开关，两处都能点、状态同步 -->
+    <label class="head-toggle" title="兼容层运行时：开=运行中，关=未启动">
+      <span class="sub" id="head-toggle-label">运行时</span>
+      <input type="checkbox" class="switch head-switch" id="head-runtime-toggle" disabled>
+    </label>
+  </div>
+  <div class="sub" id="headline">正在读取状态…</div>
+
+  <!--
+    锅巴面板状态卡：整页最显眼的位置。
+    锅巴的配置管理、插件管理、消息记录、日志、终端、备份都比我们做得好，
+    这里只解决「装不上 / 连不上 / 没进去过」三件事。
+  -->
+  <div class="g-card missing" id="g-card">
+    <div class="g-main">
+      <div class="g-title">
+        锅巴面板
+        <span class="pill" id="g-badge">读取中</span>
+      </div>
+      <div class="sub" id="g-line">正在检测安装状态…</div>
+      <div class="g-kv" id="g-meta"></div>
+    </div>
+    <div class="g-actions" id="g-actions"></div>
+  </div>
+
+  <div class="banner" id="banner">
+    <b id="banner-title">连不上机器人实例</b>
+    <div id="banner-body"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="small" id="btn-retry">重新连接</button>
+      <span class="sub" id="banner-tip"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="stat">
+      <div>已加载<b id="s-loaded">–</b></div>
+      <div>未加载<b id="s-failed">–</b></div>
+      <div>命令规则<b id="s-rules">–</b></div>
+      <div>兼容层<b id="s-ver" style="font-size:15px">–</b></div>
+      <div>运行时<b id="s-worker" style="font-size:15px">–</b></div>
+    </div>
+    <!--
+      启停开关放在首屏：这是整个兼容层最常用、也最容易找不到的一项。
+      以前藏在「已安装」页签中间的安装区里，用户装完插件回头找「怎么关掉」要翻半天。
+    -->
+    <div class="row" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+      <span style="font-weight:500;min-width:52px">运行时</span>
+      <span class="sub" id="top-runtime-state" style="flex:1">读取中…</span>
+      <select id="top-startup-mode" class="small" style="flex:0 0 120px;min-width:120px" title="启动模式">
+        <option value="manual">手动启动</option>
+        <option value="auto">随 roost 自启</option>
+      </select>
+      <button class="small" id="top-runtime-toggle">启动</button>
+    </div>
+    <!-- 三步引导：跟着真实状态打勾，点未完成的步直接跳到对应操作 -->
+    <div class="steps" id="steps">
+      <button class="step" data-step="runtime">
+        <span class="step-n">1</span>
+        <span class="step-body"><b>启动运行时</b><span class="step-hint" id="step-hint-runtime">读取中…</span></span>
+      </button>
+      <button class="step" data-step="pair">
+        <span class="step-n">2</span>
+        <span class="step-body"><b>配对推送对象</b><span class="step-hint" id="step-hint-pair">读取中…</span></span>
+      </button>
+      <button class="step" data-step="guoba">
+        <span class="step-n">3</span>
+        <span class="step-body"><b>打开锅巴面板</b><span class="step-hint" id="step-hint-guoba">读取中…</span></span>
+      </button>
+    </div>
+    <div class="sub" style="margin-top:8px" id="s-paths"></div>
+  </div>
+
+  <div class="tabs">
+    <button data-tab="plugins" class="on">已安装</button>
+    <button data-tab="market">插件市场</button>
+    <button data-tab="contacts">联系人</button>
+    <button data-tab="guoba">锅巴面板</button>
+    <button data-tab="settings">设置项</button>
+    <button data-tab="deps">依赖</button>
+    <button data-tab="update">下载 / 更新</button>
+  </div>
+
+  <!-- 插件 -->
+  <section id="tab-plugins">
+    <div class="card">
+      <div class="row">
+        <input id="repo" type="text" placeholder="owner/repo，例如 yoimiya-kokomi/miao-plugin">
+        <select id="install-source" style="flex:0 0 116px;min-width:116px" title="下载源">
+          <option value="auto">自动（Gitee 优先）</option>
+          <option value="gitee">Gitee</option>
+          <option value="github">GitHub</option>
+        </select>
+        <button class="primary" id="btn-install">安装</button>
+        <button id="btn-install-miao" title="一键安装 yoimiya-kokomi/miao-plugin（喵喵面板）">装喵喵插件</button>
+        <button id="btn-reload">重新加载插件</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="linkdir" type="text" placeholder="本机插件源码目录，例如 D:\code\my-plugin">
+        <button id="btn-link">链接安装（不复制）</button>
+      </div>
+      <div class="sub" style="margin-top:8px">
+        原版插件原封不动放进运行时，代码一行不改。安装时会先比对运行时已有的依赖，只补真正缺的。
+      </div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead><tr><th>插件</th><th style="width:90px">版本</th><th style="width:90px">规则</th><th style="width:110px">入口</th><th style="width:190px"></th></tr></thead>
+        <tbody id="list"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:4px">
+        <span style="font-weight:500">主动推送对象</span>
+        <button class="small" id="btn-chats">刷新</button>
+      </div>
+      <div class="ct-hint" id="chats-hint" hidden>
+        <b>先让群或机器人好友发一条消息</b>，下面就会出现它的 openid。官方接口只给 openid，原版插件的定时任务却按 QQ号 / 群号 推送 —— 在下面把 <code>openid</code> 和号码配成一对，定时任务才能推到群里。
+      </div>
+      <div class="sub" id="chats-summary">原版插件的定时任务按 QQ号 / 群号 推送，而官方接口只给 openid。让群或人先发一条消息，再在这里把 openid 和号码配成一对。</div>
+      <div id="chats-list" style="margin-top:6px"></div>
+      <div class="row" style="margin-top:10px">
+        <select id="push-kind" style="flex:0 0 88px;min-width:88px">
+          <option value="group">群号</option>
+          <option value="c2c">QQ号</option>
+        </select>
+        <input id="push-target" type="text" placeholder="群号 / QQ号 / openid">
+        <button id="btn-push">发一条测试消息</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 联系人 -->
+  <section id="tab-contacts" hidden>
+    <div class="card">
+      <div class="row">
+        <select id="ct-mode" style="flex:0 0 116px;min-width:116px">
+          <option value="people">联系人</option>
+          <option value="groups">群</option>
+        </select>
+        <input id="ct-search" type="text" placeholder="搜昵称 / 群名片 / 备注 / QQ号 / openid">
+        <button class="primary" id="btn-ct-refresh">刷新</button>
+      </div>
+      <div class="sub" style="margin-top:8px" id="ct-note">数据来自事件账本与身份绑定表。</div>
+    </div>
+    <div class="card"><div id="ct-list"><div class="empty">加载中…</div></div></div>
+    <div class="card" id="ct-detail-card" hidden>
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <span style="font-weight:500" id="ct-detail-title">信息卡</span>
+        <button class="small" id="btn-ct-close">收起</button>
+      </div>
+      <div id="ct-detail"></div>
+    </div>
+  </section>
+
+  <!-- 插件市场 -->
+  <section id="tab-market" hidden>
+    <div class="card">
+      <div class="row">
+        <input id="mk-search" type="text" placeholder="搜插件名、作者或说明…">
+        <select id="mk-cat"><option value="">全部分类</option></select>
+        <button class="primary" id="btn-mk-refresh">刷新索引</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="mk-proxy" type="text" placeholder="代理，例如 http://127.0.0.1:7892（留空则直连，失败自动试镜像）">
+        <button id="btn-mk-proxy">保存代理</button>
+      </div>
+      <div class="sub" style="margin-top:8px" id="mk-summary">索引来自社区维护的 Yunzai-Bot-plugins-index，缓存 6 小时。</div>
+    </div>
+    <div class="card"><div id="mk-list"><div class="empty">加载中…</div></div></div>
+  </section>
+
+  <!-- 锅巴面板 -->
+  <section id="tab-guoba" hidden>
+    <div class="card">
+      <div style="font-weight:500;margin-bottom:4px">打开方式</div>
+      <div class="sub">
+        锅巴挂在运行时的 HTTP 服务上（共享端口），地址跟机器人和端口走。
+        下面两个地址都能用，局域网那个给手机或另一台电脑。
+      </div>
+      <div id="g-urls" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="btn-g-open">打开锅巴面板</button>
+        <button id="btn-g-copy">复制地址</button>
+        <button id="btn-g-refresh">刷新状态</button>
+      </div>
+      <div class="sub" id="g-open-tip" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:500;margin-bottom:4px">账号密码</div>
+      <div class="sub" id="g-cred-line">正在读取…</div>
+      <div class="row" style="margin-top:8px" id="g-cred-row"></div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:500;margin-bottom:4px">主人 QQ 号</div>
+      <div class="sub">
+        锅巴的登录验证码、改密码通知、冻结通知都发给它。
+        不填的话这些通知发不出去，日志里会出现「安全通知未能送达主人」。
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="g-master" type="text" placeholder="例如 123456789" style="max-width:220px;flex:0 0 auto">
+        <button class="primary" id="btn-g-master">保存</button>
+        <button id="btn-g-master-sync">从 roost 同步</button>
+      </div>
+      <div class="sub" id="g-master-tip" style="margin-top:6px"></div>
+      <div class="sub" style="margin-top:6px">
+        要用已经和机器人私聊过、或在「已安装 → 主动推送对象」里配对过的号码，否则通知仍然发不出去。
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:500;margin-bottom:6px">安装信息</div>
+      <div class="g-kv" id="g-info"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="btn-g-restart">重启兼容层</button>
+        <button id="btn-g-reinstall">重新安装</button>
+      </div>
+      <div class="sub" style="margin-top:6px">
+        重新安装会覆盖锅巴的程序文件，但**保留 config/ 与 data/**（账号密码、主题、可信设备都在里面）。
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 设置项 -->
+  <section id="tab-settings" hidden>
+    <div class="card">
+      <div class="row">
+        <select id="settings-plugin"><option value="">选择插件…</option></select>
+        <button id="btn-settings-load">读取设置</button>
+        <span class="sub" id="settings-hint"></span>
+      </div>
+    </div>
+    <div class="card" id="settings-body">
+      <div class="empty">选一个插件，读取它的配置项。有锅巴适配的插件会用插件自己的表单（与 <span class="mono">#喵喵设置</span> 同一路径，保存后实时生效）。</div>
+    </div>
+    <div class="row" id="settings-actions" hidden style="margin-bottom:12px">
+      <button class="primary" id="btn-settings-save">保存</button>
+      <span class="sub" id="settings-status"></span>
+    </div>
+  </section>
+
+  <!-- 依赖 -->
+  <section id="tab-deps" hidden>
+    <div class="card">
+      <div class="row">
+        <button class="primary" id="btn-deps-install">安装全部缺失依赖</button>
+        <button id="btn-deps-refresh">重新检查</button>
+        <span class="sub" id="deps-summary"></span>
+      </div>
+      <div class="sub" style="margin-top:8px">
+        依赖装在运行时根目录（所有插件共用）。TRSS 自带的三处都算数：runtime/node_modules、runtime/lib/modules、插件自己的 node_modules。
+      </div>
+    </div>
+    <div class="card"><div id="deps-body" class="empty">检查中…</div></div>
+  </section>
+
+  <!-- 更新 -->
+  <section id="tab-update" hidden>
+    <div class="card">
+      <div class="row">
+        <button id="btn-update-check">检查更新</button>
+        <span class="sub" id="update-summary"></span>
+      </div>
+      <div class="sub" style="margin-top:8px">
+        以 GitHub 最新 Release / tag 与本地版本比对。插件来源在安装时记录；没记录来源的插件不会去猜仓库。
+      </div>
+    </div>
+    <div class="card"><div id="update-body" class="empty">点「检查更新」开始。</div></div>
+  </section>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <span class="log-fold" id="log-fold" style="font-weight:500">操作日志 <span class="sub" id="log-fold-icon">▾</span></span>
+      <span class="row" style="gap:8px">
+        <button class="small" id="btn-diag" title="跑一次 CORS / 令牌自检，结果写进日志">自检</button>
+        <button class="small" id="btn-ask" title="弹一次确认框，排查「按钮点了没反应」">确认框测试</button>
+        <button class="small" id="btn-clear">清空</button>
+      </span>
+    </div>
+    <div id="log">等待操作…</div>
+  </div>
+
+  <!-- 操作反馈：每次 log() 同时在这里冒一条，几秒后自己消失 -->
+  <div id="toasts"></div>
+
+  <!--
+    页面内确认框。
+
+    **不要换回 `window.confirm` / `alert` / `prompt`。**
+    宿主 iframe 的 sandbox 是 `allow-scripts allow-forms`，没有 `allow-modals`，
+    浏览器会静默忽略这些模态调用：`confirm()` 直接返回 false。
+    于是 `if (!confirm(x)) return;` 每次都立刻返回 —— 按钮点了什么都不发生，
+    日志也不动，看着像「没反应」（2026-11-30 真机踩到的问题）。
+  -->
+  <div id="ask" class="ask" hidden>
+    <div class="ask-box" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+      <div class="ask-title" id="ask-title">确认</div>
+      <div class="ask-body" id="ask-body"></div>
+      <div class="ask-actions">
+        <button class="ask-cancel">取消</button>
+        <button class="primary ask-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ---------------- 基础 ---------------- */
+/**
+ * 诊断：把未捕获异常写到 document.title。
+ *
+ * iframe 里没有开发者工具可用，出错时页面只是「点了没反应」，日志又在底部
+ * 看不见。标题是唯一能从外部读到的地方（browser 工具能取 tab title）。
+ */
+window.addEventListener('error', (e) => {
+  document.title = `ERR: ${e.message} @${e.lineno}`;
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e.reason;
+  document.title = `REJ: ${(r && (r.message || r)) || 'unknown'}`;
+});
+const $ = (id) => document.getElementById(id);
+const PT = new URLSearchParams(location.search).get('pt') || '';
+const BASE = '/api/plugins/yunzai-compat/r';
+
+/** 文档的绝对源。iframe 是 opaque origin（sandbox 没给 allow-same-origin），
+ *  `location.origin` 会是字符串 "null"，所以从 baseURI 这个**网址**上取。 */
+const SELF = (() => {
+  try { return new URL(document.baseURI).origin; } catch { return ''; }
+})();
+
+function log(msg) {
+  const el = $('log');
+  const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  const old = el.textContent === '等待操作…' ? '' : el.textContent;
+  el.textContent = `[${t}] ${msg}\n` + old;
+  toast(msg);
+}
+
+/** 右下角浮一条，4 秒后消失；同类最多留 4 条，别刷屏 */
+function toast(msg, cls = '') {
+  const box = $('toasts');
+  if (!box) return;
+  if (!cls) {
+    if (/失败|错误|未发出|读不到|连不上|异常|⚠/.test(String(msg))) cls = 'bad';
+    else if (/成功|完成|已启动|已配对|已复制|已发送|已更新|已卸载/.test(String(msg))) cls = 'ok';
+  }
+  const n = el('div', `toast ${cls}`.trim(), String(msg));
+  box.appendChild(n);
+  while (box.children.length > 4) box.removeChild(box.firstChild);
+  setTimeout(() => { if (n.parentNode) n.parentNode.removeChild(n); }, 4000);
+}
+
+/** 接口失败分类：网络不通 / 令牌失效 / 业务错误 */
+class ApiError extends Error {
+  constructor(kind, message) { super(message); this.kind = kind; }
+}
+
+/**
+ * 页面内确认框。替代 `window.confirm`，原因见 HTML 里那段注释
+ * （宿主 sandbox 没有 allow-modals，confirm 被忽略并返回 false）。
+ *
+ * 用法：`if (!(await askConfirm({ title, body, okText }))) return;`
+ * 支持 Esc 取消、Enter 确定、点遮罩取消。
+ */
+function askConfirm({ title = '确认', body = '', okText = '确定', danger = false } = {}) {
+  return new Promise((resolve) => {
+    /** 没有现成节点就自己建：不依赖 HTML 片段是否被带上，少一个失效面 */
+    let mask = $('ask');
+    if (!mask) {
+      mask = document.createElement('div');
+      mask.id = 'ask';
+      mask.className = 'ask';
+      mask.innerHTML =
+        '<div class="ask-box" role="dialog" aria-modal="true">'
+        + '<div class="ask-title"></div><div class="ask-body"></div>'
+        + '<div class="ask-actions"><button class="ask-cancel">取消</button>'
+        + '<button class="primary ask-ok">确定</button></div></div>';
+      document.body.appendChild(mask);
+    }
+    const box = mask.querySelector('.ask-box');
+    const ok = mask.querySelector('.ask-ok');
+    const cancel = mask.querySelector('.ask-cancel');
+    if (!box || !ok || !cancel) { resolve(false); return; }
+
+    const titleEl = mask.querySelector('.ask-title');
+    const bodyEl = mask.querySelector('.ask-body');
+    if (titleEl) titleEl.textContent = title;
+    if (bodyEl) bodyEl.textContent = String(body ?? '');
+    ok.textContent = okText;
+    ok.classList.toggle('danger', Boolean(danger));
+
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); done(true); }
+    };
+    function done(val) {
+      mask.hidden = true;
+      ok.onclick = null;
+      cancel.onclick = null;
+      mask.onclick = null;
+      document.removeEventListener('keydown', onKey);
+      resolve(val);
+    }
+
+    ok.onclick = () => done(true);
+    cancel.onclick = () => done(false);
+    mask.onclick = (e) => { if (e.target === mask) done(false); };
+    document.addEventListener('keydown', onKey);
+    mask.hidden = false;
+    try { ok.focus(); } catch { /* 聚焦失败不影响选择 */ }
+  });
+}
+
+function urlOf(path, absolute) {
+  const qs = new URLSearchParams();
+  const [p, search] = String(path).split('?');
+  if (search) for (const [k, v] of new URLSearchParams(search)) qs.set(k, v);
+  if (PT) qs.set('pt', PT);
+  const q = qs.toString();
+  const rel = `${BASE}${p}${q ? `?${q}` : ''}`;
+  return absolute && SELF ? `${SELF}${rel}` : rel;
+}
+
+async function rawFetch(path, opts, absolute) {
+  /**
+   * **请求头只用 CORS 安全列表里的那几种，一律不触发预检。**
+   *
+   * 插件页是 opaque origin（`Origin: null`），带 `application/json` 就是
+   * 非简单请求，浏览器要先发一趟 OPTIONS 预检。实测这条预检在本机上会被
+   * 中途改写/丢掉 CORS 头，预检失败 → 页面只看到 `TypeError: Failed to fetch`，
+   * 服务端一条日志都没有（换了 `text/plain` 之后立刻正常）。
+   *
+   * 所以：读请求不带 content-type；写请求用 `text/plain` 装 JSON
+   * （服务端 readBody 不看类型、直接 JSON.parse，路由侧无需改动）。
+   */
+  const method = String(opts.method || 'GET').toUpperCase();
+  const headers = {};
+  /**
+   * 写请求一律带 `text/plain`（哪怕没有 body）：服务端「写操作必须有
+   * Content-Type」那道闸门不看内容，缺了就是 415。用 text/plain 而不是
+   * application/json，是为了不打预检 —— 见上面那段注释。
+   */
+  if (method !== 'GET' && method !== 'HEAD') headers['content-type'] = 'text/plain;charset=UTF-8';
+  return fetch(urlOf(path, absolute), {
+    method,
+    headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+    cache: 'no-store',
+  });
+}
+
+async function api(path, opts = {}) {
+  let res;
+  try {
+    res = await rawFetch(path, opts, false);
+  } catch (e) {
+    /* 相对地址失败时用绝对地址再试一次：有的内核在 iframe 里对相对 base 处理不一致 */
+    try {
+      res = await rawFetch(path, opts, true);
+    } catch (e2) {
+      showIssue('offline', e2 && e2.message);
+      /** 连不上时顺手跑一遍自检（节流 5 秒），把四种组合的真实结果写进日志 */
+      if (Date.now() - lastDiagAt > 5000) { lastDiagAt = Date.now(); runDiag(); }
+      throw new ApiError('offline', '连不上实例');
+    }
+  }
+  if (!res.ok && (res.status === 401 || res.status === 403)) {
+    showIssue('token', `HTTP ${res.status}`);
+    throw new ApiError('token', '页面令牌失效');
+  }
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (!res.ok) {
+    throw new ApiError('http', (data && data.error) || `HTTP ${res.status}`);
+  }
+  if (data && data.error && data.ok === false) throw new ApiError('biz', data.error);
+  hideIssue();
+  return data || {};
+}
+
+/* ---------------- 连接问题提示（自动重连） ---------------- */
+let issueTimer = null;
+/** 自检节流：失败时自动跑，但别在 8 秒重试里刷屏 */
+let lastDiagAt = 0;
+
+function showIssue(kind, detail) {
+  const b = $('banner');
+  b.className = 'banner show err';
+  if (kind === 'token') {
+    $('banner-title').textContent = '页面令牌已失效';
+    $('banner-body').innerHTML = '这个页面只能从面板里打开。请关闭本页，<b>从宿主面板「插件 → Yunzai 插件」重新点进来</b>（重启后令牌会换，旧页面一定连不上）。';
+  } else {
+    $('banner-title').textContent = '连不上机器人实例';
+    $('banner-body').innerHTML =
+      '<ul>' +
+      '<li><b>如果刚重启过宿主：端口和令牌都会变，本页不会自动恢复 —— 请从面板重新进入本页。</b></li>' +
+      '<li>宿主可能没在运行（看它自己的日志 / 是否退出了）；</li>' +
+      '<li>面板反代 / 端口转发断了。</li>' +
+      '</ul>' +
+      (detail ? `<div class="sub" style="margin-top:6px">底层错误：${esc(detail)}</div>` : '') +
+      `<div class="sub" style="margin-top:4px">请求地址：${esc(urlOf('/status', false))}</div>`;
+  }
+  $('banner-tip').textContent = '每 8 秒自动重试一次';
+  if (!issueTimer) {
+    issueTimer = setInterval(async () => {
+      try {
+        await api('/status');
+        hideIssue();
+        refreshPlugins();
+      } catch { /* 还没好，继续等 */ }
+    }, 8000);
+  }
+}
+
+function hideIssue() {
+  $('banner').className = 'banner';
+  if (issueTimer) { clearInterval(issueTimer); issueTimer = null; }
+}
+
+$('btn-retry').onclick = async () => {
+  try {
+    await api('/status');
+    hideIssue();
+    log('已重新连上实例');
+    refreshPlugins();
+  } catch (e) {
+    log(`重连失败：${e.message}`);
+  }
+};
+
+/* ---------------- 小工具 ---------------- */
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function bytes(n) {
+  const v = Number(n) || 0;
+  if (v > 1024 * 1024) return `${(v / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.round(v / 1024)} KB`;
+}
+
+/* ---------------- 插件列表 ---------------- */
+let pluginsCache = [];
+
+async function refreshPlugins() {
+  let data;
+  try {
+    data = await api('/plugins');
+  } catch (e) {
+    if (e.kind !== 'offline' && e.kind !== 'token') log(`读取插件列表失败：${e.message}`);
+    return;
+  }
+  pluginsCache = data.plugins || [];
+  $('s-loaded').textContent = data.loaded ?? 0;
+  $('s-failed').textContent = data.failed ?? 0;
+  $('s-rules').textContent = (data.rules || []).reduce((n, r) => n + (r.rules || 0), 0);
+  $('s-ver').textContent = data.version ? `v${data.version}` : '–';
+  const w = data.running ? '运行中' : '未运行';
+  $('s-worker').textContent = w;
+  $('s-worker').className = data.running ? 'ok' : 'bad';
+  $('s-paths').textContent = `插件目录 ${data.dir || '—'} · 共享根 ${data.sharedRoot || '—'}（来源：${data.sharedSource || '—'}）`;
+  $('headline').textContent = data.lastError
+    ? `最近错误：${data.lastError}`
+    : `${data.loaded} 个原版插件可用，共 ${(data.rules || []).reduce((n, r) => n + (r.rules || 0), 0)} 条规则`;
+
+  /* 设置项下拉框跟着插件列表走 */
+  const sel = $('settings-plugin');
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">选择插件…</option>';
+  for (const p of pluginsCache) {
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = `${p.id}${p.version ? ` v${p.version}` : ''}`;
+    sel.appendChild(o);
+  }
+  /**
+   * TRSS 核心配置（bot/group/redis/server…）不隶属任何插件，单独一个分组放最后。
+   * 以前只能改插件自己的 config，改群冷却 / 端口 / Redis 得手工开文件。
+   */
+  if (data.coreConfig?.id) {
+    const grp = document.createElement('optgroup');
+    grp.label = '核心';
+    const o = document.createElement('option');
+    o.value = data.coreConfig.id;
+    o.textContent = data.coreConfig.label || 'TRSS 核心配置';
+    grp.appendChild(o);
+    sel.appendChild(grp);
+  }
+  if (keep) sel.value = keep;
+
+  renderPlugins(data);
+  loadChats();
+}
+
+function renderPlugins(data) {
+  const rules = new Map((data.rules || []).map((r) => [r.id, r]));
+  const tb = $('list');
+  const list = data.plugins || [];
+  tb.innerHTML = '';
+  if (!list.length) {
+    const tr = el('tr');
+    const td = el('td', 'empty', '还没有安装任何原版插件。上面填 owner/repo 装一个试试。');
+    td.colSpan = 5;
+    tr.appendChild(td);
+    tb.appendChild(tr);
+    return;
+  }
+  for (const p of list) {
+    const r = rules.get(p.id);
+    const tr = el('tr');
+
+    const tdName = el('td');
+    tdName.appendChild(el('div', 'mono', p.id));
+    const meta = el('div', 'sub');
+    const bits = [];
+    if (p.linked) bits.push('链接安装');
+    if (p.source && p.source.owner) bits.push(`${p.source.owner}/${p.source.repo}`);
+    meta.textContent = bits.join(' · ') || (p.name !== p.id ? p.name : '');
+    tdName.appendChild(meta);
+
+    tr.appendChild(tdName);
+    tr.appendChild(el('td', null, p.version || '—'));
+    /** 规则列：失败时 error 原文可能很长，截断显示 + title 全文 */
+    const ruleText = r && r.ok ? `${r.rules} 条` : (r && r.error) || '未加载';
+    const tdRule = el('td', 'cell-clip', ruleText);
+    tdRule.title = ruleText;
+    tr.appendChild(tdRule);
+    const tdEntry = el('td');
+    tdEntry.appendChild(el('span', p.hasIndex ? 'ok' : 'bad', p.hasIndex ? '正常' : '缺入口'));
+    tr.appendChild(tdEntry);
+
+    const tdOps = el('td');
+    const bSet = el('button', 'small', '设置');
+    bSet.onclick = () => { switchTab('settings'); $('settings-plugin').value = p.id; loadSettings(); };
+    const bUp = el('button', 'small', '更新');
+    bUp.style.marginLeft = '6px';
+    /** 带上插件 id，跳过去自动定位到那一行（和「设置」按钮一个待遇） */
+    bUp.onclick = () => { switchTab('update'); checkUpdates(p.id); };
+    const bDel = el('button', 'small', '卸载');
+    bDel.style.marginLeft = '6px';
+    bDel.onclick = async () => {
+      if (!(await askConfirm({ title: '卸载插件', body: `卸载 ${p.id}？\n只删插件目录，共享依赖不动。`, okText: '卸载', danger: true }))) return;
+      bDel.disabled = true;
+      try {
+        log(`卸载 ${p.id}…`);
+        await api('/plugins/uninstall', { method: 'POST', body: { id: p.id } });
+        log(`${p.id} 已卸载`);
+        await refreshPlugins();
+      } catch (e) {
+        log(`卸载失败：${e.message}`);
+        bDel.disabled = false;
+      }
+    };
+    tdOps.append(bSet, bUp, bDel);
+    tr.appendChild(tdOps);
+    tb.appendChild(tr);
+  }
+}
+
+/* ---------------- 锅巴面板 ---------------- */
+
+/**
+ * 与宿主面板的桥。
+ *
+ * 这个页面跑在 `sandbox="allow-scripts allow-forms allow-popups ..."` 的 iframe 里，
+ * 没有 `allow-same-origin` —— 所以是 opaque origin：`navigator.clipboard` 被权限
+ * 策略拒绝，`window.open` 也可能被拦。这两件事交给顶层面板做（它有完整权限）。
+ *
+ * 协议：`{__roost:1, id, type, ...}`，面板回 `{__roost:1, id, type:'ack', ok}`。
+ * 超时当成「宿主版本太旧」，退回把地址显示出来让用户自己复制。
+ */
+let bridgeSeq = 0;
+
+function bridge(type, payload, timeout = 4000) {
+  return new Promise((resolve, reject) => {
+    if (window.parent === window) {
+      reject(new Error('这个页面不是从面板里打开的，用不了宿主能力'));
+      return;
+    }
+    const id = `b${++bridgeSeq}-${Date.now().toString(36)}`;
+    let timer = null;
+    const onMsg = (e) => {
+      const d = e.data;
+      if (!d || d.__roost !== 1 || d.id !== id) return;
+      window.removeEventListener('message', onMsg);
+      if (timer) clearTimeout(timer);
+      d.ok ? resolve(d) : reject(new Error(d.error || '宿主拒绝了这次操作'));
+    };
+    timer = setTimeout(() => {
+      window.removeEventListener('message', onMsg);
+      reject(new Error('宿主没有响应（框架版本较旧？）'));
+    }, timeout);
+    window.addEventListener('message', onMsg);
+    try {
+      window.parent.postMessage({ __roost: 1, id, type, ...payload }, '*');
+    } catch (e) {
+      clearTimeout(timer);
+      window.removeEventListener('message', onMsg);
+      reject(e);
+    }
+  });
+}
+
+async function copyText(text, label = '内容') {
+  const v = String(text ?? '');
+  if (!v) return false;
+  try {
+    await bridge('copy-text', { text: v });
+    log(`${label}已复制`);
+    return true;
+  } catch (e) {
+    log(`复制失败：${e.message}。可以手动选中下面的内容复制：${v}`);
+    return false;
+  }
+}
+
+/**
+ * 让宿主在新标签打开地址。
+ *
+ * 宿主侧 `open-external` 在浏览器拦弹窗时会**自己**在右下角放一个可点击的链接
+ * （web/app.js 的 openLinkFallback），然后回 `ok:false` + "弹窗被拦截…"。
+ * 这不是失败——用户点那个链接照样能打开。以前这里无脑打「打开失败」的红色 toast，
+ * 结果链接明明已经给出、面板也确实打开了，日志却说失败（2026-11-30 用户报）。
+ * 所以那一种按「已给出兜底链接」处理，用普通 toast，只有真错误才算失败。
+ */
+async function openExternal(url) {
+  try {
+    await bridge('open-external', { url });
+    log(`已在新标签打开：${url}`);
+    return true;
+  } catch (e) {
+    const msg = String(e?.message ?? e);
+    if (/弹窗被拦截|可点击的链接/.test(msg)) {
+      log('浏览器拦截了自动弹窗，宿主已在右下角给出「点这里打开」的链接，点它即可');
+      return false;
+    }
+    log(`打开失败：${msg}`);
+    return false;
+  }
+}
+
+const guobaState = { data: null, cred: null, busy: false };
+
+function gBtn(text, cls, fn, title) {
+  const b = el('button', cls || '', text);
+  if (title) b.title = title;
+  b.onclick = fn;
+  return b;
+}
+
+function gKv(label, value) {
+  const box = el('span');
+  box.append(el('span', '', `${label} `));
+  box.append(el('b', '', String(value ?? '–')));
+  return box;
+}
+
+async function loadGuoba() {
+  try {
+    const st = await api('/guoba/status');
+    if (!st.ok) throw new Error(st.error || '读取失败');
+    guobaState.data = st;
+    /** 步骤条第三步：锅巴装了就算就绪（能不能连上由状态卡自己显示） */
+    stepState.guoba = Boolean(st.installed);
+    renderSteps();
+    renderGuobaCard(st);
+    renderGuobaTab(st);
+  } catch (e) {
+    $('g-badge').textContent = '读不到';
+    $('g-badge').className = 'pill badge-warn';
+    $('g-line').textContent = `读取安装状态失败：${e.message}`;
+  }
+}
+
+/** 顶部状态卡：四种形态，按钮跟着变 */
+function renderGuobaCard(st) {
+  const card = $('g-card');
+  const badge = $('g-badge');
+  const line = $('g-line');
+  const meta = $('g-meta');
+  const acts = $('g-actions');
+
+  card.className = 'g-card';
+  acts.innerHTML = '';
+  meta.innerHTML = '';
+
+  if (!st.installed) {
+    card.classList.add('missing');
+    badge.textContent = '未安装';
+    badge.className = 'pill badge-off';
+    line.textContent =
+      '还没装锅巴面板。装上之后，配置管理、插件管理、消息记录、日志、终端、备份都在它里面，' +
+      '本页只留插件市场与主动推送配对。';
+    acts.append(gBtn('一键安装', 'primary', () => doInstallGuoba(), '下载并安装锅巴，自动生成账号密码'));
+    return;
+  }
+
+  badge.textContent = st.listening ? '运行中' : '已安装未启动';
+  badge.className = 'pill ' + (st.listening ? 'badge-ok' : 'badge-warn');
+  if (st.listening) card.classList.add('live');
+
+  line.textContent = st.listening
+    ? `地址 ${st.urls[0]?.url || ''}`
+    : '插件装了，但端口没在监听：可能是 worker 没加载到它，或者端口被别的程序占了。点「重启兼容层」重新拉起。';
+
+  meta.append(
+    gKv('版本', st.version || '?'),
+    gKv('端口', st.port),
+    gKv('账号', st.username || '未设置'),
+    gKv('密码', st.hasPassword ? '已设置' : '未设置'),
+  );
+
+  /**
+   * 打开面板按钮常驻：启动后 /guoba/status 的 listening 刷新不及时
+   * （worker 起来了但探针还没翻 true），按旧逻辑这个按钮会消失，用户以为打不开。
+   * 现在只要装了就给按钮，doOpenGuoba 自己拿地址尝试，不预判。
+   */
+  acts.append(gBtn('打开面板', 'primary', doOpenGuoba, '打开锅巴面板（状态刷新不及时也能点）'));
+  if (st.listening) {
+    acts.append(gBtn('复制地址', '', () => copyText(st.urls[0]?.url, '地址')));
+  }
+  acts.append(gBtn(st.hasPassword ? '查看密码' : '设置密码', '', () => doCredential(false)));
+  if (st.hasPassword) acts.append(gBtn('重置密码', '', () => doCredential(true)));
+  acts.append(gBtn('重启兼容层', '', doRestartCompat, '重启 worker，锅巴会一起重新加载'));
+}
+
+function renderGuobaTab(st) {
+  const urls = st.urls ?? [];
+  const box = $('g-urls');
+  box.innerHTML = '';
+  if (!urls.length) {
+    box.appendChild(el('div', 'empty', '还没有可用地址'));
+  }
+  for (const u of urls) {
+    const row = el('div', 'row');
+    row.style.marginTop = '4px';
+    row.append(el('span', 'pill', u.label));
+    row.append(el('span', 'g-url', u.url));
+    const b = el('button', 'small', '复制');
+    b.onclick = () => copyText(u.url, '地址');
+    row.append(b);
+    box.appendChild(row);
+  }
+
+  $('g-info').innerHTML = '';
+  $('g-info').append(
+    gKv('版本', st.version || '?'),
+    gKv('端口', st.port),
+    gKv('共享端口', st.shared ? '是（挂在宿主 HTTP 上）' : '否（自己开端口）'),
+    gKv('仅局域网', st.lanOnly ? '是' : '否'),
+  );
+
+  $('g-master').value = st.masterUin || '';
+  const rm = st.roostMaster;
+  const tip = $('g-master-tip');
+  if (st.masterSource === 'roost-virtual') {
+    tip.textContent = `roost 主人还没绑 QQ 号，当前 ${st.masterUin} 是虚拟号占位。权限和验证码都走 openid，不受影响；绑了真号后点「从 roost 同步」升级。`;
+  } else if (st.masterSource === 'roost') {
+    tip.textContent = '当前主人由 roost 的主人自动同步；机器人主人变了，点「从 roost 同步」更新。';
+  } else if (rm && !rm.bound) {
+    tip.textContent = rm.openid
+      ? `roost 主人（${rm.openid.slice(0, 10)}…）还没在「身份绑定」里配对 QQ 号，暂时无法自动同步。`
+      : '这只鸟没配主人（config/bots/*.json 的 owners），无法自动同步。';
+  } else {
+    tip.textContent = '';
+  }
+  renderCredential();
+}
+
+/** 账号密码那一块：有明文就给明文 + 复制，没有就说清为什么没有 */
+function renderCredential() {
+  const line = $('g-cred-line');
+  const row = $('g-cred-row');
+  row.innerHTML = '';
+  const st = guobaState.data;
+
+  if (!st?.installed) {
+    line.textContent = '装好锅巴之后这里会显示账号和密码。';
+    return;
+  }
+  if (!st.hasPassword) {
+    line.textContent = '锅巴还没设登录密码。点「生成密码」会自动配一个随机密码并重启，生效后就能登录。';
+    row.append(gBtn('生成密码', 'primary', () => doCredential(false)));
+    return;
+  }
+
+  const cred = guobaState.cred;
+  if (cred?.password) {
+    line.innerHTML = '';
+    line.append(document.createTextNode('账号 '));
+    line.append(el('span', 'g-cred', cred.username || st.username));
+    line.append(document.createTextNode('   密码 '));
+    line.append(el('span', 'g-cred', cred.password));
+    row.append(gBtn('复制账号密码', '', () => {
+      copyText(`账号：${cred.username || st.username}\n密码：${cred.password}`, '账号密码');
+    }));
+    row.append(gBtn('重新生成', '', () => doCredential(true)));
+    return;
+  }
+
+  line.textContent =
+    `账号 ${st.username || '?'} 已设过密码，但那份明文不在本机记录里` +
+    '（可能是你自己在锅巴的登录页设的）。要看密码只能重新生成一个。';
+  row.append(gBtn('重置密码', '', () => doCredential(true)));
+}
+
+async function doOpenGuoba() {
+  /** 常驻按钮：刚启动时页面缓存的状态可能还没有地址，点的时候现拉一次 */
+  let url = guobaState.data?.urls?.[0]?.url;
+  if (!url) {
+    try {
+      const st = await api('/guoba/status');
+      if (st?.ok) {
+        guobaState.data = st;
+        url = st.urls?.[0]?.url;
+      }
+    } catch { /* 拉不到就走下面的提示，不静默 */ }
+  }
+  if (!url) {
+    log('还没有可用的锅巴地址：确认已点过「一键安装」，或点「重启兼容层」等锅巴端口起来');
+    toast('还没有可用的锅巴地址，先看状态卡的提示', 'bad');
+    return;
+  }
+
+  /*
+   * 锅巴没有「带 token 直接进面板」的入口：trustedIps 只免验证码，不免密码，
+   * 而新窗口是独立 origin，父页面也跨源注不进登录态。能做的就是在打开前
+   * 把账号密码放进剪贴板，登录页粘贴一下即可。
+   */
+  let credText = '';
+  try {
+    const cred = await api('/guoba/credential');
+    if (cred?.password) {
+      credText = `账号：${cred.username || guobaState.data?.username || ''}\n密码：${cred.password}`;
+    }
+  } catch { /* 读不到凭据也不拦着打开 */ }
+
+  const ok = await openExternal(url);
+  if (!ok) {
+    $('g-open-tip').textContent = `${credText ? '账号密码已复制。' : ''}浏览器没让脚本直接开标签，地址也一起复制了。`;
+    copyText(credText ? `${credText}\n地址：${url}` : url, '登录信息');
+  } else {
+    $('g-open-tip').textContent = `${credText ? '账号密码已复制，登录页粘贴即可。' : ''}已经在新标签打开了。没看到的话检查一下浏览器的弹窗拦截。`;
+    if (credText) copyText(credText, '账号密码');
+  }
+}
+
+async function doInstallGuoba() {
+  if (guobaState.busy) return;
+  const ok = await askConfirm({
+    title: '安装锅巴面板',
+    body:
+      '会从 Gitee 下载锅巴（几 MB），装完自动生成账号密码并重启兼容层，大概 1 分钟。\n\n' +
+      '已装插件的 config/ 与 data/ 不会被覆盖。',
+    okText: '开始安装',
+  });
+  if (!ok) return;
+
+  guobaState.busy = true;
+  log('开始安装锅巴面板，请稍等（下载 + 装依赖 + 重启运行时）…');
+  try {
+    const r = await api('/guoba/install', { method: 'POST', body: {} });
+    if (!r.ok) throw new Error(r.error || '安装失败');
+    guobaState.data = r.status || null;
+    if (r.credential?.password) {
+      guobaState.cred = { username: r.credential.username, password: r.credential.password };
+      log(`锅巴装好了：账号 ${r.credential.username} / 密码 ${r.credential.password}`);
+    } else {
+      log('锅巴装好了（沿用已有账号密码）');
+    }
+    renderGuobaCard(r.status);
+    renderGuobaTab(r.status);
+    switchTab('guoba');
+  } catch (e) {
+    log(`安装失败：${e.message}`);
+  } finally {
+    guobaState.busy = false;
+  }
+}
+
+async function doCredential(force) {
+  if (guobaState.busy) return;
+  if (force) {
+    const ok = await askConfirm({
+      title: '重置锅巴密码',
+      body: '会生成一个新的随机密码写进锅巴配置，**旧密码立即失效**，并重启兼容层让它生效。',
+      okText: '重置',
+      danger: true,
+    });
+    if (!ok) return;
+  }
+
+  guobaState.busy = true;
+  log(force ? '正在重置锅巴密码…' : '正在生成锅巴密码…');
+  try {
+    const r = force
+      ? await api('/guoba/credential', { method: 'POST', body: { force: true } })
+      : await api('/guoba/credential');
+    if (!r.ok) throw new Error(r.error || '失败');
+    if (!r.password) {
+      log(`账号 ${r.username || '?'} 已有密码，但明文不在本机（你是在锅巴登录页自己设的）。要拿到就点「重置密码」。`);
+      return;
+    }
+    guobaState.cred = { username: r.username, password: r.password };
+    log(`${force ? '已重置' : '已生成'}：账号 ${r.username} / 密码 ${r.password}`);
+    if (r.status) {
+      guobaState.data = r.status;
+      renderGuobaCard(r.status);
+    }
+    renderCredential();
+  } catch (e) {
+    log(`操作失败：${e.message}`);
+  } finally {
+    guobaState.busy = false;
+  }
+}
+
+async function doRestartCompat() {
+  if (guobaState.busy) return;
+  guobaState.busy = true;
+  log('正在重启兼容层…（锅巴会一起重新加载，约 20 秒）');
+  try {
+    const r = await api('/guoba/restart', { method: 'POST', body: {} });
+    if (!r.ok) throw new Error(r.error || '重启失败');
+    guobaState.data = r.status || null;
+    renderGuobaCard(r.status);
+    renderGuobaTab(r.status);
+    log(r.status?.listening ? '已重启，锅巴端口在监听' : '已重启，但端口仍未监听，去锅巴页签看提示');
+  } catch (e) {
+    log(`重启失败：${e.message}`);
+  } finally {
+    guobaState.busy = false;
+  }
+}
+
+async function saveMaster({ fromRoost = false } = {}) {
+  const uin = ($('g-master').value || '').trim();
+  if (!fromRoost && uin && !/^\d{5,13}$/.test(uin)) {
+    log(`号码应该是一串数字：${uin}`);
+    return;
+  }
+  log(fromRoost ? '正在从 roost 同步主人…' : uin ? `正在保存主人 QQ 号 ${uin}…` : '正在清空主人 QQ 号…');
+  try {
+    const r = await api('/guoba/master', { method: 'POST', body: fromRoost ? { fromRoost: true } : { uin } });
+    if (r.ok === false) {
+      log(`同步失败：${r.error || '未知原因'}`);
+      if (r.status) { guobaState.data = r.status; renderGuobaCard(r.status); renderGuobaTab(r.status); }
+      return;
+    }
+    guobaState.data = r.status || null;
+    renderGuobaCard(r.status);
+    renderGuobaTab(r.status);
+    const saved = r.masterUin || '';
+    log(fromRoost
+      ? `已从 roost 同步主人 ${saved}。`
+      : saved ? `已保存。锅巴的验证码与安全通知会发给 ${saved}（前提是这个号能收到机器人私聊）。` : '已清空。');
+  } catch (e) {
+    log(`保存失败：${e.message}`);
+  }
+}
+
+$('btn-g-open').onclick = doOpenGuoba;
+$('btn-g-copy').onclick = () => copyText(guobaState.data?.urls?.[0]?.url, '地址');
+$('btn-g-refresh').onclick = loadGuoba;
+$('btn-g-restart').onclick = doRestartCompat;
+$('btn-g-reinstall').onclick = () => doInstallGuoba();
+$('btn-g-master').onclick = () => saveMaster();
+$('btn-g-master-sync').onclick = () => saveMaster({ fromRoost: true });
+
+/* ---------------- 标签页 ---------------- */
+function switchTab(name) {
+  for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
+  for (const s of ['plugins', 'market', 'contacts', 'guoba', 'settings', 'deps', 'update']) $(`tab-${s}`).hidden = s !== name;
+  /**
+   * 「已安装」页顺带刷新推送对象：iframe 可能是**预载**的（建标签时就载了），
+   * 那时 chat-map 还是空的，不刷新就会一直显示「0 个」直到手动点刷新。
+   */
+  if (name === 'plugins') loadChats();
+  if (name === 'contacts') loadContacts();
+  if (name === 'guoba') loadGuoba();
+  if (name === 'deps') loadDeps();
+  if (name === 'market' && !marketState.loaded) loadMarket();
+}
+for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => switchTab(b.dataset.tab);
+
+/* ---------------- 插件市场 ---------------- */
+const marketState = { items: [], loaded: false, filter: '', cat: '', limit: 60, at: 0, cached: false };
+
+async function loadMarket(force) {
+  marketState.loaded = true;
+  $('mk-list').innerHTML = '<div class="empty">拉取索引中…（六个 md 文件，首次要几秒）</div>';
+  $('mk-summary').textContent = '拉取索引中…';
+  try {
+    const d = await api(`/market${force ? '?refresh=1' : ''}`);
+    marketState.items = d.items || [];
+    marketState.at = d.at || 0;
+    marketState.cached = Boolean(d.cached);
+
+    /* 分类下拉 */
+    const sel = $('mk-cat');
+    const keep = sel.value;
+    const cats = [...new Set(marketState.items.map((i) => i.categoryLabel))];
+    sel.innerHTML = '<option value="">全部分类</option>';
+    for (const c of cats) {
+      const o = document.createElement('option');
+      o.value = c;
+      o.textContent = `${c}（${marketState.items.filter((i) => i.categoryLabel === c).length}）`;
+      sel.appendChild(o);
+    }
+    sel.value = cats.includes(keep) ? keep : '';
+
+    if (d.config && d.config.proxy) $('mk-proxy').value = d.config.proxy;
+    else if (d.config && d.config.envProxy) $('mk-proxy').placeholder = `当前用环境变量代理：${d.config.envProxy}`;
+
+    renderMarket(d);
+  } catch (e) {
+    marketState.loaded = false;
+    $('mk-list').innerHTML = '';
+    $('mk-list').appendChild(el('div', 'empty', `拉取索引失败：${e.message}`));
+    $('mk-summary').textContent = '索引拉取失败';
+  }
+}
+
+function renderMarket(d) {
+  const all = marketState.items;
+  const kw = marketState.filter.trim().toLowerCase();
+  const cat = marketState.cat;
+  const list = all.filter((i) => {
+    if (cat && i.categoryLabel !== cat) return false;
+    if (!kw) return true;
+    return `${i.name} ${i.desc} ${i.author} ${i.repo}`.toLowerCase().includes(kw);
+  });
+  const installed = all.filter((i) => i.installed).length;
+  const installable = list.filter((i) => i.installable).length;
+  const when = marketState.at ? new Date(marketState.at).toLocaleString('zh-CN', { hour12: false }) : '—';
+  const bad = (d && d.errors && d.errors.length) ? ` · ${d.errors.length} 个分类拉取失败` : '';
+  $('mk-summary').textContent =
+    `索引 ${all.length} 个（可装 ${all.filter((i) => i.installable).length} 个，已装 ${installed} 个）；` +
+    `当前筛选 ${list.length} 个 · 更新于 ${when}${marketState.cached ? '（缓存）' : ''}${bad}`;
+
+  const box = $('mk-list');
+  box.innerHTML = '';
+  if (!all.length) {
+    box.appendChild(el('div', 'empty', '索引是空的。可能是网络问题，试试填代理后点「刷新索引」。'));
+    return;
+  }
+  if (!list.length) {
+    box.appendChild(el('div', 'empty', '没有匹配的插件。'));
+    return;
+  }
+
+  const shown = list.slice(0, marketState.limit);
+  for (const i of shown) {
+    const row = el('div', 'mk-item');
+
+    const main = el('div', 'mk-main');
+    const name = el('div', 'mk-name');
+    if (i.link && /^https?:/i.test(i.link)) {
+      const a = document.createElement('a');
+      a.href = i.link;
+      a.target = '_blank';
+      a.rel = 'noreferrer noopener';
+      a.textContent = i.name;
+      name.appendChild(a);
+    } else name.textContent = i.name;
+    main.appendChild(name);
+    if (i.desc) main.appendChild(el('div', 'mk-desc', i.desc));
+    const meta = el('div', 'mk-meta');
+    const bits = [i.categoryLabel];
+    if (i.author) bits.push(i.author);
+    if (i.repo) bits.push(`${i.host === 'gitee' ? 'Gitee' : 'GitHub'} · ${i.owner}/${i.repo}`);
+    meta.textContent = bits.join(' · ');
+    main.appendChild(meta);
+    row.appendChild(main);
+
+    const side = el('div', 'mk-side');
+    if (i.installed) {
+      side.appendChild(el('span', 'ok', '已安装'));
+    } else if (!i.installable) {
+      side.appendChild(el('span', 'sub', i.why || '不可安装'));
+    } else {
+      const sel = document.createElement('select');
+      sel.className = 'small';
+      sel.style.cssText = 'flex:0 0 116px;min-width:116px';
+      sel.title = '下载源';
+      for (const [v, label] of [['auto', '自动·Gitee优先'], ['gitee', 'Gitee'], ['github', 'GitHub']]) {
+        const o = document.createElement('option');
+        o.value = v; o.textContent = label;
+        sel.appendChild(o);
+      }
+      const b = el('button', 'small primary', '安装');
+      b.onclick = async () => {
+        const source = sel.value;
+        const label = source === 'auto' ? '自动（Gitee 优先，失败回退 GitHub）'
+          : source === 'gitee' ? 'Gitee' : 'GitHub';
+        if (!(await askConfirm({ title: `安装「${i.name}」`, body: `${label}：${i.owner}/${i.repo}\n装完会自动重新加载插件。`, okText: '安装' }))) return;
+        sel.disabled = true; b.disabled = true;
+        b.textContent = '安装中';
+        try {
+          log(`安装 ${i.name}（${i.owner}/${i.repo}，源 ${label}）…`);
+          const r = await api('/market/install', { method: 'POST', body: { item: i, source } });
+          if (!r.ok) throw new ApiError('biz', r.error || '安装失败');
+          const hint = r.reloaded ? '，已重新加载' : (r.startHint ? `；${r.startHint}` : '');
+          log(`${i.name} 已安装${r.version ? ` v${r.version}` : ''}${hint}`);
+          i.installed = true;
+          b.textContent = '已安装';
+          b.className = 'small';
+          sel.style.display = 'none';
+          await refreshPlugins();
+        } catch (e) {
+          log(`安装失败：${e.message}`);
+          sel.disabled = false; b.disabled = false;
+          b.textContent = '安装';
+        }
+      };
+      side.appendChild(sel);
+      side.appendChild(b);
+    }
+    row.appendChild(side);
+    box.appendChild(row);
+  }
+
+  if (list.length > shown.length) {
+    const more = el('div', 'row');
+    more.style.marginTop = '10px';
+    const b = el('button', 'small', `再显示 ${Math.min(60, list.length - shown.length)} 个（共 ${list.length}）`);
+    b.onclick = () => { marketState.limit += 60; renderMarket(d); };
+    more.appendChild(b);
+    box.appendChild(more);
+  }
+}
+
+$('mk-search').oninput = () => { marketState.filter = $('mk-search').value; marketState.limit = 60; renderMarket({}); };
+$('mk-cat').onchange = () => { marketState.cat = $('mk-cat').value; marketState.limit = 60; renderMarket({}); };
+$('btn-mk-refresh').onclick = () => { marketState.limit = 60; loadMarket(true); };
+$('btn-mk-proxy').onclick = async () => {
+  const proxy = $('mk-proxy').value.trim();
+  try {
+    const r = await api('/market/config', { method: 'POST', body: { proxy } });
+    $('mk-proxy').value = r.proxy || '';
+    log(proxy ? `市场代理已保存：${proxy}` : '市场代理已清空，改走直连 / 镜像');
+  } catch (e) {
+    log(`保存代理失败：${e.message}`);
+  }
+};
+
+/* ---------------- 主动推送对象 ---------------- */
+function ago(ts) {
+  const d = Date.now() - Number(ts || 0);
+  if (!d || d < 0) return '—';
+  if (d < 60e3) return '刚刚';
+  if (d < 3600e3) return `${Math.floor(d / 60e3)} 分钟前`;
+  if (d < 86400e3) return `${Math.floor(d / 3600e3)} 小时前`;
+  return `${Math.floor(d / 86400e3)} 天前`;
+}
+
+/**
+ * 推送对象列表。
+ *
+ * 两块：**已配对**（号码 ↔ openid 齐了，能直接推）、**待配对**（只见到 openid）。
+ * 官方接口只给 openid 不给号码，所以新会话一定先落在待配对里，得让人补号码。
+ */
+async function loadChats() {
+  const box = $('chats-list');
+  try {
+    const d = await api('/chats');
+    const bound = d.bound || [];
+    const pending = (d.seen || []).filter((c) => !c.bound);
+    /** 步骤条第二步：至少配对一个对象才算完成 */
+    stepState.pair = bound.length > 0;
+    renderSteps();
+    /** 有待配对、又还没有已配对的，把「让群发一句话」顶到最显眼处 */
+    $('chats-hint').hidden = !(pending.length && !bound.length);
+    $('chats-summary').textContent =
+      `已配对 ${bound.length} 个 · 待配对 ${pending.length} 个`
+      + (d.push ? '' : ' · ⚠ 宿主没有 ctx.push，推送不可用');
+
+    const title = (t) => {
+      const h = el('div', 'group-title', t);
+      return h;
+    };
+
+    box.innerHTML = '';
+    if (!bound.length && !pending.length) {
+      box.appendChild(el('div', 'empty', '还没有记录到任何会话。让群或人给机器人发一条消息，这里就会出现待配对的 openid。'));
+      return;
+    }
+
+    if (pending.length) {
+      box.appendChild(title('待配对：见过了，但还不知道是哪个群 / 谁'));
+      for (const c of pending) {
+        const row = el('div', 'mk-item');
+        const main = el('div', 'mk-main');
+        const nameLine = el('div', 'mk-name');
+        nameLine.appendChild(document.createTextNode(c.kind === 'group' ? '群' : 'QQ'));
+        if (c.name) nameLine.appendChild(document.createTextNode(` · ${c.name}`));
+        const pill = el('span', 'pill', '待配对');
+        pill.style.marginLeft = '6px';
+        nameLine.appendChild(pill);
+        main.appendChild(nameLine);
+        main.appendChild(el('div', 'mk-meta mono', `${ago(c.at)}`));
+
+        const ctl = el('div', 'row');
+        ctl.style.marginTop = '6px';
+        /** openid 脱敏值紧贴输入框（以前在上一行，用户得来回对） */
+        ctl.appendChild(el('span', 'sub mono', `openid ${c.openidMasked}`));
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.placeholder = c.kind === 'group' ? '群号，例如 123456789' : 'QQ号';
+        input.style.maxWidth = '220px';
+        const btn = el('button', 'small primary', '绑定');
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            const r = await api('/chats/bind', {
+              method: 'POST',
+              body: { kind: c.kind, uin: input.value.trim(), openid: c.openid },
+            });
+            if (!r.ok) throw new ApiError('biz', r.error || '绑定失败');
+            log(`已配对：${r.kind === 'group' ? '群' : 'QQ'} ${r.uin} ↔ ${c.openidMasked}`);
+            await loadChats();
+          } catch (e) {
+            log(`配对失败：${e.message}`);
+            btn.disabled = false;
+          }
+        };
+        ctl.appendChild(input);
+        ctl.appendChild(btn);
+        main.appendChild(ctl);
+        row.appendChild(main);
+        box.appendChild(row);
+      }
+    }
+
+    if (bound.length) {
+      box.appendChild(title('已配对：可以直接推送'));
+      for (const c of bound) {
+        const row = el('div', 'mk-item');
+        const main = el('div', 'mk-main');
+        main.appendChild(el('div', 'mk-name', `${c.kind === 'group' ? '群' : 'QQ'} ${c.uin}`));
+        main.appendChild(el('div', 'mk-meta mono', `openid ${c.openid} · ${ago(c.at)}`));
+        row.appendChild(main);
+
+        const side = el('div', 'mk-side');
+        const test = el('button', 'small', '测试');
+        test.onclick = async () => {
+          test.disabled = true;
+          try {
+            const r = await api('/push', {
+              method: 'POST',
+              body: { kind: c.kind, target: c.uin, text: '这是一条来自 Yunzai 兼容层的测试消息。' },
+            });
+            if (!r.ok) throw new ApiError('biz', r.error || '发送失败');
+            log(`${c.uin}：已发送（${r.kind}）`);
+          } catch (e) {
+            log(`${c.uin} 发送失败：${e.message}`);
+          } finally {
+            test.disabled = false;
+          }
+        };
+        const un = el('button', 'small', '解绑');
+        un.style.marginTop = '4px';
+        un.onclick = async () => {
+          if (!(await askConfirm({ title: '解除配对', body: `解除 ${c.uin} 的配对？\n解绑后就不能往这里推了。`, okText: '解绑', danger: true }))) return;
+          un.disabled = true;
+          try {
+            await api('/chats/unbind', { method: 'POST', body: { kind: c.kind, uin: c.uin } });
+            await loadChats();
+          } catch (e) {
+            log(`解绑失败：${e.message}`);
+            un.disabled = false;
+          }
+        };
+        side.appendChild(test);
+        side.appendChild(document.createElement('br'));
+        side.appendChild(un);
+        row.appendChild(side);
+        box.appendChild(row);
+      }
+    }
+  } catch (e) {
+    box.innerHTML = '';
+    box.appendChild(el('div', 'empty', `读取失败：${e.message}`));
+  }
+}
+
+$('btn-chats').onclick = loadChats;
+
+/* ---------------- 联系人 ---------------- */
+
+const ctState = { mode: 'people', q: '', people: [], groups: [] };
+
+/**
+ * 头像块。加载失败就退回首字占位——QQ 头像走 CDN，图挂了不该在页面上留一排破图标。
+ *
+ * 用 `referrerPolicy = no-referrer`：带 referer 时对方会 403，不带反而能出图。
+ */
+function ctAvatar(p, size = 34) {
+  const wrap = el('div');
+  wrap.style.cssText = [
+    `width:${size}px`, `height:${size}px`, 'border-radius:50%',
+    `flex:0 0 ${size}px`, 'display:flex', 'align-items:center',
+    'justify-content:center', 'overflow:hidden',
+    'background:var(--panel-2)', 'color:var(--muted)', 'font-size:14px',
+  ].join(';');
+  const initial = String(p?.name || p?.card || p?.nickname || p?.openid || '?').trim().slice(0, 1) || '?';
+  if (p?.avatar) {
+    const img = document.createElement('img');
+    img.src = p.avatar;
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.style.cssText = 'width:100%;height:100%;object-fit:cover';
+    img.onerror = () => { img.remove(); wrap.textContent = initial; };
+    wrap.appendChild(img);
+  } else {
+    wrap.textContent = initial;
+  }
+  return wrap;
+}
+
+/** 显示名：绑定表的人工备注优先，其次群名片，最后 QQ 昵称 */
+function ctName(p) {
+  return String(p?.name || p?.card || p?.nickname || '').trim();
+}
+
+function ctShortId(id) {
+  const s = String(id || '');
+  return s.length > 14 ? `${s.slice(0, 8)}…` : s;
+}
+
+/** 来源角标：让人一眼看出这个名字是「绑过的」还是「只是见过」 */
+function ctBadge(p) {
+  if (p?.bound || p?.paired) return '已配对';
+  const src = Array.isArray(p?.sources) ? p.sources : [];
+  if (src.includes('identity')) return '已绑定';
+  if (src.includes('recent')) return '互动过';
+  if (src.includes('ledger')) return '历史';
+  return '';
+}
+
+async function loadContacts() {
+  const box = $('ct-list');
+  box.innerHTML = '<div class="empty">读取中…</div>';
+  $('ct-detail-card').hidden = true;
+  try {
+    if (ctState.mode === 'groups') {
+      const d = await api('/contacts/groups');
+      if (!d.ok) throw new ApiError(d.unsupported ? 'unsupported' : 'biz', d.error || '读取失败');
+      ctState.groups = d.items || [];
+      $('ct-note').textContent = `${d.note || ''}${d.total ? ` · 共 ${d.total} 个群` : ''}`;
+      renderGroupList();
+      return;
+    }
+    const q = ctState.q ? `&q=${encodeURIComponent(ctState.q)}` : '';
+    const d = await api(`/contacts?limit=200${q}`);
+    if (!d.ok) throw new ApiError(d.unsupported ? 'unsupported' : 'biz', d.error || '读取失败');
+    ctState.people = d.items || [];
+    $('ct-note').textContent = `${d.note || ''}${d.total ? ` · 共 ${d.total} 位` : ''}`;
+    renderPeopleList();
+  } catch (e) {
+    box.innerHTML = '';
+    box.appendChild(el('div', 'empty', e.message));
+  }
+}
+
+function renderPeopleList() {
+  const box = $('ct-list');
+  box.innerHTML = '';
+  const list = ctState.people;
+  if (!list.length) {
+    box.appendChild(el('div', 'empty', ctState.q
+      ? `没有匹配「${ctState.q}」的人。没跟机器人互动过的人不在表里。`
+      : '还没有记录到任何人。让群或人先给机器人发一条消息。'));
+    return;
+  }
+  for (const p of list) {
+    const row = el('div', 'mk-item');
+    row.style.cursor = 'pointer';
+    row.appendChild(ctAvatar(p));
+
+    const main = el('div', 'mk-main');
+    const nameLine = el('div', 'mk-name', ctName(p) || ctShortId(p.openid));
+    const badge = ctBadge(p);
+    if (badge) {
+      const tag = el('span', 'pill', badge);
+      tag.style.marginLeft = '6px';
+      nameLine.appendChild(tag);
+    }
+    main.appendChild(nameLine);
+
+    const bits = [];
+    if (p.uin) bits.push(`QQ ${p.uin}`);
+    if (p.pairedUin && p.pairedUin !== p.uin) bits.push(`配对 ${p.pairedUin}`);
+    if (p.note) bits.push(`备注 ${p.note}`);
+    main.appendChild(el('div', 'mk-meta mono', bits.join(' · ') || `openid ${ctShortId(p.openid)}`));
+    row.appendChild(main);
+
+    row.onclick = () => loadCard(p);
+    box.appendChild(row);
+  }
+}
+
+function renderGroupList() {
+  const box = $('ct-list');
+  box.innerHTML = '';
+  const kw = ctState.q.toLowerCase();
+  const list = kw
+    ? ctState.groups.filter((g) => `${g.name || ''} ${g.uin || ''} ${g.chatId || ''}`.toLowerCase().includes(kw))
+    : ctState.groups;
+  if (!list.length) {
+    box.appendChild(el('div', 'empty', ctState.groups.length
+      ? `没有匹配「${ctState.q}」的群。`
+      : '还没有群档案。把机器人拉进一个群、并在群里说一句话，这里就会出现。'));
+    return;
+  }
+  for (const g of list) {
+    const row = el('div', 'mk-item');
+    row.style.cursor = 'pointer';
+
+    const main = el('div', 'mk-main');
+    const nameLine = el('div', 'mk-name', g.name || `群 ${ctShortId(g.chatId)}`);
+    if (g.enabled === false) {
+      const tag = el('span', 'pill', '已停用');
+      tag.style.marginLeft = '6px';
+      nameLine.appendChild(tag);
+    }
+    main.appendChild(nameLine);
+
+    const bits = [];
+    if (g.uin) bits.push(`群号 ${g.uin}`);
+    if (g.memberNum) bits.push(`${g.memberNum} 人`);
+    bits.push(`${g.messages} 条消息`);
+    if (g.lastActiveAt) bits.push(`最后 ${ago(g.lastActiveAt)}`);
+    main.appendChild(el('div', 'mk-meta mono', bits.join(' · ')));
+    row.appendChild(main);
+
+    const side = el('div', 'mk-side');
+    side.appendChild(el('div', 'sub', '看成员'));
+    row.appendChild(side);
+
+    row.onclick = () => loadGroupMembers(g);
+    box.appendChild(row);
+  }
+}
+
+/** 信息卡：一个人已知的全部信息 */
+async function loadCard(p) {
+  const card = $('ct-detail-card');
+  const box = $('ct-detail');
+  card.hidden = false;
+  $('ct-detail-title').textContent = ctName(p) || '信息卡';
+  box.innerHTML = '<div class="empty">读取中…</div>';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    const d = await api(`/contacts/card?openid=${encodeURIComponent(p.openid)}`);
+    if (!d.ok) throw new ApiError('biz', d.error || '读取失败');
+    renderCard(d);
+  } catch (e) {
+    box.innerHTML = '';
+    box.appendChild(el('div', 'empty', e.message));
+  }
+}
+
+function renderCard(d) {
+  const box = $('ct-detail');
+  box.innerHTML = '';
+  const me = d.person || {};
+
+  const head = el('div', 'row');
+  head.style.gap = '10px';
+  head.appendChild(ctAvatar({ ...me, openid: d.openid }, 44));
+  const info = el('div');
+  info.style.flex = '1';
+  info.style.minWidth = '0';
+  info.appendChild(el('div', 'mk-name', ctName(me) || ctShortId(d.openid)));
+  const bits = [];
+  if (d.uin) bits.push(`QQ ${d.uin}`);
+  if (d.paired) bits.push('已配对，可直接推');
+  info.appendChild(el('div', 'mk-meta mono', bits.join(' · ') || '没有绑定号码'));
+  head.appendChild(info);
+  box.appendChild(head);
+
+  if (me.note) box.appendChild(el('div', 'sub', `备注：${me.note}`));
+
+  /**
+   * 能不能主动私聊。三态要照原样显示——
+   * `unknown` 是「不知道」，说成「不能」会让人白白放弃尝试。
+   */
+  const v = d.reach?.verdict;
+  if (v) {
+    const label = v === 'yes' ? '可以主动私聊' : v === 'no' ? '不能主动私聊' : '未知（没收到过相关事件）';
+    const line = el('div', 'sub', `主动私聊：${label}${d.reach?.reason ? ` · ${d.reach.reason}` : ''}`);
+    line.style.marginTop = '6px';
+    box.appendChild(line);
+  }
+
+  box.appendChild(el('div', 'mk-meta mono', `openid ${d.openid}`));
+
+  if (Array.isArray(d.chats) && d.chats.length) {
+    const t = el('div', 'group-title', '出现在这些会话');
+    t.style.marginTop = '12px';
+    box.appendChild(t);
+    for (const c of d.chats) {
+      const line = el('div', 'mk-meta');
+      const where = c.kind === 'group' ? (c.name || `群 ${ctShortId(c.chatId)}`) : '私聊';
+      line.textContent = `${where} · ${c.messages} 条 · ${ago(c.lastAt)}`;
+      box.appendChild(line);
+    }
+  }
+
+  if (Array.isArray(d.recent) && d.recent.length) {
+    const t = el('div', 'group-title', '最近发言');
+    t.style.marginTop = '12px';
+    box.appendChild(t);
+    for (const r of d.recent) {
+      const line = el('div', 'mk-meta');
+      line.style.marginTop = '4px';
+      line.textContent = `${ago(r.at)} · ${String(r.content || '（非文本）').slice(0, 120)}`;
+      box.appendChild(line);
+    }
+  }
+
+  if (d.note) box.appendChild(el('div', 'sub', d.note));
+}
+
+/** 群成员：账本里在这个群说过话的人 */
+async function loadGroupMembers(g) {
+  const card = $('ct-detail-card');
+  const box = $('ct-detail');
+  card.hidden = false;
+  $('ct-detail-title').textContent = `群成员 · ${g.name || ctShortId(g.chatId)}`;
+  box.innerHTML = '<div class="empty">读取中…</div>';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    const d = await api(`/contacts/members?chatId=${encodeURIComponent(g.chatId)}`);
+    if (!d.ok) throw new ApiError(d.unsupported ? 'unsupported' : 'biz', d.error || '读取失败');
+    box.innerHTML = '';
+    box.appendChild(el('div', 'sub', d.note || ''));
+    if (!d.total) {
+      box.appendChild(el('div', 'empty', '账本里没有这个群的发言记录（刚拉进来、或者还没人说话）。'));
+      return;
+    }
+    const wrap = el('div');
+    wrap.style.marginTop = '8px';
+    for (const m of d.items) {
+      const row = el('div', 'mk-item');
+      row.style.cursor = 'pointer';
+      row.appendChild(ctAvatar(m, 28));
+      const main = el('div', 'mk-main');
+      main.appendChild(el('div', 'mk-name', ctName(m) || ctShortId(m.openid)));
+      const bits = [`${m.messages} 条`];
+      if (m.uin) bits.push(`QQ ${m.uin}`);
+      if (m.lastAt) bits.push(`最后 ${ago(m.lastAt)}`);
+      main.appendChild(el('div', 'mk-meta', bits.join(' · ')));
+      row.appendChild(main);
+      row.onclick = () => loadCard(m);
+      wrap.appendChild(row);
+    }
+    box.appendChild(wrap);
+  } catch (e) {
+    box.innerHTML = '';
+    box.appendChild(el('div', 'empty', e.message));
+  }
+}
+
+$('btn-ct-refresh').onclick = () => loadContacts();
+$('btn-ct-close').onclick = () => { $('ct-detail-card').hidden = true; };
+$('ct-mode').onchange = () => {
+  ctState.mode = $('ct-mode').value;
+  loadContacts();
+};
+$('ct-search').onkeydown = (e) => {
+  if (e.key !== 'Enter') return;
+  ctState.q = $('ct-search').value.trim();
+  loadContacts();
+};
+
+$('btn-push').onclick = async () => {
+  const target = $('push-target').value.trim();
+  if (!target) return;
+  const btn = $('btn-push');
+  btn.disabled = true;
+  try {
+    const kind = $('push-kind').value;
+    log(`推送测试 → ${kind === 'c2c' ? 'QQ' : '群'} ${target}…`);
+    const r = await api('/push', { method: 'POST', body: { target, kind } });
+    if (!r.ok) throw new ApiError('biz', r.error || '发送失败');
+    if (r.autoKind) log(r.autoKind);
+    log(`已发送（${r.kind}，openid ${String(r.openid).slice(0, 8)}…）`);
+  } catch (e) {
+    log(`发送失败：${e.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+/* ---------------- 设置项 ---------------- */
+let settingsCurrent = null;
+
+function fieldControl(item, value) {
+  const comp = item.component || 'Input';
+  const props = item.componentProps || {};
+  let ctl;
+  if (comp === 'Switch') {
+    ctl = document.createElement('input');
+    ctl.type = 'checkbox';
+    ctl.className = 'switch';
+    ctl.checked = Boolean(value);
+  } else if (comp === 'InputNumber') {
+    ctl = document.createElement('input');
+    ctl.type = 'text';
+    ctl.style.maxWidth = '160px';
+    ctl.style.flex = '0 0 auto';
+    ctl.value = value == null ? '' : String(value);
+    ctl.dataset.num = '1';
+  } else if (comp === 'Select') {
+    ctl = document.createElement('select');
+    ctl.style.minWidth = '220px';
+    const opts = props.options || [];
+    for (const o of opts) {
+      const opt = document.createElement('option');
+      opt.value = typeof o === 'object' ? String(o.value) : String(o);
+      opt.textContent = typeof o === 'object' ? String(o.label ?? o.value) : String(o);
+      ctl.appendChild(opt);
+    }
+    ctl.value = String(value);
+    if (ctl.value !== String(value)) {
+      /* 值不在选项里（配置被手改过）：补一个只读项，别把用户的配置吃掉 */
+      const opt = document.createElement('option');
+      opt.value = String(value);
+      opt.textContent = `${value}（当前值，不在选项里）`;
+      ctl.appendChild(opt);
+      ctl.value = String(value);
+    }
+    /** 选项 value 可能是数字：记下原始类型，保存时还原 */
+    ctl.dataset.kinds = JSON.stringify(Object.fromEntries(opts.map((o) => [
+      String(typeof o === 'object' ? o.value : o),
+      typeof (typeof o === 'object' ? o.value : o),
+    ])));
+  } else if (comp === 'Textarea' || comp === 'InputTextArea') {
+    ctl = document.createElement('textarea');
+    ctl.style.minHeight = '90px';
+    ctl.value = value == null ? '' : String(value);
+  } else {
+    ctl = document.createElement('input');
+    ctl.type = 'text';
+    ctl.value = value == null ? '' : String(value);
+  }
+  ctl.dataset.field = item.field || '';
+  ctl.dataset.comp = comp;
+  if (props.disabled) ctl.disabled = true;
+  if (props.placeholder && ctl.tagName === 'INPUT') ctl.placeholder = String(props.placeholder);
+  return ctl;
+}
+
+function renderSettings(data) {
+  const body = $('settings-body');
+  body.innerHTML = '';
+  $('settings-actions').hidden = true;
+  $('settings-status').textContent = '';
+
+  if (!data.guoba) {
+    const files = data.files || [];
+    if (!files.length) {
+      body.appendChild(el('div', 'empty', data.core
+        ? '找不到 TRSS 核心配置目录（runtime/config/config）。运行时可能还没准备好。'
+        : '这个插件既没有锅巴适配，也没有 config/*.yaml —— 它不需要配置，或者把配置写死在代码里。'));
+      return;
+    }
+    const note = el('div', 'sub', data.core
+      ? 'TRSS 核心配置（bot / group / redis / server / db / renderer / other 等全局 YAML）。保存后需要点「重新加载插件」才生效。'
+      : '这个插件没有锅巴（guoba.support.js）适配，只能改 YAML 原文。保存后需要点「重新加载插件」才生效。');
+    note.style.marginBottom = '10px';
+    body.appendChild(note);
+    for (const f of files) {
+      const wrap = el('div', 'field');
+      wrap.appendChild(el('div', 'flabel mono', `${data.core ? 'config/config' : 'config'}/${f.name}`));
+      const ta = document.createElement('textarea');
+      ta.value = f.text;
+      ta.dataset.yaml = f.name;
+      wrap.appendChild(ta);
+      body.appendChild(wrap);
+    }
+    $('settings-actions').hidden = false;
+    $('settings-status').textContent = '保存后需重新加载插件';
+    return;
+  }
+
+  const info = data.info || {};
+  if (info.title) {
+    const h = el('div', 'sub', `${info.title}${info.author ? ` · ${info.author}` : ''}${data.canSave === false ? ' · 该插件未提供保存接口（只读）' : ''}`);
+    h.style.marginBottom = '8px';
+    body.appendChild(h);
+  }
+
+  const schemas = data.schemas || [];
+  const values = data.data || {};
+  if (!schemas.length) {
+    body.appendChild(el('div', 'empty', '插件声明了锅巴适配，但没有表单项。'));
+    return;
+  }
+
+  for (const item of schemas) {
+    if (item.component === 'SOFT_GROUP_BEGIN') {
+      if (item.label) body.appendChild(el('div', 'group-title', item.label));
+      continue;
+    }
+    if (!item.field) continue;
+    const wrap = el('div', 'field');
+    wrap.appendChild(el('div', 'flabel', item.label || item.field));
+    if (item.bottomHelpMessage) wrap.appendChild(el('div', 'fhelp', item.bottomHelpMessage));
+    const ctlWrap = el('div', 'fctl');
+    ctlWrap.appendChild(fieldControl(item, values[item.field]));
+    wrap.appendChild(ctlWrap);
+    body.appendChild(wrap);
+  }
+  $('settings-actions').hidden = false;
+  $('settings-status').textContent = data.canSave === false ? '只读' : '';
+  $('btn-settings-save').disabled = data.canSave === false;
+}
+
+async function loadSettings() {
+  const id = $('settings-plugin').value;
+  if (!id) { $('settings-hint').textContent = '先选一个插件'; return; }
+  settingsCurrent = id;
+  $('settings-hint').textContent = '读取中…';
+  $('settings-body').innerHTML = '<div class="empty">读取中…</div>';
+  try {
+    const data = await api(`/settings?id=${encodeURIComponent(id)}`);
+    if (!data.ok) throw new ApiError('biz', data.error || '读取失败');
+    $('settings-hint').textContent = data.core ? 'TRSS 核心配置 · YAML 原文' : (data.guoba ? '锅巴表单' : 'YAML 原文');
+    renderSettings(data);
+  } catch (e) {
+    $('settings-hint').textContent = '';
+    $('settings-body').innerHTML = '';
+    const box = el('div', 'empty', `读取失败：${e.message}`);
+    if (e.kind === 'offline') box.textContent = '读取失败：运行时没在跑。先修好上面的连接问题。';
+    $('settings-body').appendChild(box);
+  }
+}
+
+$('btn-settings-load').onclick = loadSettings;
+$('settings-plugin').onchange = loadSettings;
+
+$('btn-settings-save').onclick = async () => {
+  const id = settingsCurrent || $('settings-plugin').value;
+  if (!id) return;
+  const btn = $('btn-settings-save');
+  btn.disabled = true;
+  $('settings-status').textContent = '保存中…';
+  try {
+    const yamls = [...$('settings-body').querySelectorAll('textarea[data-yaml]')];
+    if (yamls.length) {
+      for (const ta of yamls) {
+        const r = await api('/settings', { method: 'POST', body: { id, name: ta.dataset.yaml, text: ta.value } });
+        if (r.ok === false) throw new ApiError('biz', r.error || '保存失败');
+      }
+      $('settings-status').textContent = '已保存，点「重新加载插件」后生效';
+      log(`${id} 的 YAML 已保存`);
+    } else {
+      const data = {};
+      for (const ctl of $('settings-body').querySelectorAll('[data-field]')) {
+        const f = ctl.dataset.field;
+        if (!f) continue;
+        const comp = ctl.dataset.comp;
+        if (comp === 'Switch') data[f] = ctl.checked;
+        else if (comp === 'Select') {
+          const kinds = ctl.dataset.kinds ? JSON.parse(ctl.dataset.kinds) : {};
+          const raw = ctl.value;
+          data[f] = kinds[raw] === 'number' && raw !== '' ? Number(raw) : raw;
+        } else if (ctl.dataset.num) {
+          const n = Number(ctl.value);
+          data[f] = Number.isFinite(n) ? n : ctl.value;
+        } else data[f] = ctl.value;
+      }
+      const r = await api('/settings', { method: 'POST', body: { id, data } });
+      $('settings-status').textContent = r.msg || '已保存';
+      log(`${id} 设置已保存：${r.msg || 'ok'}`);
+    }
+  } catch (e) {
+    $('settings-status').textContent = `保存失败：${e.message}`;
+    log(`保存失败：${e.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+/* ---------------- 依赖 ---------------- */
+async function loadDeps() {
+  const body = $('deps-body');
+  body.className = '';
+  body.innerHTML = '<div class="empty">检查中…</div>';
+  try {
+    const d = await api('/deps');
+    renderDeps(d);
+  } catch (e) {
+    body.innerHTML = '';
+    body.appendChild(el('div', 'empty', `检查失败：${e.message}`));
+  }
+}
+
+function renderDeps(d) {
+  const body = $('deps-body');
+  body.innerHTML = '';
+  const missing = d.missing || [];
+  $('deps-summary').textContent = missing.length
+    ? `${missing.length} 个包缺失`
+    : '没有缺失的依赖';
+  $('deps-summary').className = missing.length ? 'sub bad' : 'sub ok';
+
+  if (!d.plugins || !d.plugins.length) {
+    body.appendChild(el('div', 'empty', '还没有装插件。'));
+    return;
+  }
+  const table = el('table');
+  const thead = el('thead');
+  const htr = el('tr');
+  for (const [t, w] of [['插件'], ['声明'], ['已有'], ['缺失']]) {
+    const th = el('th', null, t);
+    if (w) th.style.width = w;
+    htr.appendChild(th);
+  }
+  thead.appendChild(htr);
+  table.appendChild(thead);
+
+  const tbody = el('tbody');
+  for (const p of d.plugins) {
+    const tr = el('tr');
+    tr.appendChild(el('td', 'mono', p.id));
+    tr.appendChild(el('td', null, String(p.declared ?? 0)));
+    tr.appendChild(el('td', null, String(p.ok ?? 0)));
+    const td = el('td');
+    if (p.note) td.appendChild(el('span', 'sub', p.note));
+    else if (p.missing && p.missing.length) {
+      td.appendChild(el('span', 'bad', p.missing.join(', ')));
+      const b = el('button', 'small', '只装这些');
+      b.style.marginLeft = '6px';
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          log(`安装 ${p.id} 缺失的依赖：${p.missing.join(', ')}`);
+          const r = await api('/deps/install', { method: 'POST', body: { names: p.missing } });
+          if (!r.ok) throw new ApiError('biz', r.error || '安装失败');
+          log(`已安装 ${(r.installed || []).join(', ') || '（无需安装）'}`);
+          await loadDeps();
+        } catch (e) {
+          log(`安装失败：${e.message}`);
+          b.disabled = false;
+        }
+      };
+      td.appendChild(b);
+    } else td.appendChild(el('span', 'ok', '齐全'));
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  body.appendChild(table);
+  const foot = el('div', 'footer', `运行时：${d.runtime || '—'}`);
+  body.appendChild(foot);
+}
+
+$('btn-deps-refresh').onclick = loadDeps;
+$('btn-deps-install').onclick = async () => {
+  const btn = $('btn-deps-install');
+  btn.disabled = true;
+  try {
+    log('安装全部缺失依赖…');
+    const r = await api('/deps/install', { method: 'POST', body: {} });
+    if (!r.ok) throw new ApiError('biz', r.error || '安装失败');
+    log(r.total ? `已安装 ${(r.installed || []).join(', ')}` : '没有缺失依赖，什么都没装');
+    if (r.output) log(`npm：${r.output.slice(-400)}`);
+    await loadDeps();
+  } catch (e) {
+    log(`安装失败：${e.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+/* ---------------- 更新 ---------------- */
+/** 从「更新」按钮跳过来时带的插件 id：让结果里那一行排到最前并高亮 */
+let updateFocusId = '';
+
+async function checkUpdates(focusId = '') {
+  if (focusId) updateFocusId = String(focusId);
+  const body = $('update-body');
+  body.className = '';
+  body.innerHTML = '<div class="empty">检查中（要访问 GitHub，可能几秒）…</div>';
+  $('update-summary').textContent = '';
+  try {
+    const d = await api('/update');
+    renderUpdates(d);
+  } catch (e) {
+    body.innerHTML = '';
+    body.appendChild(el('div', 'empty', `检查失败：${e.message}`));
+  }
+}
+
+function renderUpdates(d) {
+  const body = $('update-body');
+  body.innerHTML = '';
+  const list = d.plugins || [];
+  $('update-summary').textContent = list.length
+    ? `${list.filter((i) => i.behind).length} 个可更新 / 共 ${list.length} 个`
+    : '没有可检查的插件';
+  if (!list.length) {
+    body.appendChild(el('div', 'empty', '还没有装插件。'));
+    return;
+  }
+  const table = el('table');
+  const thead = el('thead');
+  const htr = el('tr');
+  for (const [t, w] of [['插件', ''], ['本地', '90px'], ['最新', '90px'], ['状态', ''], ['', '130px']]) {
+    const th = el('th', null, t);
+    if (w) th.style.width = w;
+    htr.appendChild(th);
+  }
+  thead.appendChild(htr);
+  table.appendChild(thead);
+
+  const tbody = el('tbody');
+  /** 从「更新」按钮跳来时把该插件排到最前，省得在一长串里找 */
+  const sorted = updateFocusId
+    ? [...list].sort((a, b) => (b.id === updateFocusId) - (a.id === updateFocusId))
+    : list;
+  for (const i of sorted) {
+    const tr = el('tr');
+    if (updateFocusId && i.id === updateFocusId) tr.className = 'update-focus';
+    tr.appendChild(el('td', 'mono', i.id));
+    tr.appendChild(el('td', null, i.local ? `v${String(i.local).replace(/^v/i, '')}` : '—'));
+    tr.appendChild(el('td', null, i.latest ? `v${i.latest}` : '—'));
+
+    const tdState = el('td');
+    if (i.linked) tdState.appendChild(el('span', 'sub', '链接安装，改源目录即可'));
+    else if (!i.ok) tdState.appendChild(el('span', 'warn', i.error || '查询失败'));
+    else if (i.noTag) tdState.appendChild(el('span', 'sub', i.note || '仓库没有 tag'));
+    else if (i.behind) tdState.appendChild(el('span', 'warn', '有更新'));
+    else tdState.appendChild(el('span', 'ok', '已是最新'));
+    tr.appendChild(tdState);
+
+    const tdOp = el('td');
+    const doUpdate = (tag, label) => el('button', 'small primary', label);
+    if (i.ok && i.behind && i.tag) {
+      const b = doUpdate(i.tag, '更新');
+      b.onclick = async () => {
+        if (!(await askConfirm({ title: '更新插件', body: `把 ${i.id} 更新到 ${i.tag}？\n会覆盖当前目录，然后重新加载。`, okText: '更新' }))) return;
+        await applyUpdate(i.id, i.tag, b);
+      };
+      tdOp.appendChild(b);
+    } else if (i.ok && i.noTag) {
+      const b = doUpdate('', '重装默认分支');
+      b.onclick = async () => {
+        if (!(await askConfirm({ title: '重装默认分支', body: `重新拉取 ${i.id} 的默认分支覆盖当前目录？\n改过的代码会丢。`, okText: '重装', danger: true }))) return;
+        await applyUpdate(i.id, '', b);
+      };
+      tdOp.appendChild(b);
+    }
+    if (i.repo) {
+      const s = el('div', 'sub mono', i.repo);
+      tdOp.appendChild(s);
+    }
+    tr.appendChild(tdOp);
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  body.appendChild(table);
+}
+
+/** 顶部「检查更新」是全量检查，不保留之前从「更新」按钮带过来的定位 */
+$('btn-update-check').onclick = () => { updateFocusId = ''; checkUpdates(); };
+
+async function applyUpdate(id, tag, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    log(`更新 ${id}${tag ? ` → ${tag}` : '（默认分支）'}…`);
+    const r = await api('/update/apply', { method: 'POST', body: { id, tag } });
+    if (!r.ok) throw new ApiError('biz', r.error || '更新失败');
+    log(`${id} 已更新到 ${r.version ? `v${r.version}` : '最新提交'}，已重新加载`);
+    await refreshPlugins();
+    await checkUpdates();
+  } catch (e) {
+    log(`更新失败：${e.message}`);
+    if (btn) btn.disabled = false;
+  }
+}
+
+/* ---------------- 安装 / 重载 / 链接 ---------------- */
+$('btn-install').onclick = async () => {
+  const repo = $('repo').value.trim();
+  if (!repo) return;
+  const btn = $('btn-install');
+  const source = $('install-source').value;
+  btn.disabled = true;
+  try {
+    log(`开始安装 ${repo}（源 ${source}），下载中…`);
+    const r = await api('/plugins/install', { method: 'POST', body: { repo, source } });
+    if (!r.ok) throw new ApiError('biz', r.error || '安装失败');
+    const hint = r.reloaded ? '，已重新加载' : (r.startHint ? `；${r.startHint}` : '');
+    log(`安装完成：${r.id} v${r.version || '?'}（${bytes(r.bytes)}，源 ${r.host || source}）${r.deps && r.deps.skipped ? '，依赖已齐' : ''}${hint}`);
+    $('repo').value = '';
+    await refreshPlugins();
+  } catch (e) {
+    log(`安装失败：${e.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+/**
+ * 一键装喵喵面板（yoimiya-kokomi/miao-plugin）。
+ * 它只发 commit 不打 tag（见 lib/installer.mjs 的注释），自动源会正确处理；
+ * 已经装过就只重新加载，不重复下载。
+ */
+$('btn-install-miao').onclick = async () => {
+  const btn = $('btn-install-miao');
+  btn.disabled = true;
+  try {
+    const installed = pluginsCache.some((p) => p.id === 'miao-plugin');
+    log(installed ? '喵喵插件已安装，重新加载…' : '开始安装喵喵插件（yoimiya-kokomi/miao-plugin）…');
+    const r = installed
+      ? await api('/reload', { method: 'POST' })
+      : await api('/plugins/install', { method: 'POST', body: { repo: 'yoimiya-kokomi/miao-plugin', source: 'auto' } });
+    if (!r.ok) throw new ApiError('biz', r.error || '安装失败');
+    log(installed ? `喵喵插件已重新加载（${r.loaded} 个插件可用）` : `喵喵插件安装完成：v${r.version || '?'}（${bytes(r.bytes)}）`);
+    await refreshPlugins();
+  } catch (e) {
+    log(`喵喵插件失败：${e.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+/**
+ * 首屏三步引导。三处数据各自刷新时写进来（runtime 来自 /status、pair 来自 /chats、
+ * guoba 来自 /guoba/status），renderSteps 只负责显示：从第一步开始，遇到未完成的
+ * 就标成「下一步」，已完成打勾。任何一步的数据没读到就保持 null（显示"读取中"），
+ * 不当成失败，免得页面刚打开就全亮红灯。
+ */
+const stepState = { runtime: null, pair: null, guoba: null };
+
+function renderSteps () {
+  const steps = [
+    { key: 'runtime', done: stepState.runtime === true, hint: stepState.runtime === null ? '读取中…' : (stepState.runtime ? '已启动' : '点这里启动') },
+    { key: 'pair', done: stepState.pair === true, hint: stepState.pair === null ? '读取中…' : (stepState.pair ? '已配对，可推送' : '让群发一条消息后配对') },
+    { key: 'guoba', done: stepState.guoba === true, hint: stepState.guoba === null ? '读取中…' : (stepState.guoba ? '面板已就绪' : '点这里装 / 打开') },
+  ];
+  /** 第一个未完成的就是「下一步」；全读完但没做完，也只高亮最早那个 */
+  const nextIdx = steps.findIndex((s) => !s.done);
+  steps.forEach((s, i) => {
+    const btn = document.querySelector(`.step[data-step="${s.key}"]`);
+    if (!btn) return;
+    btn.classList.toggle('done', s.done);
+    btn.classList.toggle('next', !s.done && i === nextIdx);
+    const hint = $(`step-hint-${s.key}`);
+    if (hint) hint.textContent = s.hint;
+  });
+}
+
+/** 三步各自的点击：跳到能完成它的地方，不替用户做决定 */
+document.querySelectorAll('.step').forEach((btn) => {
+  btn.onclick = () => {
+    const key = btn.dataset.step;
+    if (key === 'runtime') {
+      if (stepState.runtime === true) return;
+      switchTab('plugins');
+      $('top-runtime-toggle').click();
+    } else if (key === 'pair') {
+      switchTab('plugins');
+      $('push-target').focus();
+    } else if (key === 'guoba') {
+      switchTab('guoba');
+    }
+  };
+});
+
+async function refreshRuntimeState () {
+  try {
+    const st = await api('/status');
+    const label = st.running
+      ? `已启动 · ${st.startup === 'auto' ? '随 roost 自启' : '手动模式'} · ${st.loaded?.length ?? 0} 个插件`
+      : `未启动 · ${st.startup === 'auto' ? '自启模式' : '手动模式'}`;
+    /** 两处启停控件（标题滑块 + 顶部按钮）一起同步，状态始终一致 */
+    $('top-runtime-state').textContent = label;
+    $('top-runtime-toggle').textContent = st.running ? '停止' : '启动';
+    $('top-runtime-toggle').className = st.running ? 'small' : 'small primary';
+    $('head-runtime-toggle').checked = Boolean(st.running);
+    $('head-runtime-toggle').disabled = false;
+    $('head-toggle-label').textContent = st.running ? '运行中' : '未启动';
+    $('head-toggle-label').className = st.running ? 'ok sub' : 'sub';
+    $('top-startup-mode').value = st.startup === 'auto' ? 'auto' : 'manual';
+    /** 步骤条的「运行时」一步跟着同一份状态走 */
+    stepState.runtime = Boolean(st.running);
+    renderSteps();
+  } catch (e) {
+    $('top-runtime-state').textContent = `状态读取失败：${e.message}`;
+    $('head-runtime-toggle').disabled = true;
+    $('head-toggle-label').textContent = '状态未知';
+    $('head-toggle-label').className = 'warn sub';
+  }
+}
+
+/**
+ * 启停的实际动作。标题滑块和顶部按钮共用它，避免两处逻辑分叉。
+ * 正在跑就停、没跑就起；用顶部按钮的文字判断当前意图（滑块只有 checked，
+ * 但点击瞬间 checked 已经被浏览器翻过，不能拿它判断）。
+ */
+async function toggleRuntime () {
+  const btn = $('top-runtime-toggle');
+  const stopping = btn.textContent === '停止';
+  btn.disabled = true;
+  $('head-runtime-toggle').disabled = true;
+  btn.textContent = stopping ? '停止中…' : '启动中…';
+  try {
+    const r = await api(stopping ? '/runtime/stop' : '/runtime/start', { method: 'POST' });
+    if (!r.ok) throw new ApiError('biz', r.error || (stopping ? '停止失败' : '启动失败'));
+    log(stopping ? '运行时已停止' : (r.already ? '运行时已在运行' : '运行时已启动'));
+  } catch (e) {
+    log(`${stopping ? '停止' : '启动'}失败：${e.message}`);
+  } finally {
+    btn.disabled = false;
+    await refreshRuntimeState();
+    await refreshPlugins();
+  }
+}
+
+$('top-runtime-toggle').onclick = toggleRuntime;
+/** 滑块：checkbox 的 checked 已被浏览器翻转，先拨回原值再走同一套动作 */
+$('head-runtime-toggle').onchange = function () {
+  this.checked = !this.checked;
+  toggleRuntime();
+};
+
+/** 顶部启动模式 */
+$('top-startup-mode').onchange = async () => {
+  const mode = $('top-startup-mode').value;
+  try {
+    const r = await api('/runtime/startup', { method: 'POST', body: { mode } });
+    if (!r.ok) throw new ApiError('biz', r.error || '设置失败');
+    log(mode === 'auto' ? '已设为随 roost 自启（下次重启生效）' : '已设为手动启动（下次重启生效）');
+  } catch (e) {
+    log(`设置启动模式失败：${e.message}`);
+    $('top-startup-mode').value = mode === 'auto' ? 'manual' : 'auto';
+  }
+};
+
+$('btn-link').onclick = async () => {
+  const dir = $('linkdir').value.trim();
+  if (!dir) return;
+  const btn = $('btn-link');
+  btn.disabled = true;
+  try {
+    log(`链接安装 ${dir}…`);
+    const r = await api('/plugins/link', { method: 'POST', body: { dir } });
+    if (!r.ok) throw new ApiError('biz', r.error || '链接失败');
+    log(`已链接 ${r.id} → ${r.path}`);
+    $('linkdir').value = '';
+    await refreshPlugins();
+  } catch (e) {
+    log(`链接失败：${e.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$('btn-reload').onclick = async () => {
+  const btn = $('btn-reload');
+  btn.disabled = true;
+  try {
+    log('重新加载原版插件…');
+    const r = await api('/reload', { method: 'POST' });
+    log(r.ok ? `重载完成：${r.loaded} 个可用` : `重载失败：${r.error || '未知原因'}`);
+    await refreshPlugins();
+  } catch (e) {
+    log(`重载失败：${e.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$('btn-clear').onclick = () => { $('log').textContent = ''; };
+
+/** 日志折叠：默认是展开的，点标题收起 / 展开 */
+$('log-fold').onclick = () => {
+  const l = $('log');
+  const hidden = l.hasAttribute('hidden');
+  if (hidden) l.removeAttribute('hidden'); else l.setAttribute('hidden', '');
+  $('log-fold-icon').textContent = hidden ? '▾' : '▸';
+};
+
+/** 诊断入口：以前只能手敲 ?diag=1 / ?ask=1，现在有按钮 */
+$('btn-diag').onclick = async () => {
+  toast('自检中…');
+  await runDiag();
+  toast('自检结果已写入操作日志', 'ok');
+};
+$('btn-ask').onclick = () => {
+  askConfirm({ title: '确认框自检', body: '看到这个弹层，说明页面内确认框可用。', okText: '知道了' });
+};
+
+/* ---------------- 诊断：本页能否连上宿主（?diag=1） ---------------- */
+/**
+ * 插件页是 opaque origin，任何「带了非简单请求头 / 非简单方法」的请求都要先过
+ * CORS 预检。预检失败时浏览器只给一句 `Failed to fetch`，到底哪一环错了看不出来。
+ * 这个自检把四种组合各试一次，把**能读到的状态码或异常名**直接印在页面上，
+ * 排查「页面能画但一条数据都没有」时先跑它。
+ */
+async function runDiag() {
+  const box = $('log');
+  const lines = [`诊断：页面 ${location.href.slice(0, 80)}`, `PT=${PT ? `${PT.slice(0, 6)}…（${PT.length} 字符）` : '（无页面令牌！）'}`];
+  const cases = [
+    ['GET 无附加头', () => fetch(urlOf('/status'), { cache: 'no-store' })],
+    ['GET 带 content-type', () => fetch(urlOf('/status'), { cache: 'no-store', headers: { 'content-type': 'application/json' } })],
+    /** 用 /push 空目标当探针：它只会回「缺少 target」，不会真的发消息 */
+    ['POST text/plain', () => fetch(urlOf('/push'), { method: 'POST', body: '{}', headers: { 'content-type': 'text/plain' } })],
+    ['POST JSON（会触发预检）', () => fetch(urlOf('/push'), { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } })],
+  ];
+  for (const [name, fn] of cases) {
+    try {
+      const r = await fn();
+      lines.push(`✅ ${name} → HTTP ${r.status}`);
+    } catch (e) {
+      lines.push(`❌ ${name} → ${e.name}: ${e.message}`);
+    }
+  }
+  box.textContent = lines.join('\n');
+  /** 自检结果直接写 log 不走 log()，这里补一条给 toast 和折叠后的日志 */
+  const fail = lines.filter((l) => l.startsWith('❌')).length;
+  log(`自检完成：${lines.length - 2 - fail} 项通过 / ${fail} 项失败（详情展开操作日志）`);
+}
+
+/* ---------------- 启动 ---------------- */
+const qsTab = new URLSearchParams(location.search).get('tab');
+const qsId = new URLSearchParams(location.search).get('id');
+if (new URLSearchParams(location.search).get('diag') === '1') runDiag();
+/**
+ * 自检入口：`?ask=1` 直接弹一次确认框。
+ *
+ * 排查「按钮点了没反应」时先看它：弹层能出来说明 `askConfirm` 没问题，
+ * 那问题多半在触发条件；连它都不出来，就是脚本自己在更早的地方挂了
+ * （配合上面写 document.title 的那两个监听看错误）。
+ */
+if (new URLSearchParams(location.search).get('ask') === '1') {
+  askConfirm({ title: '确认框自检', body: '看到这个弹层，说明页面内确认框可用。', okText: '知道了' });
+}
+refreshPlugins().then(() => {
+  if (qsTab === 'settings' && qsId) {
+    switchTab('settings');
+    $('settings-plugin').value = qsId;
+    loadSettings();
+  } else if (qsTab === 'update' && qsId) {
+    switchTab('update');
+    checkUpdates(qsId);
+  } else if (qsTab) {
+    switchTab(qsTab);
+  }
+});
+
+/** 状态卡在首屏就要有内容，不能等用户切到锅巴页签才去问 */
+loadGuoba();
+refreshRuntimeState();
+</script>
+</body>
+</html>

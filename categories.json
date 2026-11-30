@@ -10,10 +10,12 @@
   "persona-scope": "人格与人设",
   "persona-scope-ext": "人格与人设",
   "novel-writer": "人格与人设",
+  "voice-reply": "人格与人设",
   "bili": "媒体与内容",
   "douyin": "媒体与内容",
   "jm-comic": "媒体与内容",
   "media-vision": "媒体与内容",
+  "media-parser": "媒体与内容",
   "sticker-reply": "媒体与内容",
   "render": "媒体与内容",
   "imgbed": "媒体与内容",
@@ -26,5 +28,6 @@
   "demo-ext": "开发示例",
   "demo-x": "开发示例",
   "echo": "开发示例",
-  "hello-py": "开发示例"
+  "hello-py": "开发示例",
+  "yunzai-compat": "开发示例"
 }

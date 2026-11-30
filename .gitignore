@@ -9,3 +9,23 @@ plugins/*/ui-data.json
 plugins/*/history.json
 plugins/*/seen.json
 plugins/*/ui/qr.png
+# novel-writer 脱离宿主单跑时的兜底数据目录（有宿主时落宿主数据目录）
+plugins/*/.novel-data/
+
+# 外部插件的本地依赖（由宿主按需安装，不入库）
+plugins/*/node_modules/
+
+# yunzai 兼容层：原版插件与 KV 都在运行时下载，不入库
+# 运行时（TRSS 代码 + 依赖 + 下载的原版插件）已移到 <HOME>/data/shared/yunzai-compat/
+# 这里只保留「脱离宿主单跑」时的兜底目录
+plugins/yunzai-compat/.data/
+
+# 兼容层运行期产物：TRSS 生成的配置、日志、临时 HTML、浏览器路径
+plugins/yunzai-compat/runtime/config/*.json
+plugins/yunzai-compat/runtime/config/*.yaml
+plugins/yunzai-compat/runtime/config/*.yml
+plugins/yunzai-compat/runtime/data/
+plugins/yunzai-compat/runtime/temp/
+plugins/yunzai-compat/runtime/logs/
+plugins/yunzai-compat/runtime/renderers/*/config.yaml
+plugins/yunzai-compat/runtime/*.bak-*

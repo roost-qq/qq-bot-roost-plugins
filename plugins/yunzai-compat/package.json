@@ -1,0 +1,8 @@
+{
+  "name": "roost-plugin-yunzai-compat",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "在 roost 里运行原版 Yunzai 插件（底座：TRSS-Yunzai 3.1.3）",
+  "dependencies": {}
+}
