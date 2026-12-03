@@ -52,7 +52,7 @@ test('notifications reject non-owner and group management and GET never reads ac
     assert.match(message.replies.join(), /主人.*私聊/);
     assert.equal(env.ctx.config.biliLikeNotifyEnabled, false);
   }
-  const wrong = await env.route('POST', ROUTE + 'check', { params: { provider: 'douyin' } });
+  const wrong = await env.route('POST', ROUTE + 'check', { params: { provider: 'xiaoheihe' } });
   assert.equal(wrong.code, 400);
   assert.equal(upstream, 0);
 });

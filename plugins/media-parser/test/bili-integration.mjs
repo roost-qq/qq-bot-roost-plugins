@@ -5,8 +5,8 @@ import { biliFixture, deferred, tick } from './bili-integration-support.mjs';
 
 test('version, exported metadata and the three private-message settings stay in sync', () => {
   const plugin = createPlugin();
-  assert.equal(VERSION, '0.6.0');
-  assert.equal(plugin.version, '0.6.0');
+  assert.equal(VERSION, '0.7.0');
+  assert.equal(plugin.version, '0.7.0');
   for (const [key, type] of [
     ['biliDmEnabled', 'boolean'],
     ['biliDmPollSeconds', 'number'],

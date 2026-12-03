@@ -139,6 +139,44 @@ async function harness({
   };
 }
 
+test('interaction demand keeps a single worker when DM is disabled and suppresses DM bridge delivery', async () => {
+  const settings = settingsFake();
+  await settings.saveConfig({ douyinLikeNotifyEnabled: true });
+  const h = await harness({ settings });
+  try {
+    await h.runtime.loginStart();
+    assert.deepEqual(h.worker.state.calls[0], { action: 'setConsumers', payload: { dmEnabled: false } });
+    await h.worker.state.client.emit(loginEvent());
+    await h.runtime.saveConfig({ enabled: true });
+    await h.runtime.saveConfig({ enabled: false });
+    assert.equal(h.worker.state.closed, 0);
+    assert.equal(h.worker.state.factoryCalls, 1);
+    await h.worker.state.client.emit({ type: 'messages', messages: [messageEvent('7001')] });
+    assert.equal(h.runtime._internal.store.statusCounters().unfinished, 0);
+    assert.equal(h.ctx.pushes.length, 0);
+    await settings.saveConfig({ douyinLikeNotifyEnabled: false });
+    await h.runtime.interactionRelease();
+    assert.equal(h.worker.state.closed, 1);
+  } finally { await h.cleanup(); }
+});
+
+test('logout blocks automatic interaction restoration until an explicit login and status is local', async () => {
+  const settings = settingsFake();
+  await settings.saveConfig({ douyinReplyNotifyEnabled: true });
+  const h = await harness({ settings });
+  try {
+    await h.runtime.loginStart();
+    await h.worker.state.client.emit(loginEvent());
+    await h.runtime.loginLogout();
+    const count = h.worker.state.factoryCalls;
+    await assert.rejects(h.runtime.interactionSession(), { code: 'DYI_AUTH' });
+    h.runtime.interactionStatus();
+    assert.equal(h.worker.state.factoryCalls, count);
+    await h.runtime.loginStart();
+    assert.equal(h.worker.state.factoryCalls, count + 1);
+  } finally { await h.cleanup(); }
+});
+
 test('dy disabled default performs no worker work and reports disabled', async () => {
   const h = await harness();
   try {

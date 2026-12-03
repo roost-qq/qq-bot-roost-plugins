@@ -1,9 +1,9 @@
 {
   "name": "roost-media-parser",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "Roost 原生流媒体聚合解析插件",
+  "description": "Roost 原生媒体解析插件，支持B站与抖音互动通知、B站/小黑盒/抖音私信提醒",
   "engines": {
     "node": ">=20"
   },

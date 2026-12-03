@@ -119,6 +119,34 @@ async function startWorker(client, children) {
   return { child, value: await promise };
 }
 
+test('interaction IPC validates arguments before spawn and rejects mismatched account page replies', async () => {
+  const { client, children } = await createClient();
+  try {
+    await assert.rejects(client.request('interactionPage', {
+      category: 'like', count: 200, accountEpoch: 1, providerAccountId: '1001',
+      cursor: { maxTime: '0', minTime: '1' }, url: 'https://evil.test',
+    }));
+    assert.equal(children.length, 0);
+    const { child } = await startWorker(client, children);
+    child.emit('message', { type: 'event', event: { type: 'login', login: { state: 'online' },
+      accountId: '1001', imAccountId: '2002', credentialVersion: 'a'.repeat(64) } });
+    const pending = client.request('interactionPage', {
+      category: 'like', count: 20, accountEpoch: 3, providerAccountId: '1001',
+      cursor: { maxTime: '0', minTime: '1' },
+    });
+    await waitFor(() => child.messages.some((message) => message.action === 'interactionPage'));
+    const request = child.messages.find((message) => message.action === 'interactionPage');
+    child.emit('message', { type: 'reply', id: request.id, ok: true, value: {
+      sourceProfile: 'desktop-notice-v1', providerAccountId: '1001', accountEpoch: 2,
+      category: 'like', normalizedNotices: [], hasMore: false, nextCursor: null,
+      observedAt: Date.now(), filtered: 0, quarantined: 0,
+    } });
+    await assert.rejects(pending, { code: 'DY_CANCELLED' });
+  } finally {
+    const closing = client.close(); await tick(); children[0]?.emit('exit', 0, null); await closing;
+  }
+});
+
 test('preflight resolves the vendored entry without spawning the worker', async () => {
   const { client, children, spawnCalls } = await createClient({ existsSync: () => false });
   try {

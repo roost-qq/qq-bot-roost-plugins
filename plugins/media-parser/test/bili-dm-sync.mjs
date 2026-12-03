@@ -481,8 +481,13 @@ test('status is a whitelist without UID, owner target, sender, body or credentia
   const { service } = await harness({ client, settings: settingsFake({ cookie: 'SESSDATA=private-cookie' }) });
   await service.check();
   const text = JSON.stringify(service.status());
-  for (const secret of [UID, 'owner-1', 'private-cookie', '900', '555']) {
+  for (const secret of [UID, 'owner-1', 'private-cookie']) {
     assert.equal(text.includes(secret), false);
+  }
+  // 只按字符串值匹配会话/发送者 ID：status 里含计数与时间戳，
+  // 直接用裸数字做全文包含会随运行时刻偶发误报（例如时间戳里出现 900/555）。
+  for (const value of ['900', '555']) {
+    assert.equal(text.includes(`"${value}"`), false);
   }
   assert.equal(service.status().binding.bound, true);
   assert.match(service.status().binding.mask, /^\*\*\*/);

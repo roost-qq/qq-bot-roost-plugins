@@ -1,6 +1,10 @@
+# 0.7 插件适配来源补充
+
+新增 `douyin-notice-client.js` 和 `douyin-interaction-*.js` 属于插件层实现，复用已固定 vendor 的指纹参数、无损 JSON 解析与现有 Desktop 连接。vendor/douyin 仍为 SDK 1.1.0 及提交 `f6eee669c39094224e00c6b877e1964d9da4e393`；本轮没有修改任何 vendor、构建锁、引擎或原始归档，无需新增不可重建的编译补丁。逐类字段契约和固定参考提交见 `docs/douyin-interaction-contract.md`；Web 项目提供结构依据，实际支持范围由插件适配器确定。
+
 # 源码来源与适配记录
 
-## 当前交付 0.6.0
+## 0.6.0 适配记录
 
 日期：2026-12-02。本轮以最终交付的 `0.5.1` 市场源码为基线，新增B站互动客户端、内容映射、账号与类别状态、调度、投递以及原生管理入口。新增 JavaScript 按固定读取协议独立实现，沿用本插件许可；不引入 RSSHub 服务、PiliPlus 运行时或新依赖。
 

@@ -9,6 +9,7 @@ import { douyinIdentityKeys, normalizeDouyinMessage } from './douyin-dm-content.
 import { createDmAcceptanceLog } from './dm-acceptance.js';
 import { createBiliDmGroupCatalog } from './bili-dm-groups.js';
 import { resolveDouyinNodePath } from './douyin-node-path.js';
+import { attachDouyinInteraction } from './douyin-interaction-integration.js';
 import {
   DOUYIN_FAILURE_CODES, DOUYIN_RUNTIME_REASON_TEXT,
 } from './private-message-providers.js';
@@ -293,6 +294,7 @@ export function createDouyinRuntime({
   setTimeout: setTimeoutImpl = globalThis.setTimeout,
   clearTimeout: clearTimeoutImpl = globalThis.clearTimeout,
   random = Math.random,
+  interactionSharedStore = null,
 } = {}) {
   if (!ctx || typeof ctx.push !== 'function' || typeof ctx.isOwner !== 'function') {
     throw new TypeError('createDouyinRuntime requires the native host context');
@@ -330,6 +332,14 @@ export function createDouyinRuntime({
   }
 
   let disposed = false;
+  let interactionLoggedOut = false;
+  let interactionRestore = null;
+  let consumersManaged = false;
+  function hasInteractionDemand() {
+    const cfg = readSettingsConfig();
+    return ['douyinLikeNotifyEnabled', 'douyinReplyNotifyEnabled', 'douyinFollowNotifyEnabled']
+      .some((key) => cfg[key] === true);
+  }
   let running = false;
   let generation = 0;
   let timer = null;
@@ -491,7 +501,7 @@ export function createDouyinRuntime({
         return;
       }
       const config = readConfig();
-      if (config.enabled && running) {
+      if (config.enabled && running || hasInteractionDemand() && !interactionLoggedOut) {
         temporaryLogin = false;
         return;
       }
@@ -830,6 +840,10 @@ export function createDouyinRuntime({
         worker = instance;
         workerError = '';
         workerGeneration = sinkGeneration;
+        if (hasInteractionDemand() && !readConfig().enabled) {
+          consumersManaged = true;
+          await instance.request('setConsumers', { dmEnabled: false });
+        }
         return instance;
       } catch (error) {
         if (instance && instance !== worker) {
@@ -1228,6 +1242,7 @@ export function createDouyinRuntime({
   }
 
   async function processMessagesEvent(event) {
+    if (!readConfig().enabled && hasInteractionDemand()) return;
     if (!Array.isArray(event.messages)) {
       setState('error', 'DY_RESPONSE');
       return;
@@ -1699,14 +1714,15 @@ export function createDouyinRuntime({
   function pause(code = 'DY_PAUSED') {
     running = false;
     generation += 1;
-    deliverySuppressed = true;
+    deliverySuppressed = !hasInteractionDemand();
     temporaryLogin = false;
     clearTemporaryClose();
     clearTimer();
     try { activeRound?.controller?.abort(); } catch { /* ignore */ }
     activeRound = null;
     setState('disabled', code);
-    stopWorker().catch(() => {});
+    if (hasInteractionDemand()) worker?.request('setConsumers', { dmEnabled: false }).catch(() => {});
+    else stopWorker().catch(() => {});
     return getStatus();
   }
 
@@ -1752,6 +1768,7 @@ export function createDouyinRuntime({
     }
     log('config', { phase: 'target', action: 'saved', bools: { ok: true } });
     const next = readConfig();
+    if (worker && consumersManaged) await worker.request('setConsumers', { dmEnabled: next.enabled });
     recoverySeconds = next.recoveryIntervalSeconds;
     const nodeChanged = next.nodePath !== previous.nodePath;
     if (nodeChanged && worker) await stopWorker();
@@ -1883,11 +1900,14 @@ export function createDouyinRuntime({
 
   async function loginStart() {
     if (disposed) throw new DouyinDmStoreError('DY_STALE', '私信服务已停用');
+    api.interactionInvalidate?.();
+    verifiedPartition = '';
     clearVerificationUrl();
     resetVerificationDeadline();
     clearLoginVerification();
+    interactionLoggedOut = false;
     const config = readConfig();
-    temporaryLogin = !(config.enabled && running);
+    temporaryLogin = !(config.enabled && running || hasInteractionDemand());
     temporarySeedSeen = false;
     deliverySuppressed = false;
     clearTemporaryClose();
@@ -2014,6 +2034,8 @@ export function createDouyinRuntime({
   }
 
   async function loginLogout() {
+    interactionLoggedOut = true;
+    api.interactionInvalidate?.();
     clearVerificationUrl();
     const instance = worker || await (async () => {
       try { return await ensureWorker(); } catch { return null; }
@@ -2261,6 +2283,7 @@ export function createDouyinRuntime({
   async function deactivate() {
     if (disposed) return getStatus();
     disposed = true;
+    api.interactionStop?.();
     running = false;
     generation += 1;
     temporaryLogin = false;
@@ -2287,6 +2310,7 @@ export function createDouyinRuntime({
       delivery.flush?.(),
       acceptance?.flush?.(),
       requestPolicy?.flush?.(),
+      api.interactionFlush?.(),
     ]);
   }
 
@@ -2315,6 +2339,11 @@ export function createDouyinRuntime({
     flush,
     start,
     pause,
+    interactionSession,
+    interactionSessionCurrent,
+    interactionRelease: async () => {
+      if (!readConfig().enabled && !hasInteractionDemand() && !temporaryLogin) await stopWorker();
+    },
     _internal: {
       store,
       delivery,
@@ -2322,6 +2351,55 @@ export function createDouyinRuntime({
       get acceptance() { return acceptance; },
     },
   };
+  // A local account snapshot is deliberately separate from public redacted status.
+  function interactionSessionCurrent(snapshot) {
+    const current = currentAccountRecord();
+    return !disposed && !interactionLoggedOut && isActive() !== false
+      && worker === snapshot.worker && workerGeneration === snapshot.workerGeneration
+      && current?.platformAccountId === snapshot.uid && current?.accountEpoch === snapshot.epoch
+      && current?.sessionVersion === snapshot.sessionVersion
+      && verifiedPartition === current?.partition;
+  }
+  async function interactionSession() {
+    await ready;
+    if (disposed || isActive() === false || interactionLoggedOut) throw Object.assign(new Error('DYI_AUTH'), { code: 'DYI_AUTH' });
+    deliverySuppressed = false;
+    clearTemporaryClose();
+    temporaryLogin = false;
+    const instance = await ensureWorker();
+    const dmEnabled = readConfig().enabled;
+    consumersManaged = true;
+    await instance.request('setConsumers', { dmEnabled });
+    let caps = await instance.request('interactionCapabilities', {});
+    let current = currentAccountRecord();
+    if (!caps.online) {
+      if (!current?.platformAccountId) throw Object.assign(new Error('DYI_AUTH'), { code: 'DYI_AUTH' });
+      if (!interactionRestore) {
+        interactionRestore = instance.request('recover', { accountId: current.platformAccountId })
+          .finally(() => { interactionRestore = null; });
+      }
+      await interactionRestore;
+      await eventTail.catch(() => {});
+      caps = await instance.request('interactionCapabilities', {});
+    }
+    current = currentAccountRecord();
+    if (!caps.online || !current || caps.providerAccountId !== current.platformAccountId
+      || verifiedPartition !== current.partition) throw Object.assign(new Error('DYI_AUTH'), { code: 'DYI_AUTH' });
+    const snapshot = {
+      uid: current.platformAccountId, epoch: current.accountEpoch, sessionVersion: current.sessionVersion,
+      worker: instance, workerGeneration, workerEpoch: caps.accountEpoch,
+    };
+    snapshot.request = (action, payload) => instance.request(action, {
+      ...payload, providerAccountId: snapshot.uid, accountEpoch: snapshot.workerEpoch,
+    });
+    if (!interactionSessionCurrent(snapshot)) throw Object.assign(new Error('DYI_STALE'), { code: 'DYI_STALE' });
+    return snapshot;
+  }
+  attachDouyinInteraction({
+    runtime: api, ctx, settings, sharedStore: interactionSharedStore, dmDelivery: delivery,
+    groups: groupCatalog, dataDir: directory, robotKey: robot, isActive: () => !disposed && isActive() !== false,
+    now, autoSchedule, initialBarrier, setTimeoutImpl, clearTimeoutImpl,
+  });
   ready.then(() => {
     if (disposed || !autoSchedule) return;
     if (readConfig().enabled) start();

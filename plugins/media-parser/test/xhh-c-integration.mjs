@@ -91,7 +91,7 @@ async function fixture(t, { realLogin = false } = {}) {
   const routes = new Map();
   const calls = { network: 0 };
   const ctx = {
-    id: 'media-parser', name: '流媒体聚合解析', version: '0.6.0', prefix: '/',
+    id: 'media-parser', name: '流媒体聚合解析', version: '0.7.0', prefix: '/',
     dataDir: dir, state: {},
     config: { ...DEFAULTS },
     logger: { info() {}, warn() {}, error() {}, debug() {} },

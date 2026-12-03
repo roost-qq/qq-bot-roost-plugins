@@ -16,6 +16,18 @@
 .section>summary .summary-note{flex:0 1 auto;font-weight:400;font-size:12px;color:var(--muted,#787069);text-align:right;overflow-wrap:anywhere}.section>summary .badge{color:var(--accent-ink)}
 .section-body{padding:0 20px 20px}
 .dm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.dm-grid>div{min-width:0}
+.reminder-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.reminder-tabs button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent-ink)}
+.reminder-tabs button:focus-visible,.target-options>summary:focus-visible{outline:2px solid var(--accent-ink);outline-offset:3px}
+.target-options{border:1px solid var(--line);border-radius:8px;margin:14px 0 12px;white-space:normal;overflow-wrap:anywhere}
+.target-options>summary{padding:9px 12px}
+.target-options[open]>summary{border-bottom:1px solid var(--line)}
+.target-body{padding:10px 12px}
+.target-body p{margin:6px 0 10px}
+.target-body p:last-child{margin-bottom:0}
+.target-body select{flex:1 1 180px;min-width:0;width:auto;max-width:100%}
+.target-body .row{align-items:stretch}
 .provider-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
 .provider-bar select{max-width:280px}select,option{background:var(--panel,#fffdfb);color:var(--text,#251d19)}
 #dm-qr img{max-width:100%;width:220px;height:auto}
@@ -27,8 +39,8 @@
 <body>
 <main>
   <div class="top">
-    <div><h1>流媒体聚合解析</h1><div class="muted">分享链接 → 本机解析 → 当前会话有序投递</div></div>
-    <div class="row"><button id="shortcut-access" class="shortcut" type="button">平台接入</button><span class="badge">Roost 原生插件 · v0.6.0</span></div>
+    <div><h1>流媒体聚合解析</h1><div class="muted">分享链接解析 · 三平台私信 · B站与抖音互动提醒</div></div>
+    <div class="row"><button id="shortcut-access" class="shortcut" type="button">平台接入</button><span class="badge">Roost 原生插件 · v0.7.0</span></div>
   </div>
   <div id="feedback" role="status"></div>
 
@@ -54,14 +66,14 @@
   <details class="card section" id="dm-card">
     <summary id="access-summary"><span class="summary-title">平台接入与私信提醒</span><span id="dm-badge" class="badge summary-note">读取中</span><span id="access-summary-status" class="summary-note">读取中</span></summary>
     <div class="section-body">
-      <p class="muted">支持B站、小黑盒与抖音私信提醒；登录后可启用，并选择接收目标。三个平台的能力、检查、冷却和接收设置相互独立；切换平台只改变当前管理视图，不启停监听、不退出登录、不重建基线。</p>
-      <div class="muted" id="dm-native-note">首次启用会建立历史基线，只提醒之后的新私信；读取可能影响未读状态。请勿把页面状态当作“全部私信已同步”。</div>
+      <p class="muted">登录后可设置私信、互动提醒和接收目标。</p>
+      <div class="muted" id="dm-native-note">只提醒新消息；读取可能影响未读状态。</div>
       <div class="provider-bar">
         <label for="dm-provider-select"><strong>接入平台</strong></label>
         <select id="dm-provider-select" aria-label="接入平台"></select>
         <span id="dm-provider-capability" class="muted"></span>
       </div>
-      <div id="dm-douyin-note" class="notice" hidden>抖音私信提醒支持扫码登录和入站私信接收，不提供 Cookie、密码或短信登录入口；扫码后如需安全验证，可按页面提示生成验证页。Node 运行时路径可在下方高级设置中填写；运行时不满足只影响抖音。</div>
+      <div id="dm-douyin-note" class="notice" hidden>抖音私信提醒支持扫码登录和入站私信接收，不提供 Cookie、密码或短信登录入口；扫码后如需安全验证，可按页面提示生成验证页。Node 运行时路径可在“私信提醒”中的高级设置填写；运行时不满足只影响抖音。</div>
       <div id="dm-provider-unavailable" class="notice" hidden></div>
       <div class="dm-grid">
         <div>
@@ -88,6 +100,11 @@
         </div>
         <div>
           <h3>提醒与接收</h3>
+          <div class="reminder-tabs" role="group" aria-label="提醒类型">
+            <button id="reminder-dm-button" type="button" aria-pressed="true" aria-controls="dm-reminder-panel">私信提醒</button>
+            <button id="reminder-interaction-button" type="button" aria-pressed="false" aria-controls="interaction-reminder-panel">互动提醒</button>
+          </div>
+          <div id="dm-reminder-panel" role="region" aria-labelledby="reminder-dm-button">
           <form id="dm-config-form"><div class="fields">
             <label class="toggle"><input type="checkbox" name="enabled" id="dm-enabled"><span>启用私信提醒</span></label>
             <label id="dm-poll-field"><span id="dm-poll-label">轮询间隔秒（180–3600）</span><input type="number" name="pollSeconds" id="dm-poll-seconds" min="180" max="3600" step="30"></label>
@@ -102,7 +119,9 @@
             <div class="actions"><button id="dm-node-save" type="button">保存 Node 路径</button><small>只保存路径，不会自动下载或升级 Node；运行时不满足时其他平台继续工作。</small></div>
             <p id="dm-node-status" class="muted">保存后下一次启动抖音接入进程时生效。</p>
           </details>
-          <div id="dm-target-panel" class="notice" style="margin-top:14px">
+          <details id="dm-target-panel" class="target-options">
+            <summary>发送到群</summary>
+            <div class="target-body">
             <label class="toggle"><input type="checkbox" id="dm-send-to-group"><span>发送到群</span></label>
             <p class="muted">勾选后，之后的自动私信提醒只发送到所选群，不再重复发送到主人私聊；主人绑定和管理命令仍保留在 QQ 私聊。群目标按当前平台单独保存。</p>
             <div class="row">
@@ -112,21 +131,28 @@
             </div>
             <p id="dm-group-hint" class="muted">群列表来自机器人最近识别的群，未出现请在目标群发一条消息后刷新。</p>
             <p id="dm-target-status" class="muted"></p>
-          </div>
-          <div id="dm-status" class="muted" style="margin-top:12px">读取中</div>
-          <div id="dm-migration" class="muted"></div>
-          <details id="dm-acceptance" hidden>
-            <summary>验收记录</summary>
-            <p class="muted">只读本机脱敏事件；不显示私信正文、完整 ID、凭据或 URL，也不会自动发送或请求上游。展开或手动刷新才会读取本地 GET。</p>
-            <div class="actions"><button id="dm-acceptance-refresh" type="button">刷新验收记录</button><span id="dm-acceptance-status" class="muted">未加载</span></div>
-            <div class="scroll"><table><thead><tr><th>阶段</th><th>时间</th><th>码</th><th>计数</th></tr></thead><tbody id="dm-acceptance-events"></tbody></table></div>
+            </div>
           </details>
-          <p class="muted">绑定接收目标请在机器人主人 QQ 私聊发送 <code>/解析 私信 绑定</code>。页面授权是维护权限，不等于主人身份；页面不能读取私信正文；群目标只能从宿主已识别且启用的群中选择。</p>
-        </div>
-      </div>
-      <details id="bili-interaction-panel" hidden>
-        <summary>B站互动通知 · 点赞、评论回复、新增粉丝</summary>
-        <p class="muted">三类默认关闭，可独立于私信启用，共用上面的B站登录。首次开启建立当前可见范围基线，不推送已有历史。检查与分页共享B站请求预算，冷却期间会延后。</p>
+          <details id="dm-detail-panel" class="target-options">
+            <summary>详细状态与说明</summary>
+            <div class="target-body">
+              <div id="dm-status" class="status-line muted">读取中</div>
+              <div id="dm-migration" class="muted"></div>
+              <details id="dm-acceptance" hidden>
+                <summary>验收记录</summary>
+                <p class="muted">只读本机脱敏事件；不显示私信正文、完整 ID、凭据或 URL，也不会自动发送或请求上游。展开或手动刷新才会读取本地 GET。</p>
+                <div class="actions"><button id="dm-acceptance-refresh" type="button">刷新验收记录</button><span id="dm-acceptance-status" class="muted">未加载</span></div>
+                <div class="scroll"><table><thead><tr><th>阶段</th><th>时间</th><th>码</th><th>计数</th></tr></thead><tbody id="dm-acceptance-events"></tbody></table></div>
+              </details>
+              <p class="muted">绑定接收目标请在机器人主人 QQ 私聊发送 <code>/解析 私信 绑定</code>。页面授权是维护权限，不等于主人身份；页面不能读取私信正文；群目标只能从宿主已识别且启用的群中选择。</p>
+            </div>
+          </details>
+          </div>
+          <div id="interaction-reminder-panel" role="region" aria-labelledby="reminder-interaction-button" hidden>
+            <p id="interaction-unavailable" class="muted" hidden>当前平台暂未提供互动提醒。</p>
+            <div id="bili-interaction-panel" hidden>
+        <h3>B站互动通知 · 点赞、评论回复、新增粉丝</h3>
+        <p class="muted">三类默认关闭，可独立于私信启用，共用当前平台的B站登录。首次开启建立当前可见范围基线，不推送已有历史。检查与分页共享B站请求预算，冷却期间会延后。</p>
         <form id="bili-interaction-form"><div class="fields">
           <label class="toggle"><input type="checkbox" name="biliLikeNotifyEnabled"><span>收到的赞</span></label>
           <label class="toggle"><input type="checkbox" name="biliReplyNotifyEnabled"><span>评论与回复</span></label>
@@ -134,14 +160,51 @@
           <label><span>互动检查间隔秒（180–3600）</span><input type="number" name="biliInteractionPollSeconds" min="180" max="3600" value="300" required></label>
           <label><span>粉丝检查间隔秒（300–3600）</span><input type="number" name="biliFollowerPollSeconds" min="300" max="3600" value="600" required></label>
         </div><div class="actions"><button class="primary" type="submit">保存互动设置</button><button id="bili-interaction-check" type="button">检查互动</button><button id="bili-interaction-test" type="button">发送互动示例</button></div></form>
-        <div class="notice">
+        <details id="bili-interaction-target-panel" class="target-options">
+          <summary>发送到群</summary>
+          <div class="target-body">
           <label class="toggle"><input id="bili-interaction-send-group" type="checkbox"><span>互动通知发送到群</span></label>
           <p class="muted">默认主人私聊；此目标独立于私信，不自动继承私信已选的群。变更目标后，已有批次保留原目标版本。</p>
-          <div class="row"><select id="bili-interaction-group" disabled><option value="">先勾选“互动通知发送到群”</option></select><button id="bili-interaction-target-save" type="button">保存互动目标</button></div>
+          <div class="row"><select id="bili-interaction-group" disabled><option value="">先勾选“互动通知发送到群”</option></select><button id="bili-interaction-groups-refresh" type="button">刷新群列表</button><button id="bili-interaction-target-save" type="button">保存互动目标</button></div>
+          </div>
+        </details>
+        <details id="bili-interaction-detail-panel" class="target-options">
+          <summary>详细状态与说明</summary>
+          <div class="target-body">
+            <div id="bili-interaction-status" class="status-line muted" role="status">展开平台接入后加载本地状态。</div>
+            <p class="muted">点赞按聚合通知更新，显示人数并非精确新增次数；回复仅覆盖“回复我的”可见内容；粉丝仅覆盖当前可见关系窗口。读取可能影响官方消息中心的未读数或查看时间。待发、领取与正文查看请在主人私聊使用 <code>/解析 通知 B站</code>；这里不会显示账号正文。</p>
+          </div>
+        </details>
+            </div>
+            <div id="douyin-interaction-panel" hidden>
+        <h3>抖音互动通知</h3>
+        <p class="muted">作品获赞、评论与回复、新增关注；独立开关，首次开启不刷历史。</p>
+        <form id="douyin-interaction-form"><div class="fields">
+          <label class="toggle"><input type="checkbox" name="douyinLikeNotifyEnabled"><span>收到的赞</span></label>
+          <label class="toggle"><input type="checkbox" name="douyinReplyNotifyEnabled"><span>评论与回复</span></label>
+          <label class="toggle"><input type="checkbox" name="douyinFollowNotifyEnabled"><span>新增粉丝</span></label>
+          <label><span>互动检查间隔秒（180–3600）</span><input type="number" name="douyinInteractionPollSeconds" min="180" max="3600" value="300" required></label>
+          <label><span>粉丝检查间隔秒（300–3600）</span><input type="number" name="douyinFollowerPollSeconds" min="300" max="3600" value="600" required></label>
+        </div><div class="actions"><button class="primary" type="submit">保存互动设置</button><button id="douyin-interaction-check" type="button">检查互动</button><button id="douyin-interaction-test" type="button">发送互动示例</button></div></form>
+        <details id="douyin-interaction-target-panel" class="target-options">
+          <summary>发送到群</summary>
+          <div class="target-body">
+          <label class="toggle"><input id="douyin-interaction-send-group" type="checkbox"><span>互动通知发送到群</span></label>
+          <p class="muted">默认主人私聊，群目标独立设置。</p>
+          <div class="row"><select id="douyin-interaction-group" disabled><option value="">先勾选“互动通知发送到群”</option></select><button id="douyin-interaction-groups-refresh" type="button">刷新群列表</button><button id="douyin-interaction-target-save" type="button">保存互动目标</button></div>
+          </div>
+        </details>
+        <details id="douyin-interaction-detail-panel" class="target-options">
+          <summary>详细状态与说明</summary>
+          <div class="target-body">
+            <div id="douyin-interaction-status" class="status-line muted" role="status">展开平台接入后加载本地状态。</div>
+            <p class="muted">按接口可见范围读取；分类来源与只读行为分别确认。待发、领取与全文：<code>/解析 通知 抖音</code>。</p>
+          </div>
+        </details>
+            </div>
+          </div>
         </div>
-        <div id="bili-interaction-status" class="status-line muted" role="status">展开平台接入后加载本地状态。</div>
-        <p class="muted">点赞按聚合通知更新，显示人数并非精确新增次数；回复仅覆盖“回复我的”可见内容；粉丝仅覆盖当前可见关系窗口。读取可能影响官方消息中心的未读数或查看时间。待发、领取与正文查看请在主人私聊使用 <code>/解析 通知 B站</code>；这里不会显示账号正文。</p>
-      </details>
+      </div>
     </div>
   </details>
 
@@ -264,12 +327,22 @@ const PROVIDER_FALLBACKS = {
 let providerList = PROVIDER_IDS.map((id) => cloneProvider(PROVIDER_FALLBACKS[id]));
 let providerSignature = '';
 let selectedProviderId = readPreferredProvider();
-let interactionFormLoaded = false;
-let interactionDirty = false;
-let interactionTargetDirty = false;
-let interactionEditRevision = 0;
-let interactionTargetRevision = 0;
-let interactionTarget = { kind: 'c2c', groupId: '', version: 0 };
+let selectedReminderType = 'dm';
+const interactionPanels = { bilibili: 'bili-interaction-panel', douyin: 'douyin-interaction-panel' };
+const interactionState = {};
+function interactionStateFor(provider) {
+  const id = provider || selectedProviderId;
+  if (!interactionState[id]) interactionState[id] = {
+    summaryEnabled: null, summaryRevision: 0, formLoaded: false, dirty: false,
+    targetDirty: false, editRevision: 0, targetRevision: 0,
+    target: { kind: 'c2c', groupId: '', version: 0 }
+  };
+  return interactionState[id];
+}
+function interactionElement(suffix, provider) {
+  return $((provider === 'douyin' ? 'douyin' : 'bili') + '-interaction-' + suffix);
+}
+
 let viewGeneration = 0;
 let accountRevision = 0;
 let verificationViewRevision = 0;
@@ -684,6 +757,7 @@ function applyControlState() {
   setActionDisabled($('dm-manual-save'), !(privateOk && caps.supportsManualLogin));
   setActionDisabled($('dm-config-save'), !privateOk);
   setActionDisabled($('dm-groups-refresh'), !privateOk);
+  for (const provider of ['bilibili', 'douyin']) setActionDisabled(interactionElement('groups-refresh', provider), !privateOk || selectedProviderId !== provider);
   setActionDisabled($('dm-target-save'), !privateOk);
   setActionDisabled($('dm-send-to-group'), !privateOk);
   setActionDisabled($('dm-node-save'), selectedProviderId !== 'douyin');
@@ -691,6 +765,17 @@ function applyControlState() {
   syncSystemMessageField(selectedProviderId);
   syncDouyinFields(selectedProviderId);
   updateGroupControls();
+}
+function renderReminderView() {
+  const showInteraction = selectedReminderType === 'interaction';
+  $('reminder-dm-button').setAttribute('aria-pressed', String(!showInteraction));
+  $('reminder-interaction-button').setAttribute('aria-pressed', String(showInteraction));
+  $('dm-reminder-panel').hidden = showInteraction;
+  $('interaction-reminder-panel').hidden = !showInteraction;
+  for (const [provider, panelId] of Object.entries(interactionPanels)) {
+    $(panelId).hidden = !showInteraction || provider !== selectedProviderId;
+  }
+  $('interaction-unavailable').hidden = !showInteraction || Boolean(interactionPanels[selectedProviderId]);
 }
 function renderProviderChrome() {
   const info = providerInfo(selectedProviderId);
@@ -705,20 +790,53 @@ function renderProviderChrome() {
   const unavailable = $('dm-provider-unavailable');
   unavailable.hidden = !reason;
   unavailable.textContent = reason;
+  renderReminderView();
   applyControlState();
   updateAccessSummary();
 }
+function providerReminderText(provider) {
+  const dmText = '私信' + (provider.enabled
+    ? (provider.paused ? '冷却中' : '已启用') : (provider.statusText || '未启用'));
+  if (!Object.hasOwn(interactionPanels, provider.id)) return dmText;
+  const saved = interactionStateFor(provider.id).summaryEnabled;
+  return dmText + ' / 互动' + (saved === true ? '已启用' : saved === false ? '未启用' : '状态待确认');
+}
+
 function updateAccessSummary() {
   const current = providerInfo(selectedProviderId);
-  const parts = providerList.map((provider) => {
-    if (provider.enabled) return provider.label + (provider.paused ? '冷却中' : '监听中');
-    if (provider.statusText) return provider.label + provider.statusText;
-    return provider.label + '未启用';
-  });
+  const parts = providerList
+    .filter((provider) => provider.id !== selectedProviderId)
+    .map((provider) => provider.label + '：' + providerReminderText(provider));
   $('access-summary-status').textContent = parts.join('｜');
-  $('dm-badge').textContent = current.label + ' · ' +
-    (current.enabled ? (current.paused ? '冷却中' : '已启用') : (current.statusText || '未启用'));
+  $('dm-badge').textContent = current.label + ' · ' + providerReminderText(current);
 }
+function applyInteractionSummary(status, provider) {
+  const id = provider || selectedProviderId;
+  const state = interactionStateFor(id);
+  const config = status && status.config;
+  const prefix = id === 'douyin' ? 'douyin' : 'bili';
+  const keys = ['LikeNotifyEnabled', 'ReplyNotifyEnabled', 'FollowNotifyEnabled'].map((key) => prefix + key);
+  if (!config || !keys.some((key) => typeof config[key] === 'boolean')) return;
+  state.summaryEnabled = keys.some((key) => config[key] === true);
+  state.summaryRevision += 1;
+  updateAccessSummary();
+}
+
+async function loadInteractionSummary(provider) {
+  const id = provider || selectedProviderId;
+  const state = interactionStateFor(id);
+  const revision = ++state.summaryRevision;
+  try {
+    const status = await api(interactionPath('status', id));
+    if (revision !== state.summaryRevision) return;
+    applyInteractionSummary(status, id);
+  } catch {
+    if (revision !== state.summaryRevision) return;
+    state.summaryEnabled = null;
+    updateAccessSummary();
+  }
+}
+
 function showQr(dataUrl, providerLabel) {
   const box = $('dm-qr');
   box.replaceChildren();
@@ -930,6 +1048,7 @@ async function loadProviders() {
     const found = list && list.find((provider) => provider && provider.id === id);
     return normalizeProvider(found || PROVIDER_FALLBACKS[id], id);
   });
+  await Promise.all(['bilibili', 'douyin'].map((provider) => loadInteractionSummary(provider)));
   renderProviderOptions();
   return providerList;
 }
@@ -1041,11 +1160,11 @@ async function refreshAccessView(options, providerId, generation, revision) {
   if (provider !== selectedProviderId) return null;
   const statusCapture = captureView(provider, 'status');
   const loginCapture = captureView(provider, 'login');
-  $('bili-interaction-panel').hidden = provider !== 'bilibili';
+  renderReminderView();
   await Promise.all([
     loadProviderStatus(provider, statusCapture, options),
     loadLoginStatus(provider, loginCapture),
-    provider === 'bilibili' ? loadInteractions(captureView(provider, 'interactions')) : Promise.resolve()
+    Object.hasOwn(interactionPanels, provider) ? loadInteractions(captureView(provider, 'interactions')) : Promise.resolve()
   ]);
   if (provider !== selectedProviderId || generation !== undefined && generation !== viewGeneration ||
     revision !== undefined && revision !== accountRevision) return null;
@@ -1059,19 +1178,24 @@ async function refreshAccessAndGroups(options, providerId, generation, revision)
   if (provider !== selectedProviderId || gen !== viewGeneration || rev !== accountRevision) return null;
   if (!isSectionOpen('dm-card')) return null;
   const result = await loadDmGroups(captureView(provider, 'groups'), provider);
-  if (provider === 'bilibili' && provider === selectedProviderId && gen === viewGeneration && rev === accountRevision) renderInteractionGroups();
+  if (Object.hasOwn(interactionPanels, provider) && provider === selectedProviderId && gen === viewGeneration && rev === accountRevision) renderInteractionGroups(provider);
   return result;
 }
-function interactionPath(suffix) {
-  return '/dm/providers/bilibili/notifications/' + suffix;
+function interactionPath(suffix, provider) {
+  const id = provider || selectedProviderId;
+  if (!Object.hasOwn(interactionPanels, id)) throw new Error('该平台不支持互动通知');
+  return '/dm/providers/' + id + '/notifications/' + suffix;
 }
-function renderInteractionGroups() {
-  const select = $('bili-interaction-group');
-  const selection = interactionTargetDirty
-    ? { kind: $('bili-interaction-send-group').checked ? 'group' : 'c2c', groupId: select.value }
-    : interactionTarget;
+
+function renderInteractionGroups(provider) {
+  const id = provider || selectedProviderId;
+  const state = interactionStateFor(id);
+  const select = interactionElement('group', id);
+  const selection = state.targetDirty
+    ? { kind: interactionElement('send-group', id).checked ? 'group' : 'c2c', groupId: select.value }
+    : state.target;
   select.replaceChildren();
-  const empty = element('option', dmGroups.length ? '请选择互动接收群' : '请使用上方“刷新群列表”');
+  const empty = element('option', dmGroups.length ? '请选择互动接收群' : '请点击“刷新群列表”');
   empty.value = '';
   select.append(empty);
   for (const group of dmGroups) {
@@ -1085,22 +1209,26 @@ function renderInteractionGroups() {
     retained.disabled = true;
     select.append(retained);
   }
-  $('bili-interaction-send-group').checked = selection.kind === 'group';
+  interactionElement('send-group', id).checked = selection.kind === 'group';
   select.disabled = selection.kind !== 'group';
   select.value = selection.groupId || '';
 }
-function renderInteractions(status) {
-  if (!interactionDirty) {
-    fillForm($('bili-interaction-form'), status.config || {});
-    interactionFormLoaded = true;
+function renderInteractions(status, provider) {
+  const id = provider || selectedProviderId;
+  const state = interactionStateFor(id);
+  applyInteractionSummary(status, id);
+  if (!state.dirty) {
+    fillForm(interactionElement('form', id), status.config || {});
+    state.formLoaded = true;
   }
-  if (!interactionTargetDirty) {
-    interactionTarget = status.target || { kind: 'c2c', groupId: '', version: 0 };
-    renderInteractionGroups();
+  if (!state.targetDirty) {
+    state.target = status.target || { kind: 'c2c', groupId: '', version: 0 };
+    renderInteractionGroups(id);
   }
   const labels = { like: '点赞', reply: '评论与回复', follow: '新增粉丝' };
   const states = { disabled: '关闭', initializing: '初始化', watching: '运行中', watching_limited: '运行中（范围受限）', running: '运行中', scanning: '扫描中', catching_up: '续查中', limited: '范围受限', gap: '存在缺口', waiting_login: '等待登录', waiting_owner: '等待主人绑定', paused: '暂停', backoff: '冷却', cooldown: '冷却', error: '异常' };
   const reasons = { BI_AUTH: '登录失效，请重新登录B站', BI_NO_COOKIE: '请先登录B站', BI_RISK: '需要安全验证或触发平台风控', BI_API: '接口权限或业务条件不满足', BI_NETWORK: '网络暂时不可用', BI_TIMEOUT: '上游请求超时', BI_HTTP: '上游服务暂时不可用', BI_BUDGET: '共享请求预算暂不可用', BI_RATE_LIMIT: '共享请求冷却中', BI_CAPACITY: '待发容量已满，请先领取', BI_CURSOR_STALL: '分页未前进，已保留续查位置', BI_GAP: '存在覆盖缺口，保留恢复进度', BI_AMBIGUOUS_TIME: '部分时间或排序无法可靠识别', BI_VISIBLE_WINDOW: '接口可见窗口有限', BI_CONTENT: '当前类别的数据格式不受支持', BI_RESPONSE: '当前类别的响应格式不受支持', BI_BASELINE: '正在建立历史基线', BI_DISABLED: '互动通知已关闭', BI_CREDENTIAL_CHANGED: '登录已变化，等待重新验证' };
+  Object.assign(reasons, { DYI_AUTH: '请先登录抖音', DYI_API: '当前类别尚不可读取', DYI_SCHEMA_GAP: '部分结构受限', DYI_CURSOR_STALL: '分页未前进，已保留进度', DYI_VISIBLE_WINDOW: '接口可见窗口有限', DYI_BASELINE: '正在建立历史基线', DYI_DISABLED: '已关闭' });
   const rows = [];
   for (const category of ['like', 'reply', 'follow']) {
     const row = status.categories && status.categories[category] || {};
@@ -1115,21 +1243,23 @@ function renderInteractions(status) {
   if (status.nextRetryAt) rows.push('下次允许检查：' + timeText(status.nextRetryAt));
   if (status.reasonCode) rows.push(reasons[status.reasonCode] || '状态码：' + textValue(status.reasonCode));
   if (status.available === false) rows.push('互动模块尚未就绪，请查看本机诊断。');
-  $('bili-interaction-status').textContent = rows.join('\n');
+  interactionElement('status', id).textContent = rows.join('\n');
 }
 async function loadInteractions(capture) {
-  if (selectedProviderId !== 'bilibili') return null;
-  const lock = capture || captureView('bilibili', 'interactions');
+  const provider = selectedProviderId;
+  if (!Object.hasOwn(interactionPanels, provider)) return null;
+  const lock = capture || captureView(provider, 'interactions');
   try {
-    const status = await api(interactionPath('status'));
+    const status = await api(interactionPath('status', provider));
     if (readStale(lock)) return null;
-    renderInteractions(status);
+    renderInteractions(status, provider);
     return status;
   } catch (error) {
-    if (!readStale(lock)) $('bili-interaction-status').textContent = error.message;
+    if (!readStale(lock)) interactionElement('status', provider).textContent = error.message;
     return null;
   }
 }
+
 async function runAction(button, capture, fn) {
   const owner = {};
   if (button) actionOwners.set(button, owner);
@@ -1303,7 +1433,7 @@ function onProviderChange() {
   const next = $('dm-provider-select').value;
   if (!PROVIDER_IDS.includes(next) || next === selectedProviderId) return;
   selectedProviderId = next;
-  $('bili-interaction-panel').hidden = next !== 'bilibili';
+  renderReminderView();
   viewGeneration += 1;
   accountRevision += 1;
   savePreferredProvider(next);
@@ -1464,51 +1594,60 @@ $('shortcut-access').addEventListener('click',() => {
   }, 0);
 });
 $('dm-provider-select').addEventListener('change', onProviderChange);
-$('bili-interaction-form').addEventListener('input', () => { interactionDirty = true; interactionEditRevision += 1; });
-$('bili-interaction-form').addEventListener('submit', (event) => {
+for (const type of ['dm', 'interaction']) {
+  $('reminder-' + type + '-button').addEventListener('click', () => {
+    selectedReminderType = type;
+    renderReminderView();
+  });
+}
+for (const provider of ['bilibili', 'douyin']) {
+  const state = interactionStateFor(provider);
+interactionElement('form', provider).addEventListener('input', () => { state.dirty = true; state.editRevision += 1; });
+interactionElement('form', provider).addEventListener('submit', (event) => {
   event.preventDefault();
-  if (selectedProviderId !== 'bilibili') return;
-  const capture = beginAction('bilibili');
-  const editRevision = interactionEditRevision;
-  const values = formValues($('bili-interaction-form'));
+  if (selectedProviderId !== provider) return;
+  const capture = beginAction(provider);
+  const editRevision = state.editRevision;
+  const values = formValues(interactionElement('form', provider));
   runAction(event.submitter, capture, async () => {
-    const result = await api(interactionPath('config'), 'PUT', { config: values });
+    const result = await api(interactionPath('config', provider), 'PUT', { config: values });
     if (viewStale(capture)) return;
-    if (editRevision === interactionEditRevision) { interactionDirty = false; interactionFormLoaded = false; }
-    renderInteractions(result.status || {});
+    if (editRevision === state.editRevision) { state.dirty = false; state.formLoaded = false; }
+    renderInteractions(result.status || {}, provider);
     feedback('互动设置已保存；只读取已开启的类别。');
   });
 });
-$('bili-interaction-send-group').addEventListener('change', () => {
-  interactionTargetDirty = true; interactionTargetRevision += 1;
-  $('bili-interaction-group').disabled = !$('bili-interaction-send-group').checked;
+interactionElement('send-group', provider).addEventListener('change', () => {
+  state.targetDirty = true; state.targetRevision += 1;
+  interactionElement('group', provider).disabled = !interactionElement('send-group', provider).checked;
 });
-$('bili-interaction-group').addEventListener('change', () => { interactionTargetDirty = true; interactionTargetRevision += 1; });
-$('bili-interaction-target-save').addEventListener('click', (event) => {
-  if (selectedProviderId !== 'bilibili') return;
-  const capture = beginAction('bilibili');
-  const editRevision = interactionTargetRevision;
-  const kind = $('bili-interaction-send-group').checked ? 'group' : 'c2c';
-  const groupId = kind === 'group' ? $('bili-interaction-group').value : '';
+interactionElement('group', provider).addEventListener('change', () => { state.targetDirty = true; state.targetRevision += 1; });
+interactionElement('target-save', provider).addEventListener('click', (event) => {
+  if (selectedProviderId !== provider) return;
+  const capture = beginAction(provider);
+  const editRevision = state.targetRevision;
+  const kind = interactionElement('send-group', provider).checked ? 'group' : 'c2c';
+  const groupId = kind === 'group' ? interactionElement('group', provider).value : '';
   runAction(event.currentTarget, capture, async () => {
-    const result = await api(interactionPath('target'), 'PUT', { kind, groupId });
+    const result = await api(interactionPath('target', provider), 'PUT', { kind, groupId });
     if (viewStale(capture)) return;
-    if (editRevision === interactionTargetRevision) interactionTargetDirty = false;
-    renderInteractions(result.status || {});
+    if (editRevision === state.targetRevision) state.targetDirty = false;
+    renderInteractions(result.status || {}, provider);
     feedback('互动接收目标已保存。');
   });
 });
 for (const action of ['check', 'test']) {
-  $('bili-interaction-' + action).addEventListener('click', (event) => {
-    if (selectedProviderId !== 'bilibili') return;
-    const capture = beginAction('bilibili');
+  interactionElement(action, provider).addEventListener('click', (event) => {
+    if (selectedProviderId !== provider) return;
+    const capture = beginAction(provider);
     runAction(event.currentTarget, capture, async () => {
-      const result = await api(interactionPath(action), 'POST', {});
+      const result = await api(interactionPath(action, provider), 'POST', {});
       if (viewStale(capture)) return;
-      renderInteractions(result.status || {});
+      renderInteractions(result.status || {}, provider);
       feedback(action === 'test' ? (numberValue(result.sent) ? '互动示例已确认发送。' : '示例尚未确认送达，请检查目标和共享额度。') : '已完成一轮受控检查；缺口或冷却可在本地状态中查看。');
     });
   });
+}
 }
 $('dm-card').addEventListener('toggle', () => onAccessToggle($('dm-card').open));
 $('dm-acceptance').addEventListener('toggle', () => {
@@ -1727,15 +1866,26 @@ $('dm-test').addEventListener('click', () => {
   });
 });
 $('dm-send-to-group').addEventListener('change', updateGroupControls);
-$('dm-groups-refresh').addEventListener('click', () => {
+function refreshReminderGroups(event) {
   const providerId = selectedProviderId;
+  if (event.currentTarget.id === 'bili-interaction-groups-refresh' && providerId !== 'bilibili') return;
+  if (event.currentTarget.id === 'douyin-interaction-groups-refresh' && providerId !== 'douyin') return;
   if (!supportsPrivate(providerId)) { feedback(unavailableReason(providerId),true); return; }
   const capture = beginAction(providerId);
-  runAction($('dm-groups-refresh'), capture, async () => {
-    await loadDmGroups(capture, providerId);
-    if (!viewStale(capture)) feedback('群列表已刷新。');
+  runAction(event.currentTarget, capture, async () => {
+    const result = await loadDmGroups(capture, providerId);
+    if (viewStale(capture)) return;
+    if (!result) {
+      feedback('群列表未能刷新，请稍后重试。', true);
+      return;
+    }
+    if (Object.hasOwn(interactionPanels, providerId)) renderInteractionGroups(providerId);
+    feedback('群列表已刷新。');
   });
-});
+}
+$('dm-groups-refresh').addEventListener('click', refreshReminderGroups);
+$('bili-interaction-groups-refresh').addEventListener('click', refreshReminderGroups);
+$('douyin-interaction-groups-refresh').addEventListener('click', refreshReminderGroups);
 $('dm-target-save').addEventListener('click', () => {
   const providerId = selectedProviderId;
   if (!supportsPrivate(providerId)) { feedback(unavailableReason(providerId),true); return; }

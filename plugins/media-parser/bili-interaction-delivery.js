@@ -45,11 +45,12 @@ function stableHash(parts, length = 40) {
   return createHash('sha256').update(parts.map(String).join('\0')).digest('hex').slice(0, length);
 }
 
-function makeRequestId({
+function defaultMakeRequestId({
   purpose = 'BI', robotKey, accountUid = '', accountEpoch = '', category = '',
   targetVersion = 0, segment = 0, batchKey = '',
+  namespace = 'bi-interaction',
 }) {
-  return `bi-interaction:${stableHash([
+  return `${namespace}:${stableHash([
     purpose, robotKey, accountUid, accountEpoch, category, targetVersion, batchKey, segment,
   ])}`;
 }
@@ -241,12 +242,15 @@ function splitLongText(text, limit = BI_DELIVERY_TEXT_LIMIT) {
   return parts;
 }
 
-async function renderEvent(event, { summary = true } = {}) {
-  const rendered = renderInteraction({ ...event, link: safeInteractionLink(event?.link) }, { summary });
+async function defaultRenderEvent(event, { summary = true, profile = {} } = {}) {
+  const render = profile.render || renderInteraction;
+  const link = profile.safeLink || safeInteractionLink;
+  const rendered = render({ ...event, link: link(event?.link) }, { summary });
   if (typeof rendered !== 'string' || !rendered) fail('BI_CONTENT', '互动内容无法安全渲染');
   if (!summary || rendered.length <= BI_DELIVERY_TEXT_LIMIT) return rendered;
-  const short = SHORT_ID_RE.exec(String(event.shortId || ''));
-  const suffix = short ? `\n编号：BI-${short[1].toUpperCase()}\n主人可用「/解析 通知 B站 查看 BI-${short[1].toUpperCase()}」查看全文。` : '';
+  const prefix = profile.shortPrefix || 'BI';
+  const short = new RegExp(`^(?:${prefix}-)?([0-9A-F]{12})$`, 'i').exec(String(event.shortId || ''));
+  const suffix = short ? `\n编号：${prefix}-${short[1].toUpperCase()}\n主人可用「/解析 通知 ${profile.label || 'B站'} 查看 ${prefix}-${short[1].toUpperCase()}」查看全文。` : '';
   return clipText(rendered, BI_DELIVERY_TEXT_LIMIT - suffix.length) + suffix;
 }
 
@@ -331,7 +335,11 @@ export function createBiliInteractionDelivery({
   groups,
   isActive = () => true,
   now = () => Date.now(),
+  profile = {},
 } = {}) {
+  const SHORT_ID_RE = new RegExp(`^(?:${profile.shortPrefix || 'BI'}-)?([0-9A-F]{12})$`, 'i');
+  const makeRequestId = (input) => defaultMakeRequestId({ ...input, namespace: profile.namespace || 'bi-interaction' });
+  const renderEvent = (event, options = {}) => defaultRenderEvent(event, { ...options, profile });
   if (!store || typeof store.transaction !== 'function' || typeof store.read !== 'function') {
     throw new TypeError('createBiliInteractionDelivery requires an interaction store');
   }
@@ -543,7 +551,9 @@ export function createBiliInteractionDelivery({
   function eventEntries(account) {
     return Object.entries(account?.events || {})
       .map(([key, event]) => ({ key, event }))
-      .filter(({ event }) => isObject(event));
+      .filter(({ event }) => isObject(event) && (!profile.freezeQueuedTarget
+        || !event.unavailable && event.accountEpoch === account.accountEpoch
+          && event.targetVersion === readState().target.version));
   }
 
   function sortEntries(left, right) {
@@ -561,6 +571,7 @@ export function createBiliInteractionDelivery({
   function recoverableBatches(account, destination, category, at) {
     return Object.values(account?.batches || {})
       .filter((batch) => isObject(batch)
+        && (!profile.freezeQueuedTarget || batch.accountEpoch === account.accountEpoch)
         && (!category || batch.category === category)
         && sameDestination(batchDestination(batch), destination)
         && ['planned', 'failed'].includes(batch.state))
@@ -661,6 +672,7 @@ export function createBiliInteractionDelivery({
         sentAt: null,
       };
       const batch = {
+        ...(profile.freezeQueuedTarget ? { accountEpoch: epoch } : {}),
         key: batchKey,
         category,
         eventKeys,
@@ -688,7 +700,8 @@ export function createBiliInteractionDelivery({
 
   function pendingBatchBlocked(account, category) {
     return Object.values(account?.batches || {}).some((batch) => (
-      batch && batch.category === category && BLOCKING_SEGMENT_STATES.has(batch.state)
+      batch && (!profile.freezeQueuedTarget || batch.accountEpoch === account.accountEpoch)
+      && batch.category === category && BLOCKING_SEGMENT_STATES.has(batch.state)
     ));
   }
 
@@ -784,6 +797,7 @@ export function createBiliInteractionDelivery({
     if (!account) return { reconciled: 0 };
     let reconciled = 0;
     for (const batch of Object.values(account.batches || {})) {
+      if (profile.freezeQueuedTarget && batch.accountEpoch !== account.accountEpoch) continue;
       if (await reconcileBatch(
         account,
         clone(batch),
@@ -1441,10 +1455,10 @@ export function createBiliInteractionDelivery({
       if (!(await fence())) fail('BI_STALE', '互动通知目标已变化');
       await saveAux('testNotifications', testKey, { requestId, state: 'sending', createdAt: now() }, guard);
       if (!(await fence())) fail('BI_STALE', '互动通知目标已变化');
-      const body = '【B站 · 互动通知测试】\n'
+      const body = `【${profile.label || 'B站'} · 互动通知测试】\n`
         + '主人通知通道测试成功。\n'
         + '这是明确标注的示例，不对应任何真实点赞、回复或关注。\n'
-        + `编号：BI-TEST-${stableHash([requestId], 12).toUpperCase()}`;
+        + `编号：${profile.shortPrefix || 'BI'}-TEST-${stableHash([requestId], 12).toUpperCase()}`;
       let returned;
       let error = null;
       try {

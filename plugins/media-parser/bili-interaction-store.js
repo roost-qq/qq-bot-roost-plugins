@@ -250,7 +250,7 @@ function validateCategory(value, name) {
   }
 }
 
-function validateEvent(key, event) {
+function validateEvent(key, event, shortPrefix = 'BI-') {
   if (!isObject(event) || event.key !== key || !EVENT_STATES.has(event.state)) {
     fail('BI_STATE_CORRUPT', '互动事件状态不合法');
   }
@@ -258,7 +258,7 @@ function validateEvent(key, event) {
     || typeof event.sourceRevision !== 'string' || typeof event.shortId !== 'string') {
     fail('BI_STATE_CORRUPT', '互动事件字段不合法');
   }
-  if (!event.shortId.startsWith('BI-') || event.shortId.length > 64) {
+  if (!event.shortId.startsWith(shortPrefix) || event.shortId.length > 64) {
     fail('BI_STATE_CORRUPT', '互动事件编号不合法');
   }
   safeText(key, '互动事件键', 4096);
@@ -323,7 +323,7 @@ function validateBatch(key, batch) {
   }
 }
 
-function validateState(state) {
+function validateState(state, shortPrefix = 'BI-') {
   assertSafeTree(state);
   if (!isObject(state) || state.schemaVersion !== SCHEMA_VERSION) {
     fail('BI_STATE_UNSUPPORTED', '互动状态版本不受支持');
@@ -376,7 +376,7 @@ function validateState(state) {
     if (account.events !== undefined && !isObject(account.events)) {
       fail('BI_STATE_CORRUPT', '互动账号事件分区不合法');
     }
-    for (const [key, event] of Object.entries(account.events || {})) validateEvent(key, event);
+    for (const [key, event] of Object.entries(account.events || {})) validateEvent(key, event, shortPrefix);
     if (account.batches !== undefined && !isObject(account.batches)) {
       fail('BI_STATE_CORRUPT', '互动账号批次分区不合法');
     }
@@ -407,6 +407,7 @@ export function createBiliInteractionStore({
   maxFileBytes = MAX_FILE_BYTES,
   completedRetentionMs = COMPLETED_RETENTION_MS,
   initialBarrier = Promise.resolve(),
+  shortPrefix = 'BI-',
 } = {}) {
   if (!dataDir) throw new TypeError('createBiliInteractionStore requires dataDir');
   const robot = safeText(robotKey, '机器人标识', 512);
@@ -511,7 +512,7 @@ export function createBiliInteractionStore({
       throw storedError;
     }
     try {
-      validateState(parsed);
+      validateState(parsed, shortPrefix);
       if (parsed.robotKey !== robot) fail('BI_STATE_CORRUPT', '互动状态不属于当前机器人');
       checkCapacity(parsed);
       state = parsed;
@@ -542,7 +543,7 @@ export function createBiliInteractionStore({
       assertGuard(guard);
       draft.schemaVersion = SCHEMA_VERSION;
       draft.updatedAt = finiteTime(now());
-      validateState(draft);
+      validateState(draft, shortPrefix);
       await persist(draft, guard);
       state = draft;
       return clone(result);

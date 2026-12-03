@@ -9,6 +9,7 @@
  */
 
 import fs from 'node:fs';
+import { validateInteractionPayload, validateInteractionResponse } from './douyin-interaction-contract.js';
 import path from 'node:path';
 import { spawn as defaultSpawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -29,6 +30,7 @@ import {
 } from './douyin-runtime-preflight.js';
 
 export const DY_WORKER_ACTIONS = Object.freeze(new Set([
+  'setConsumers', 'interactionCapabilities', 'interactionPage', 'interactionCounts',
   'loginStart',
   'loginCancel',
   'loginInspect',
@@ -52,8 +54,9 @@ const LOGIN_STATES = new Set([
   'expired', 'cancelled', 'offline', 'recovering', 'challenge', 'error',
 ]);
 const SOURCE_STATES = new Set(['live', 'cache', 'replay']);
-const REASON_RE = /^DY_[A-Z0-9_]{1,64}$/;
+const REASON_RE = /^(?:DY|DYI)_[A-Z0-9_]{1,64}$/;
 const PUBLIC_REASON_CODES = new Set([
+  'DYI_RESPONSE', 'DYI_STALE', 'DYI_API',
   ...DOUYIN_GATE_CODES,
   'DY_ACTION_INVALID',
   'DY_PAYLOAD_INVALID',
@@ -275,6 +278,7 @@ export function sanitizeWorkerEvent(value) {
 }
 
 function clonePayload(action, payload) {
+  if (action === 'setConsumers' || action.startsWith('interaction')) return validateInteractionPayload(action, payload);
   if (action === 'recover') {
     if (!isObject(payload) || !ACCOUNT_RE.test(String(payload.accountId || ''))) {
       throw Object.assign(new Error('invalid recover payload'), { code: 'DY_PAYLOAD_INVALID' });
@@ -721,6 +725,14 @@ export function createDouyinWorkerClient({
         return;
       }
       if (message.ok === true && isObject(message.value)) {
+        if (entry.action === 'setConsumers' || entry.action.startsWith('interaction')) {
+          try {
+            if (entry.action !== 'interactionCapabilities' && entry.action !== 'setConsumers'
+              && (entry.accountKey !== currentAccountKey() || entry.credentialVersion !== credentialVersion)) throw requestError('DY_CANCELLED');
+            entry.resolve(validateInteractionResponse(entry.action, message.value, entry.payload));
+          } catch (error) { entry.reject(requestError(error?.code === 'DYI_STALE' ? 'DY_CANCELLED' : 'DY_RESPONSE')); }
+          return;
+        }
         const complete = message.value.recovery?.complete === true
           || message.value.replay?.complete === true;
         if (complete && (entry.action === 'recover' || entry.action === 'check')
@@ -897,6 +909,7 @@ export function createDouyinWorkerClient({
       }, Math.max(1, requestTimeoutMs));
       timer.unref?.();
       requests.set(id, {
+        payload: safePayload,
         resolve,
         reject,
         timer,

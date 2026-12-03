@@ -156,8 +156,8 @@ test('page has the ten planned top-level sections in order with only three expan
   assert.match(html, /id="platforms-section"[\s\S]*id="save-platforms"[\s\S]*id="logs-section"/);
 });
 
-test('page displays plugin 0.6.0 and does not retain obsolete baseline text', () => {
-  assert.match(html, /v0\.6\.0/);
+test('page displays plugin 0.7.0 and does not retain obsolete baseline text', () => {
+  assert.match(html, /v0\.7\.0/);
   assert.equal(html.includes('v0.2.0'), false);
   assert.doesNotMatch(html, /验收中/);
   assert.match(html, /读取可能影响未读状态/);
@@ -409,8 +409,8 @@ test('page preserves original forms, maintenance and group target controls', () 
   ]) {
     assert.ok(html.includes('id="' + id + '"'), 'kept #' + id);
   }
-  assert.match(html, /支持B站、小黑盒与抖音私信提醒/);
-  assert.match(html, /<div class="muted" id="dm-native-note">首次启用会建立历史基线/);
+  assert.match(html, /登录后可设置私信、互动提醒和接收目标/);
+  assert.match(html, /<div class="muted" id="dm-native-note">只提醒新消息；读取可能影响未读状态。<\/div>/);
   assert.match(html, /\/解析 私信 绑定/);
 });
 

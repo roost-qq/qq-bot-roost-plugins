@@ -177,7 +177,7 @@ async function fixture(t, { douyinFactory = null, xhhFactory = null } = {}) {
   const dir = await fs.mkdtemp(path.join(testDir, '.dy-c-'));
   const routes = new Map();
   const ctx = {
-    id: 'media-parser', name: '流媒体聚合解析', version: '0.6.0', prefix: '/',
+    id: 'media-parser', name: '流媒体聚合解析', version: '0.7.0', prefix: '/',
     dataDir: dir, state: {},
     config: { ...DEFAULTS },
     logger: { info() {}, warn() {}, error() {}, debug() {} },
@@ -276,7 +276,7 @@ async function fixture(t, { douyinFactory = null, xhhFactory = null } = {}) {
 }
 
 test('Douyin is registered as a verified stream provider alongside prior providers', () => {
-  assert.equal(VERSION, '0.6.0');
+  assert.equal(VERSION, '0.7.0');
   assert.deepEqual([...PRIVATE_MESSAGE_PROVIDER_IDS], ['bilibili', 'xiaoheihe', 'douyin']);
   for (const alias of ['douyin', 'dy', '抖音']) {
     assert.equal(resolvePrivateMessageProvider(alias).id, 'douyin');
@@ -588,8 +588,8 @@ test('new finite DY reason codes keep safe public text and reject unknown or raw
 
 test('page exposes the third provider, QR-only login and advanced Node path without loading upstream', async () => {
   const html = await fs.readFile(pagePath, 'utf8');
-  assert.match(html, /v0\.6\.0/);
-  assert.match(html, /支持B站、小黑盒与抖音私信提醒/);
+  assert.match(html, /v0\.7\.0/);
+  assert.match(html, /登录后可设置私信、互动提醒和接收目标/);
   assert.match(html, /'bilibili', 'xiaoheihe', 'douyin'/);
   assert.match(html, /supportsManualLogin: false, verified: true, available: false, transport: 'stream'/);
   assert.match(html, /id="dm-douyin-advanced" hidden/);

@@ -1,45 +1,48 @@
-# 0.6.0 相对 0.5.1 的改动
+# 0.7.0 增量清单
 
-由离线交付构建脚本按文件 SHA-256 生成。运行数据、凭据、日志和缓存不进入包。
+本版基于本机原有 0.6.0 插件开发，并以本机当前 0.7.0 安装代码整理市场提交目录。
+以下为相对本轮开发基线的文件清单；市场索引由维护者处理。
 
-| 文件 | 变化 |
-| --- | --- |
-| `CHANGELOG.md` | 修改 |
-| `ENGINE-PROVENANCE.json` | 修改 |
-| `LIVE-VALIDATION.md` | 修改 |
-| `MIGRATION-ROLLBACK.md` | 修改 |
-| `README.md` | 修改 |
-| `SOURCES.md` | 修改 |
-| `TEST-REPORT.md` | 修改 |
-| `bili-client.js` | 修改 |
-| `bili-dm-delivery.js` | 修改 |
-| `bili-interaction-content.js` | 新增 |
-| `bili-interaction-delivery.js` | 新增 |
-| `bili-interaction-integration.js` | 新增 |
-| `bili-interaction-store.js` | 新增 |
-| `bili-interaction.js` | 新增 |
-| `docs/bili-interaction-contract.md` | 新增 |
-| `docs/request-policy.md` | 修改 |
-| `index.js` | 修改 |
-| `package.json` | 修改 |
-| `page.html` | 修改 |
-| `panel.js` | 修改 |
-| `scripts/verify-engine-integrity.mjs` | 修改 |
-| `settings.js` | 修改 |
-| `test/bili-dm-delivery.mjs` | 修改 |
-| `test/bili-integration-support.mjs` | 修改 |
-| `test/bili-integration.mjs` | 修改 |
-| `test/bili-interaction-client.mjs` | 新增 |
-| `test/bili-interaction-content.mjs` | 新增 |
-| `test/bili-interaction-delivery.mjs` | 新增 |
-| `test/bili-panel.mjs` | 修改 |
-| `test/douyin-integration.test.mjs` | 修改 |
-| `test/interaction-coordinator.mjs` | 新增 |
-| `test/interaction-integration.test.mjs` | 新增 |
-| `test/interaction-runtime.mjs` | 新增 |
-| `test/interaction-store.mjs` | 新增 |
-| `test/interaction-ui.mjs` | 新增 |
-| `test/v03-integration.mjs` | 修改 |
-| `test/v03-ui.mjs` | 修改 |
-| `test/xhh-c-integration.mjs` | 修改 |
-| `CHANGED-FILES.md` | 本次生成 |
+Python 引擎、原始归档与全部 vendor 文件保持原样。
+
+## 新增和修改
+
+- `CHANGELOG.md`
+- `LIVE-VALIDATION.md`
+- `MIGRATION-ROLLBACK.md`
+- `README.md`
+- `SOURCES.md`
+- `TEST-REPORT.md`
+- `bili-interaction-delivery.js`
+- `bili-interaction-store.js`
+- `docs/douyin-interaction-contract.md`（新增）
+- `docs/request-policy.md`
+- `douyin-interaction-content.js`（新增）
+- `douyin-interaction-contract.js`（新增）
+- `douyin-interaction-delivery.js`（新增）
+- `douyin-interaction-integration.js`（新增）
+- `douyin-interaction-store.js`（新增）
+- `douyin-interaction.js`（新增）
+- `douyin-network-gate.js`
+- `douyin-notice-client.js`（新增）
+- `douyin-runtime.js`
+- `douyin-worker-client.js`
+- `douyin-worker.js`
+- `index.js`
+- `package.json`
+- `page.html`
+- `panel.js`
+- `settings.js`
+- `test/bili-integration.mjs`
+- `test/bili-panel.mjs`
+- `test/douyin-integration.test.mjs`
+- `test/douyin-interactions.test.mjs`（新增）
+- `test/douyin-runtime.test.mjs`
+- `test/douyin-worker-client.test.mjs`
+- `test/interaction-integration.test.mjs`
+- `test/interaction-ui.mjs`
+- `test/v03-integration.mjs`
+- `test/v03-ui.mjs`
+- `test/xhh-c-integration.mjs`
+
+发布目录不含个人会话、通知正文、运行数据库、二维码或运行日志。

@@ -34,6 +34,8 @@ export const DEFAULTS = Object.freeze({
   biliLikeNotifyEnabled: false, biliReplyNotifyEnabled: false, biliFollowNotifyEnabled: false,
   biliInteractionPollSeconds: 300, biliFollowerPollSeconds: 600,
   xiaoheiheDmEnabled: false, xiaoheiheDmPollSeconds: 300,
+  douyinLikeNotifyEnabled: false, douyinReplyNotifyEnabled: false, douyinFollowNotifyEnabled: false,
+  douyinInteractionPollSeconds: 300, douyinFollowerPollSeconds: 600,
   douyinDmEnabled: false, douyinDmRecoveryIntervalSeconds: 300, douyinDmNodePath: '',
 });
 
@@ -46,6 +48,8 @@ const NUMBERS = {
   biliFollowerPollSeconds: [300, 3600],
   xiaoheiheDmPollSeconds: [180, 3600],
   douyinDmRecoveryIntervalSeconds: [180, 3600],
+  douyinInteractionPollSeconds: [180, 3600],
+  douyinFollowerPollSeconds: [300, 3600],
 };
 function rawConfigValue(ctx, key) {
   const raw = ctx?.config?.[key];

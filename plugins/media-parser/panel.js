@@ -95,7 +95,8 @@ export function registerPanel(ctx, runtime) {
     } catch (error) {
       const code = error?.code === 'QUEUE_FULL' ? 429 : error?.code === 'DM_STALE' ? 409 : 400;
       const message = url.includes('/notifications/')
-        ? runtime.interactionErrorText?.(error) || '互动功能暂时不可用。'
+        ? (req.params?.provider === 'douyin' ? runtime.douyin?.interactionErrorText?.(error)
+          : req.params?.provider === 'bilibili' ? runtime.interactionErrorText?.(error) : '该平台不支持互动通知。') || '互动功能暂时不可用。'
         : url.startsWith('/bili/') || url.startsWith('/dm/')
         ? runtime.dmErrorText?.(error) || '私信功能暂时不可用。'
         : runtime.settings.sanitize(error?.message || '操作失败');
@@ -165,31 +166,34 @@ export function registerPanel(ctx, runtime) {
   });
   route('GET', '/boundaries', async () => runtime.boundaries);
   route('GET', '/dm/providers', async () => ({ providers: runtime.providerList() }));
-  // Dedicated Bilibili subfeature. Other providers cannot fall through here.
   const requireInteraction = async (provider) => {
-    if (provider !== 'bilibili') throw Object.assign(new Error('该平台不支持互动通知'), { code: 'BI_PROVIDER' });
-    await runtime.interactionReady;
-    if (!runtime.isActive()) throw Object.assign(new Error('代次已变化'), { code: 'BI_STALE' });
+    if (!['bilibili', 'douyin'].includes(provider)) throw Object.assign(new Error('该平台不支持互动通知'), { code: 'INTERACTION_PROVIDER' });
+    if (provider === 'douyin') await runtime.douyinReady;
+    const handler = provider === 'bilibili' ? runtime : runtime.douyin;
+    if (!handler) throw Object.assign(new Error('互动模块未就绪'), { code: 'DYI_UNAVAILABLE' });
+    await handler.interactionReady;
+    if (!runtime.isActive()) throw Object.assign(new Error('代次已变化'), { code: 'DYI_STALE' });
+    return handler;
   };
   route('GET', '/dm/providers/:provider/notifications/status', async ({ params }) => {
-    await requireInteraction(params.provider);
-    return runtime.interactionStatus();
+    const handler = await requireInteraction(params.provider);
+    return handler.interactionStatus();
   });
   route('PUT', '/dm/providers/:provider/notifications/config', async ({ params, body }) => {
-    await requireInteraction(params.provider);
-    return runtime.interactionSaveConfig(body);
+    const handler = await requireInteraction(params.provider);
+    return handler.interactionSaveConfig(body);
   });
   route('PUT', '/dm/providers/:provider/notifications/target', async ({ params, body }) => {
-    await requireInteraction(params.provider);
-    return runtime.interactionSetTarget(body);
+    const handler = await requireInteraction(params.provider);
+    return handler.interactionSetTarget(body);
   });
   route('POST', '/dm/providers/:provider/notifications/check', async ({ params }) => {
-    await requireInteraction(params.provider);
-    return runtime.interactionCheck();
+    const handler = await requireInteraction(params.provider);
+    return handler.interactionCheck();
   });
   route('POST', '/dm/providers/:provider/notifications/test', async ({ params }) => {
-    await requireInteraction(params.provider);
-    return runtime.interactionTest();
+    const handler = await requireInteraction(params.provider);
+    return handler.interactionTest();
   });
   route('GET', '/dm/providers/:provider/status', async ({ params }) => (
     runtime.providerStatus(params.provider)

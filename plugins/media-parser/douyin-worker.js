@@ -21,7 +21,11 @@ import {
   safeGateErrorCode,
 } from './douyin-network-gate.js';
 
+import { NOTICE_PROFILE, validateInteractionPayload, noticeError } from './douyin-interaction-contract.js';
+import { readNoticePage, readNoticeCounts } from './douyin-notice-client.js';
+
 export const DY_ACTIONS = Object.freeze([
+  'setConsumers', 'interactionCapabilities', 'interactionPage', 'interactionCounts',
   'loginStart',
   'loginCancel',
   'loginInspect',
@@ -34,7 +38,8 @@ export const DY_ACTIONS = Object.freeze([
 ]);
 
 export function isNetworkWorkflowAction(action) {
-  return action === 'loginStart' || action === 'loginCancel'
+  return action === 'interactionPage' || action === 'interactionCounts'
+    || action === 'loginStart' || action === 'loginCancel'
     || action === 'loginLogout' || action === 'verificationOpen'
     || action === 'recover' || action === 'check';
 }
@@ -56,6 +61,7 @@ export const BRIDGE_LIMITS = Object.freeze({
   maxStrangerConversations: 5,
 });
 export const WORKER_CODES = Object.freeze(new Set([
+  'DYI_RESPONSE', 'DYI_STALE', 'DYI_API',
   'DY_OK',
   'DY_ACTION_INVALID',
   'DY_PAYLOAD_INVALID',
@@ -91,7 +97,7 @@ const DEFAULT_VENDOR_DIR = path.join(PLUGIN_DIR, 'vendor', 'douyin');
 const DIGITS_RE = /^[1-9]\d{0,31}$/;
 const ACCOUNT_ID_RE = /^\d{1,32}$/;
 const HASH_RE = /^[a-f0-9]{16}$/;
-const REASON_RE = /^DY_[A-Z0-9_]{1,64}$/;
+const REASON_RE = /^(?:DY|DYI)_[A-Z0-9_]{1,64}$/;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const URL_MAX = 2048;
 const TEXT_LIMIT = 128 * 1024;
@@ -1388,6 +1394,8 @@ export function createDouyinWorkerRuntime({
   let recoveryStatus = null;
   let preBaseline = [];
   let messageTail = Promise.resolve();
+  let dmConsumerEnabled = true;
+  let dmConsumerGeneration = 0;
   let capacitySuspended = false;
   let capacityCode = null;
   let storageStats = { bytes: 0, messages: 0, conversations: 0 };
@@ -1958,9 +1966,11 @@ export function createDouyinWorkerRuntime({
   }
 
   async function establishBaseline(accountId, generation = sessionGeneration) {
+    if (!dmConsumerEnabled) return;
+    const consumerGeneration = dmConsumerGeneration;
     const identity = { ...identities };
     const cache = await readCachePage();
-    if (generation !== sessionGeneration) return;
+    if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) return;
     if (storageOverLimit(storageStats)) {
       await suspendForCapacity('DY_STORAGE_CAPACITY');
       return;
@@ -1975,7 +1985,7 @@ export function createDouyinWorkerRuntime({
     if (!complete && gap === undefined) gap = 'DY_GAP_CACHE';
     const allCacheRecords = cacheRecordsOf(cache, identity);
     await messageTail.catch(() => {});
-    if (generation !== sessionGeneration) return;
+    if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) return;
     const pendingIds = new Set(bridgeStore.pendingRecords(accountId)
       .map((record) => record.bridgeId));
     const cacheRecords = allCacheRecords
@@ -1983,14 +1993,14 @@ export function createDouyinWorkerRuntime({
     const watermark = allCacheRecords.length > 0
       ? cursorValue(allCacheRecords[allCacheRecords.length - 1]) : null;
     await bridgeStore.rememberConversations(accountId, allCacheRecords);
-    if (generation !== sessionGeneration) return;
+    if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) return;
     await bridgeStore.markBaseline(accountId, {
       complete,
       gap,
       watermark,
       seenIds: cacheRecords.map((record) => record.bridgeId),
     });
-    if (generation !== sessionGeneration) return;
+    if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) return;
     applyBaseline(accountId);
     emit({
       type: 'baseline',
@@ -2066,6 +2076,8 @@ export function createDouyinWorkerRuntime({
   }
 
   async function replayPendingAndCache(accountId, generation = sessionGeneration) {
+    const consumerGeneration = dmConsumerGeneration;
+    if (!dmConsumerEnabled) return { pending: 0, cache: 0, gap: 'DY_CANCELLED', stopped: true };
     const identity = { ...identities };
     let pendingCount = 0;
     const pending = bridgeStore.pendingRecords(accountId);
@@ -2077,7 +2089,7 @@ export function createDouyinWorkerRuntime({
       })), true, false);
     }
     const cache = await readCachePage();
-    if (generation !== sessionGeneration) {
+    if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
       return { pending: pendingCount, cache: 0, gap: 'DY_CANCELLED', stopped: true };
     }
     if (storageOverLimit(storageStats)) {
@@ -2099,7 +2111,7 @@ export function createDouyinWorkerRuntime({
       seedRecords.push(record);
     };
     for (const record of cacheRecordsOf(cache, identity)) {
-      if (generation !== sessionGeneration) {
+      if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
         return { pending: pendingCount, cache: cacheCount, gap: 'DY_CANCELLED', stopped: true };
       }
       if (bridgeStore.contains(record.bridgeId, accountId)) continue;
@@ -2132,7 +2144,7 @@ export function createDouyinWorkerRuntime({
       }
     }
     if (seedRecords.length > 0) {
-      if (generation !== sessionGeneration) {
+      if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
         return { pending: pendingCount, cache: cacheCount, gap: 'DY_CANCELLED', stopped: true };
       }
       try {
@@ -2142,7 +2154,7 @@ export function createDouyinWorkerRuntime({
         await suspendForCapacity(safeReasonCode(error?.code, 'DY_BRIDGE_WRITE'));
         return { pending: pendingCount, cache: cacheCount, gap: 'DY_CAPACITY', stopped: true };
       }
-      if (generation !== sessionGeneration) {
+      if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
         return { pending: pendingCount, cache: cacheCount, gap: 'DY_CANCELLED', stopped: true };
       }
       emitMessages(seedRecords, true, true);
@@ -2191,6 +2203,7 @@ export function createDouyinWorkerRuntime({
   }
 
   async function recoverFromServer(accountId, generation = sessionGeneration) {
+    const consumerGeneration = dmConsumerGeneration;
     const identity = { ...identities };
     const result = {
       complete: false,
@@ -2199,6 +2212,7 @@ export function createDouyinWorkerRuntime({
       historyCount: 0,
       strangerCount: 0,
     };
+    if (!dmConsumerEnabled) { result.gap = 'DY_CANCELLED'; return result; }
     if (capacitySuspended) {
       result.gap = capacityCode || 'DY_CAPACITY';
       return result;
@@ -2207,7 +2221,7 @@ export function createDouyinWorkerRuntime({
       result.gap = capacityCode || 'DY_STORAGE_CAPACITY';
       return result;
     }
-    if (generation !== sessionGeneration) {
+    if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
       result.gap = 'DY_CANCELLED';
       return result;
     }
@@ -2239,7 +2253,7 @@ export function createDouyinWorkerRuntime({
       const seedOnly = anchor === null || !conversation.conversationShortId;
       let cursor = seedOnly ? null : anchor;
       for (let page = 0; page < BRIDGE_LIMITS.maxHistoryPagesPerConversation; page += 1) {
-        if (generation !== sessionGeneration) {
+        if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
           addGap('DY_CANCELLED');
           stoppedEarly = true;
           break;
@@ -2267,7 +2281,7 @@ export function createDouyinWorkerRuntime({
           stoppedEarly = true;
           break;
         }
-        if (generation !== sessionGeneration) {
+        if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
           addGap('DY_CANCELLED');
           stoppedEarly = true;
           break;
@@ -2345,7 +2359,7 @@ export function createDouyinWorkerRuntime({
       if (stoppedEarly) break;
     }
 
-    if (generation !== sessionGeneration) {
+    if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
       addGap('DY_CANCELLED');
       stoppedEarly = true;
     }
@@ -2360,7 +2374,7 @@ export function createDouyinWorkerRuntime({
           earliestStrangerVersion: cursorsValue.earliest,
           inboxType: 1,
         });
-        if (generation !== sessionGeneration) {
+        if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
           addGap('DY_CANCELLED');
           stoppedEarly = true;
         }
@@ -2469,7 +2483,7 @@ export function createDouyinWorkerRuntime({
     if (capacitySuspended) addGap(capacityCode || 'DY_CAPACITY');
     result.complete = gaps.length === 0 && !stoppedEarly;
     result.gap = result.complete ? undefined : (gaps[0] || 'DY_RECOVERY_INCOMPLETE');
-    if (generation !== sessionGeneration) {
+    if (generation !== sessionGeneration || !dmConsumerEnabled || consumerGeneration !== dmConsumerGeneration) {
       result.complete = false;
       result.gap = 'DY_CANCELLED';
       return result;
@@ -2539,6 +2553,7 @@ export function createDouyinWorkerRuntime({
       ...(credentialVersion ? { credentialVersion } : {}),
     });
     emit({ type: 'status', state: 'online' });
+    if (!dmConsumerEnabled) return;
     if (!baselineInitialized) {
       await establishBaseline(rawPlatform);
       if (explicitRecovery && generation === sessionGeneration) {
@@ -2556,11 +2571,12 @@ export function createDouyinWorkerRuntime({
   }
 
   function enqueueLive(event) {
+    if (!dmConsumerEnabled) return;
     const generation = sessionGeneration;
     const record = normalizeInboundMessage(event, identities, { sourceStatus: 'live' });
     if (!record) return;
     messageTail = messageTail.then(async () => {
-      if (closing || stopped || generation !== sessionGeneration || capacitySuspended) return;
+      if (closing || stopped || generation !== sessionGeneration || capacitySuspended || !dmConsumerEnabled) return;
       if (!(await ensureStorageAvailable())) return;
       if (generation !== sessionGeneration) return;
       let result;
@@ -2752,6 +2768,36 @@ export function createDouyinWorkerRuntime({
     await init();
 
     switch (action) {
+      case 'setConsumers': {
+        const input = validateInteractionPayload(action, payload);
+        if (dmConsumerEnabled !== input.dmEnabled) dmConsumerGeneration++;
+        dmConsumerEnabled = input.dmEnabled;
+        // An already queued bridge write must settle before acknowledging disable.
+        await messageTail.catch(() => {});
+        preBaseline = [];
+        return { dmEnabled: dmConsumerEnabled };
+      }
+      case 'interactionCapabilities':
+        validateInteractionPayload(action, payload);
+        return { sourceProfile: NOTICE_PROFILE, accountEpoch: sessionGeneration,
+          providerAccountId: identities.accountId || '', online: loginState === 'online' };
+      case 'interactionPage':
+      case 'interactionCounts': {
+        const input = validateInteractionPayload(action, payload);
+        const selected = account;
+        const epoch = sessionGeneration;
+        const current = () => !closing && !stopped && account === selected
+          && sessionGeneration === epoch && loginState === 'online'
+          && identities.accountId === input.providerAccountId && input.accountEpoch === epoch;
+        if (!current()) throw noticeError('DY_AUTH');
+        const read = action === 'interactionPage' ? readNoticePage : readNoticeCounts;
+        try { return await read({ account: selected, payload: input, loadVendor, now: clock, current }); }
+        catch (error) {
+          const code = error?.code;
+          if (code?.startsWith('DYI_')) throw workerError(code);
+          throw error;
+        }
+      }
       case 'loginStart': {
         if (capacitySuspended) {
           const available = await ensureStorageAvailable();
@@ -2881,6 +2927,11 @@ export function createDouyinWorkerRuntime({
           capacityCode = null;
         }
         if (loginState === 'online' && identities.accountId === payload.accountId) {
+          if (!dmConsumerEnabled) return { started: true, state: 'online' };
+          if (!baselineInitialized) {
+            await establishBaseline(payload.accountId);
+            return { started: true, state: 'online', baselineInitialized };
+          }
           const replay = await replayPendingAndCache(payload.accountId);
           const recovery = await recoverFromServer(payload.accountId);
           return {
@@ -2892,7 +2943,7 @@ export function createDouyinWorkerRuntime({
           };
         }
         clearRecoveryTimer();
-        explicitRecovery = true;
+        explicitRecovery = dmConsumerEnabled;
         await stopAccount({ clearSession: false });
         await startAccount({ accountId: payload.accountId, restore: true });
         return { started: true, state: 'recovering' };
@@ -2911,7 +2962,7 @@ export function createDouyinWorkerRuntime({
           capacityCode = null;
         }
         let replay = { pending: 0, cache: 0, history: 0, stranger: 0, complete: false, gap: 'DY_GAP_HISTORY' };
-        if (loginState === 'online' && identities.accountId) {
+        if (dmConsumerEnabled && loginState === 'online' && identities.accountId) {
           const cached = await replayPendingAndCache(identities.accountId);
           const recovery = await recoverFromServer(identities.accountId);
           replay = {

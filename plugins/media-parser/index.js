@@ -18,7 +18,7 @@ import { createPrivateMessageRequestPolicy } from './private-message-request-pol
 import { ACCEPTANCE_EVENTS } from './dm-acceptance.js';
 import { attachBiliInteraction } from './bili-interaction-integration.js';
 
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 
 export function engineStatus(engine) {
   const status = typeof engine?.status === 'function' ? engine.status() : engine?.status;
@@ -57,6 +57,11 @@ const CONFIG_SCHEMA = {
   biliFollowerPollSeconds: { type: 'number', default: 600, min: 300, max: 3600, label: 'B站粉丝检查间隔秒' },
   xiaoheiheDmEnabled: { type: 'boolean', default: false, label: '小黑盒私信提醒' },
   xiaoheiheDmPollSeconds: { type: 'number', default: 300, min: 180, max: 3600, label: '小黑盒私信轮询间隔秒' },
+  douyinLikeNotifyEnabled: { type: 'boolean', default: false, label: '抖音收到的赞提醒' },
+  douyinReplyNotifyEnabled: { type: 'boolean', default: false, label: '抖音评论与回复提醒' },
+  douyinFollowNotifyEnabled: { type: 'boolean', default: false, label: '抖音新增关注提醒' },
+  douyinInteractionPollSeconds: { type: 'number', default: 300, min: 180, max: 3600, label: '抖音互动检查间隔秒' },
+  douyinFollowerPollSeconds: { type: 'number', default: 600, min: 300, max: 3600, label: '抖音关注检查间隔秒' },
   douyinDmEnabled: { type: 'boolean', default: false, label: '抖音私信提醒' },
   douyinDmRecoveryIntervalSeconds: { type: 'number', default: 300, min: 180, max: 3600, label: '抖音恢复检查间隔秒' },
   douyinDmNodePath: { type: 'text', default: '', label: '抖音 Node 运行时路径（可选）' },
@@ -1452,6 +1457,7 @@ function makeRuntime(ctx, state, {
     } catch { /* configuration changes are reflected by the DM status */ }
     try {
       Promise.resolve(runtime.interactionConfigChanged?.()).catch(() => {});
+      Promise.resolve(runtime.douyin?.interactionConfigChanged?.()).catch(() => {});
     } catch { /* interaction faults do not stop other providers */ }
   };
   runtime.providerList = () => PRIVATE_MESSAGE_PROVIDER_IDS.map((id) => providerSummary(runtime, settings, id));
@@ -2716,6 +2722,7 @@ function makeRuntime(ctx, state, {
       requestPolicy,
       isActive: () => runtime.isActive(),
       ownerBinding,
+      interactionSharedStore: runtime.dmStore,
       reserveSend,
       rateInfo,
       initialBarrier: previousHandoff,
@@ -2916,9 +2923,9 @@ export function createPlugin({
   return {
     id: 'media-parser',
     name: '流媒体聚合解析',
-    version: '0.6.0',
-    description: '自动解析分享链接，可选 B站互动通知及B站、小黑盒与抖音私信提醒；默认不调用模型',
-    shortDesc: '31 个平台入口，可选私信提醒及B站点赞、回复、粉丝通知',
+    version: '0.7.0',
+    description: '自动解析分享链接，支持B站与抖音互动通知、B站/小黑盒/抖音私信提醒',
+    shortDesc: '31 个平台入口，三平台私信提醒，B站与抖音点赞、回复及关注通知',
     tags: ['视频', '工具'],
     frameworkVersion: '>=1.1.5',
     supportPlatforms: ['group', 'c2c'],
@@ -2939,7 +2946,16 @@ export function createPlugin({
           return msg.reply('插件配置读取失败，请管理员检查数据目录中的配置文件。');
         }
         if (action === '私信') return runtime.dmCommand(msg, args.slice(1));
-        if (action === '通知') return runtime.interactionCommand(msg, args.slice(1));
+        if (action === '通知') {
+          const parts = args.slice(1);
+          const platform = String(parts[0] || '').toLowerCase();
+          if (['抖音', 'douyin', 'dy'].includes(platform)) {
+            await runtime.douyinReady;
+            if (!runtime.douyin?.interactionCommand) return msg.reply('抖音互动模块尚未就绪。');
+            return runtime.douyin.interactionCommand(msg, parts);
+          }
+          return runtime.interactionCommand(msg, parts);
+        }
         if (['guild', 'dm'].includes(msg.kind)) return msg.reply('当前发送适配未支持频道或频道私信。');
         if (action === '状态') {
           const status = runtime.publicStatus();

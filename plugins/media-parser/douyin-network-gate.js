@@ -12,6 +12,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { NOTICE_PATH, NOTICE_COUNT_PATH, noticeQueryFromUrl, validateNoticeQuery } from './douyin-interaction-contract.js';
 
 export const DY_PROVIDER_ID = 'douyin';
 export const DY_HTTP_TIMEOUT_MS = 30_000;
@@ -21,6 +22,8 @@ export const DY_WS_HOST = 'frontier100-normal.zijieapi.com';
 export const DY_WS_PATH = '/ws/v2';
 
 const DESKTOP_PATHS = Object.freeze(new Set([
+  NOTICE_PATH,
+  NOTICE_COUNT_PATH,
   '/ttwid/check/',
   '/passport/web/get_qrcode/',
   '/passport/web/check_qrconnect/',
@@ -221,6 +224,10 @@ async function assertHttpOptions(target, init, meta, codec) {
   if (method !== 'GET' && method !== 'POST') {
     throw new DouyinRequestError('DY_METHOD_REJECTED');
   }
+  if ([NOTICE_PATH, NOTICE_COUNT_PATH].includes(target.pathname)) {
+    if (method !== 'GET' || init.body !== undefined && init.body !== null) throw new DouyinRequestError('DY_METHOD_REJECTED');
+    try { noticeQueryFromUrl(target); } catch { throw new DouyinRequestError('DY_BUSINESS_BLOCKED'); }
+  }
   if (DY_VERIFICATION_PATHS.has(target.pathname) && method !== 'POST') {
     throw new DouyinRequestError('DY_METHOD_REJECTED');
   }
@@ -251,8 +258,9 @@ async function assertHttpOptions(target, init, meta, codec) {
   return method;
 }
 
-function requestKind(hostname) {
-  return hostname === 'imapi3-normal.zijieapi.com' ? 'data' : 'control';
+function requestKind(hostname, pathname) {
+  return hostname === 'imapi3-normal.zijieapi.com'
+    || [NOTICE_PATH, NOTICE_COUNT_PATH].includes(pathname) ? 'data' : 'control';
 }
 
 function requestHash(method, host, pathname) {
@@ -407,6 +415,11 @@ export function validateDouyinGateRequest(descriptor, {
   if (method !== 'GET' && method !== 'POST') {
     throw new DouyinRequestError('DY_METHOD_REJECTED');
   }
+  const isNotice = [NOTICE_PATH, NOTICE_COUNT_PATH].includes(pathname);
+  if (isNotice) {
+    if (host !== 'imdesktop.douyin.com' || method !== 'GET' || descriptor.binary === true) throw new DouyinRequestError('DY_BUSINESS_BLOCKED');
+    try { validateNoticeQuery(pathname, descriptor.notice); } catch { throw new DouyinRequestError('DY_BUSINESS_BLOCKED'); }
+  } else if (descriptor.notice !== undefined) throw new DouyinRequestError('DY_BUSINESS_BLOCKED');
   if (verification && method !== 'POST') {
     throw new DouyinRequestError('DY_METHOD_REJECTED');
   }
@@ -425,7 +438,7 @@ export function validateDouyinGateRequest(descriptor, {
   }
   return Object.freeze({
     transport: 'http',
-    kind: requestKind(host),
+    kind: requestKind(host, pathname),
     host,
     pathname,
     method,
@@ -437,6 +450,7 @@ export function validateDouyinGateRequest(descriptor, {
     expiresAt: Math.floor(expiresAt),
     credentialVersion,
     workflowId,
+    ...(isNotice ? { notice: descriptor.notice } : {}),
   });
 }
 
@@ -489,13 +503,15 @@ export function createDouyinNetworkGate({
       throw error instanceof DouyinRequestError ? error : new DouyinRequestError('DY_RESPONSE');
     }
     const descriptor = Object.freeze({
-      ...descriptorBase(target, method, `dy-${++sequence}-${requestHash(method, target.hostname, target.pathname)}`),
+      ...descriptorBase(target, method, `dy-${++sequence}-${requestHash(method, target.hostname, target.pathname
+        + ([NOTICE_PATH, NOTICE_COUNT_PATH].includes(target.pathname) ? JSON.stringify(noticeQueryFromUrl(target)) : ''))}`),
       transport: 'http',
       host: target.hostname,
       pathname: target.pathname,
       ...(DY_VERIFICATION_PATHS.has(target.pathname) ? { verification: true } : {}),
       meta: meta?.cmd === undefined ? undefined : { cmd: meta.cmd, endpoint: meta.endpoint },
       binary: isBinarySend(init.body),
+      ...([NOTICE_PATH, NOTICE_COUNT_PATH].includes(target.pathname) ? { notice: noticeQueryFromUrl(target) } : {}),
     });
 
     return coordinate.run(descriptor, async (policySignal) => {
