@@ -19,6 +19,135 @@
   ],
   "bundles": [
     {
+      "name": "mammoth",
+      "version": "1.13.0",
+      "license": "",
+      "why": "DOCX 提文本（知识库解析 Word 用）",
+      "dir": "mammoth",
+      "packages": [
+        {
+          "name": "@xmldom/xmldom",
+          "version": "0.8.15",
+          "file": "@xmldom__xmldom-0.8.15.tgz"
+        },
+        {
+          "name": "argparse",
+          "version": "1.0.10",
+          "file": "argparse-1.0.10.tgz"
+        },
+        {
+          "name": "base64-js",
+          "version": "1.5.1",
+          "file": "base64-js-1.5.1.tgz"
+        },
+        {
+          "name": "core-util-is",
+          "version": "1.0.3",
+          "file": "core-util-is-1.0.3.tgz"
+        },
+        {
+          "name": "dingbat-to-unicode",
+          "version": "1.0.2",
+          "file": "dingbat-to-unicode-1.0.2.tgz"
+        },
+        {
+          "name": "duck",
+          "version": "0.1.12",
+          "file": "duck-0.1.12.tgz"
+        },
+        {
+          "name": "immediate",
+          "version": "3.0.6",
+          "file": "immediate-3.0.6.tgz"
+        },
+        {
+          "name": "inherits",
+          "version": "2.0.4",
+          "file": "inherits-2.0.4.tgz"
+        },
+        {
+          "name": "isarray",
+          "version": "1.0.0",
+          "file": "isarray-1.0.0.tgz"
+        },
+        {
+          "name": "jszip",
+          "version": "3.10.2",
+          "file": "jszip-3.10.2.tgz"
+        },
+        {
+          "name": "lie",
+          "version": "3.3.0",
+          "file": "lie-3.3.0.tgz"
+        },
+        {
+          "name": "lop",
+          "version": "0.4.2",
+          "file": "lop-0.4.2.tgz"
+        },
+        {
+          "name": "mammoth",
+          "version": "1.13.0",
+          "file": "mammoth-1.13.0.tgz"
+        },
+        {
+          "name": "option",
+          "version": "0.2.4",
+          "file": "option-0.2.4.tgz"
+        },
+        {
+          "name": "pako",
+          "version": "1.0.11",
+          "file": "pako-1.0.11.tgz"
+        },
+        {
+          "name": "process-nextick-args",
+          "version": "2.0.1",
+          "file": "process-nextick-args-2.0.1.tgz"
+        },
+        {
+          "name": "readable-stream",
+          "version": "2.3.8",
+          "file": "readable-stream-2.3.8.tgz"
+        },
+        {
+          "name": "safe-buffer",
+          "version": "5.1.2",
+          "file": "safe-buffer-5.1.2.tgz"
+        },
+        {
+          "name": "setimmediate",
+          "version": "1.0.5",
+          "file": "setimmediate-1.0.5.tgz"
+        },
+        {
+          "name": "sprintf-js",
+          "version": "1.0.3",
+          "file": "sprintf-js-1.0.3.tgz"
+        },
+        {
+          "name": "string_decoder",
+          "version": "1.1.1",
+          "file": "string_decoder-1.1.1.tgz"
+        },
+        {
+          "name": "underscore",
+          "version": "1.13.8",
+          "file": "underscore-1.13.8.tgz"
+        },
+        {
+          "name": "util-deprecate",
+          "version": "1.0.2",
+          "file": "util-deprecate-1.0.2.tgz"
+        },
+        {
+          "name": "xmlbuilder",
+          "version": "10.1.1",
+          "file": "xmlbuilder-10.1.1.tgz"
+        }
+      ]
+    },
+    {
       "name": "qrcode",
       "version": "1.5.4",
       "license": "MIT（树内子包为 MIT / ISC）",
@@ -169,6 +298,20 @@
           "name": "yargs-parser",
           "version": "18.1.3",
           "file": "yargs-parser-18.1.3.tgz"
+        }
+      ]
+    },
+    {
+      "name": "unpdf",
+      "version": "2.2.3",
+      "license": "",
+      "why": "PDF 提文本（知识库解析 PDF 用；零传递依赖）",
+      "dir": "unpdf",
+      "packages": [
+        {
+          "name": "unpdf",
+          "version": "2.2.3",
+          "file": "unpdf-2.2.3.tgz"
         }
       ]
     }
