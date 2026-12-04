@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地知识库</title>
+<style>
+  /*
+   * 面板跑在宿主 iframe 里，深浅色各一套变量。
+   * 不用宿主的主题变量 —— 那些是宿主自己页面的作用域，iframe 里拿不到。
+   */
+  :root {
+    --bg: #f6f7f9; --card: #fff; --fg: #1c1f23; --muted: #6b7280;
+    --line: #e5e7eb; --accent: #2563eb; --accent-fg: #fff;
+    --warn-bg: #fff7ed; --warn-fg: #9a3412;
+    --hit-bg: #f0f7ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181c; --card: #1e2126; --fg: #e8eaed; --muted: #9aa1ab;
+      --line: #2c3036; --accent: #4f8cff; --accent-fg: #0b1220;
+      --warn-bg: #2a1f14; --warn-fg: #f0b57a;
+      --hit-bg: #1a2432;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 18px;
+    background: var(--bg); color: var(--fg);
+    font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  h1 { font-size: 16px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px; margin-bottom: 12px;
+  }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 160px; }
+  button {
+    font: inherit; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--fg);
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  input[type=text] {
+    font: inherit; width: 100%; padding: 7px 10px;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--fg);
+  }
+  input[type=text]:focus { outline: none; border-color: var(--accent); }
+  .stat { display: flex; gap: 18px; flex-wrap: wrap; }
+  .stat b { font-size: 20px; font-weight: 600; }
+  .stat span { color: var(--muted); font-size: 12px; display: block; }
+  .list { max-height: 260px; overflow: auto; margin-top: 10px; }
+  .item {
+    display: flex; gap: 10px; padding: 6px 2px;
+    border-bottom: 1px solid var(--line); font-size: 13px;
+  }
+  .item:last-child { border-bottom: 0; }
+  .item .name { flex: 1; word-break: break-all; }
+  .item .tag { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .warn {
+    background: var(--warn-bg); color: var(--warn-fg);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-top: 8px;
+  }
+  .hit {
+    background: var(--hit-bg); border-radius: 8px;
+    padding: 9px 11px; margin-top: 8px; font-size: 13px;
+  }
+  .hit .meta { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .hit .body { white-space: pre-wrap; word-break: break-word; }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>本地知识库</h1>
+  <div class="sub">放进来的 md / txt / html 会被切成段，回答前先在这里找。</div>
+
+  <div class="card">
+    <div class="stat">
+      <div><b id="s-files">–</b><span>文件</span></div>
+      <div><b id="s-chunks">–</b><span>段</span></div>
+      <div><b id="s-skip">–</b><span>跳过</span></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="btn-rebuild">重建索引</button>
+      <button id="btn-reload">重新加载</button>
+      <span class="hint grow" id="s-time"></span>
+    </div>
+    <div class="hint">文件放在 <code id="s-dir">…</code> 里（<code>docs/</code> 是你放的，<code>learned/</code> 是她自己记的）。改完文件点「重建索引」就生效。</div>
+  </div>
+
+  <div class="card">
+    <div class="row"><b class="grow">已索引</b><span class="hint" id="s-enc"></span></div>
+    <div class="list" id="docs"></div>
+    <div id="skipped"></div>
+  </div>
+
+  <div class="card">
+    <b>检索测试</b>
+    <div class="hint" style="margin:4px 0 10px">用平时会问的原话试试。看得到分数和覆盖率 —— 该中的没中，就是门槛或词表要调。</div>
+    <div class="row">
+      <input class="grow" type="text" id="q" placeholder="例如：退款流程是什么" autocomplete="off">
+      <button id="btn-search">查一下</button>
+    </div>
+    <div id="hits"></div>
+  </div>
+
+<script>
+/**
+ * 面板只做三件事：看状态、重建、试检索。
+ *
+ * 全部走宿主的 `/roost/api/quick`（`extensions.ui.action`）——
+ * 动作跑在**宿主进程内**（`ui.runtime: "inprocess"`），点一下同步执行完才返回，
+ * 所以这里不用轮询、不用等队列。
+ */
+const ID = 'knowledge';
+const API = '/roost/api';
+
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+
+async function op(name, arg) {
+  try {
+    const r = await fetch(`${API}/quick`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: name, arg: arg || {}, chatId: '' }),
+    });
+    return (await r.json().catch(() => null)) || { ok: false, message: `HTTP ${r.status}` };
+  } catch (e) {
+    return { ok: false, message: `连不上面板：${e?.message ?? e}` };
+  }
+}
+
+const act = (action, payload) => op('extensions.ui.action', { id: ID, action, payload: payload || null });
+
+const fmtTime = (ms) => (ms ? new Date(ms).toLocaleString('zh-CN', { hour12: false }) : '还没建过');
+const fmtKB = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.round(n / 1024)}KB`);
+
+function renderStatus(d) {
+  if (!d) return;
+  $('#s-files').textContent = d.files ?? 0;
+  $('#s-chunks').textContent = d.chunks ?? 0;
+  $('#s-skip').textContent = (d.skipped || []).length;
+  $('#s-time').textContent = `最近建索引：${fmtTime(d.builtAt)}`;
+  $('#s-dir').textContent = d.dir || '（还没拿到）';
+
+  const box = $('#docs');
+  box.textContent = '';
+  const docs = d.docs || [];
+  if (!docs.length) {
+    box.appendChild(el('div', 'empty', '还没有文件。把 md / txt / html 放进上面的目录，再点「重建索引」。'));
+  } else {
+    const encs = {};
+    for (const x of docs) {
+      const row = el('div', 'item');
+      row.appendChild(el('div', 'name', x.rel));
+      const tags = [`${x.chunks} 段`, fmtKB(x.bytes)];
+      if (x.encoding && x.encoding !== 'utf-8') tags.push(x.encoding);
+      if (x.dropped) tags.push(`丢 ${x.dropped} 段`);
+      row.appendChild(el('div', 'tag', tags.join(' · ')));
+      box.appendChild(row);
+      encs[x.encoding || 'utf-8'] = (encs[x.encoding || 'utf-8'] || 0) + 1;
+    }
+    const mixed = Object.keys(encs).filter((k) => k !== 'utf-8');
+    $('#s-enc').textContent = mixed.length ? `非 UTF-8：${mixed.map((k) => `${k} ${encs[k]} 个`).join('、')}` : '';
+  }
+
+  const sk = $('#skipped');
+  sk.textContent = '';
+  const list = d.skipped || [];
+  if (list.length) {
+    const box2 = el('div', 'warn');
+    box2.appendChild(el('div', '', `有 ${list.length} 个文件没进索引：`));
+    for (const s of list.slice(0, 8)) box2.appendChild(el('div', '', `· ${s.rel} —— ${s.reason}`));
+    if (list.length > 8) box2.appendChild(el('div', '', `· …还有 ${list.length - 8} 个`));
+    sk.appendChild(box2);
+  }
+}
+
+function renderHits(r) {
+  const box = $('#hits');
+  box.textContent = '';
+  if (!r) return;
+  if (!r.ok) { box.appendChild(el('div', 'warn', r.message || '出错了')); return; }
+  const d = r.data || {};
+  if (!d.hits || !d.hits.length) {
+    box.appendChild(el('div', 'empty', `没命中（全库 ${d.total ?? 0} 段已检索）。换个说法试试，或者确认文件真的进了索引。`));
+    return;
+  }
+  for (const h of d.hits) {
+    const card = el('div', 'hit');
+    card.appendChild(el('div', 'meta', `${h.label}　${h.ref}　分数 ${h.score}　覆盖率 ${h.cover}`));
+    card.appendChild(el('div', 'body', h.excerpt));
+    box.appendChild(card);
+  }
+  box.appendChild(el('div', 'hint', `全库 ${d.total} 段，过门槛 ${d.matched} 条，显示前 ${d.hits.length} 条。`));
+}
+
+async function refresh() {
+  const r = await act('status');
+  if (!r.ok) {
+    $('#docs').textContent = '';
+    $('#docs').appendChild(el('div', 'warn', r.message || '拿不到状态'));
+    return;
+  }
+  renderStatus(r.data);
+}
+
+async function withBtn(btn, busyText, fn) {
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = busyText;
+  try { return await fn(); } finally { btn.disabled = false; btn.textContent = old; }
+}
+
+$('#btn-rebuild').addEventListener('click', () => withBtn($('#btn-rebuild'), '正在建…', async () => {
+  const r = await act('rebuild');
+  if (r.ok) renderStatus(r.data); else $('#skipped').appendChild(el('div', 'warn', r.message || '重建失败'));
+  $('#s-time').textContent = r.message || '';
+}));
+
+$('#btn-reload').addEventListener('click', () => withBtn($('#btn-reload'), '加载中…', async () => {
+  const r = await act('reload');
+  if (r.ok) renderStatus(r.data);
+  $('#s-time').textContent = r.message || '';
+}));
+
+const doSearch = () => withBtn($('#btn-search'), '查…', async () => {
+  const q = $('#q').value.trim();
+  if (!q) return;
+  renderHits(await act('searchTest', { query: q, limit: 5 }));
+});
+
+$('#btn-search').addEventListener('click', doSearch);
+$('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+
+/**
+ * 打开面板时先建一次（增量：签名没变就复用，几毫秒），再拿状态。
+ *
+ * 顺序不能反 —— `rebuild` 是 async 的（要先提取 PDF/DOCX），`status` 是同步的。
+ * 直接先 status 会拿到「还没建好」，用户以为坏了。
+ */
+(async () => {
+  const r = await act('rebuild');
+  if (r.ok) {
+    renderStatus(r.data);
+    $('#s-time').textContent = r.message || '';
+  } else {
+    await refresh();
+  }
+})();
+</script>
+</body>
+</html>

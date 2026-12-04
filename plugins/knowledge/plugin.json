@@ -1,0 +1,76 @@
+{
+  "api": 1,
+  "kind": "dsh-extension",
+  "id": "knowledge",
+  "serverName": "knowledge",
+  "name": "本地知识库",
+  "version": "0.1.0",
+  "description": "把一个 md / txt / html 文件丢进它自己的数据目录，机器人就学会了：回答前先翻本地，翻不到才上网。纯本地检索，不花 token 也不联网；文件全是明文，随时可以打开看、改、删。",
+  "usage": "有人问「群规是什么」「退款怎么走」「上次说的那个怎么弄」这类问题时，先用 search 查本地知识库；本地查不到再联网。要读完整段落用 read。",
+  "transport": "stdio",
+  "command": "node",
+  "args": [
+    "server.mjs"
+  ],
+  "scopes": [
+    "state:read"
+  ],
+  "config": {
+    "enabled": {
+      "type": "boolean",
+      "label": "启用本地知识库",
+      "default": true,
+      "hint": "关掉后不再索引、不再注入。文件都还在，重新打开就恢复。"
+    },
+    "maxFileKB": {
+      "type": "number",
+      "label": "单个文件大小上限（KB）",
+      "default": 4096,
+      "min": 64,
+      "max": 32768,
+      "step": 64,
+      "hint": "超过这个大小的文件跳过不索引，会记进状态里让你看见，不会静默忽略。"
+    },
+    "stopWords": {
+      "type": "string",
+      "label": "不参与匹配的词",
+      "default": "",
+      "multiline": true,
+      "hint": "这些词会被检索忽略，避免它们造成误命中。多个词用逗号或空格分隔。比如资料里到处都出现「客服」，就把「客服」填进来。"
+    },
+    "vectorEnabled": {
+      "type": "boolean",
+      "label": "启用向量检索（可选）",
+      "default": false,
+      "hint": "开了之后重建索引会给每一段算向量，用来找「意思相近但用词不同」的内容（比如「钱能退吗」也能找到退款说明）。需要宿主先配好向量能力（面板 → 记忆 → 向量：本地 e5-small 或填 API）。首次算整个库要几十秒，之后只算改动的文件。"
+    }
+  },
+  "tags": [
+    "知识库",
+    "检索",
+    "本地"
+  ],
+  "ui": {
+    "runtime": "inprocess",
+    "entry": "lib/context.mjs",
+    "nav": {
+      "label": "知识库",
+      "group": "express"
+    },
+    "page": "ui/index.html",
+    "actions": [
+      {
+        "id": "rebuild",
+        "label": "重建索引"
+      },
+      {
+        "id": "reload",
+        "label": "重新加载"
+      },
+      {
+        "id": "searchTest",
+        "label": "检索测试（在面板里输入）"
+      }
+    ]
+  }
+}
