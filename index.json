@@ -369,8 +369,8 @@
         "runtime": "inprocess"
       },
       "path": "plugins/knowledge",
-      "sha256": "b9c35f952450d45e85b77b3a6b0481ec136efcbd85cc1ac9a72cd467d4ce0f7a",
-      "sha256_v2": "b9c35f952450d45e85b77b3a6b0481ec136efcbd85cc1ac9a72cd467d4ce0f7a",
+      "sha256": "ff57d3a913c6de6ef0d19e158062e2ebfafe841b6063da197cffc9ef6a3524fd",
+      "sha256_v2": "ff57d3a913c6de6ef0d19e158062e2ebfafe841b6063da197cffc9ef6a3524fd",
       "category": "AI 对话"
     },
     {
