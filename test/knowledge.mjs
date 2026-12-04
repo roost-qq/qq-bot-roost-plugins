@@ -221,7 +221,7 @@ await test('首次建索引：文件数 / 块数 / 跳过都对', () => {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-await test('增量：改一个文件只重算它，其余复用', () => {
+await test('增量：改一个文件只重算它，其余复用', async () => {
   const root = tmpDocs({
     'a.md': '# 甲\n\n第一份文档的正文内容。\n',
     'b.md': '# 乙\n\n第二份文档的正文内容。\n',
@@ -231,7 +231,8 @@ await test('增量：改一个文件只重算它，其余复用', () => {
     assert.equal(first.stats.rebuilt, 2);
     assert.equal(first.stats.reused, 0);
 
-    /** 只改 a.md */
+    /** 只改 a.md。等 5ms：文件系统的 mtime 精度有限，同一毫秒内的写入可能分不出来 */
+    await new Promise((r) => setTimeout(r, 5));
     fs.writeFileSync(path.join(root, 'a.md'), '# 甲\n\n改过的正文内容在这里。\n', 'utf8');
     const second = buildIndex({ docsDir: root, prev: first.index });
     assert.equal(second.stats.reused, 1, 'b.md 应该被复用');

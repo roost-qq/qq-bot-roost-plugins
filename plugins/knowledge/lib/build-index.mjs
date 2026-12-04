@@ -88,7 +88,12 @@ export function htmlToText(html) {
     .trim();
 }
 
-const sigOf = (st) => `${Math.round(st.mtimeMs)}:${st.size}`;
+/**
+ * 文件签名。**不要 `Math.round(mtimeMs)`** —— 那会丢掉毫秒小数，
+ * 同一毫秒内的两次写入签名完全相同，增量就漏判了（Linux CI 上实测：
+ * 写完立刻重建，被当成"没变"直接复用旧块）。
+ */
+const sigOf = (st) => `${st.mtimeMs.toFixed(3)}:${st.size}`;
 
 /**
  * 读 PDF/DOCX 的预提取缓存。
