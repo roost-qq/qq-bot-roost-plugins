@@ -2,7 +2,7 @@
   "schema": 4,
   "repo": "roost-qq/qq-bot-roost-plugins",
   "branch": "main",
-  "updated": "2026-12-03",
+  "updated": "2026-12-04",
   "plugins": [
     {
       "id": "ai-native",
@@ -348,6 +348,30 @@
       "category": "媒体与内容",
       "sha256_v2": "c6f2b711b857ead74f61c4b767e0310d2b9e6c5ef230294154f241796977eeb2",
       "verified": "official"
+    },
+    {
+      "id": "knowledge",
+      "name": "本地知识库",
+      "version": "0.1.0",
+      "description": "把一个 md / txt / html 文件丢进它自己的数据目录，机器人就学会了：回答前先翻本地，翻不到才上网。纯本地检索，不花 token 也不联网；文件全是明文，随时可以打开看、改、删。",
+      "tags": [
+        "知识库",
+        "检索",
+        "本地"
+      ],
+      "kind": "dsh-extension",
+      "runtime": "mcp",
+      "scopes": [
+        "state:read"
+      ],
+      "ui": {
+        "page": "ui/index.html",
+        "runtime": "inprocess"
+      },
+      "path": "plugins/knowledge",
+      "sha256": "b9c35f952450d45e85b77b3a6b0481ec136efcbd85cc1ac9a72cd467d4ce0f7a",
+      "sha256_v2": "b9c35f952450d45e85b77b3a6b0481ec136efcbd85cc1ac9a72cd467d4ce0f7a",
+      "category": "AI 对话"
     },
     {
       "id": "kun",
@@ -720,6 +744,182 @@
   ],
   "deps": [
     {
+      "name": "mammoth",
+      "version": "1.13.0",
+      "kind": "bundle",
+      "why": "DOCX 提文本（知识库解析 Word 用）",
+      "packages": [
+        {
+          "name": "@xmldom/xmldom",
+          "version": "0.8.15",
+          "path": "deps/mammoth/@xmldom__xmldom-0.8.15.tgz",
+          "sha256": "119a4f40e960cd93471458634c115274bac3fe29652f55e2cbd286f84913b495",
+          "size": 62474
+        },
+        {
+          "name": "argparse",
+          "version": "1.0.10",
+          "path": "deps/mammoth/argparse-1.0.10.tgz",
+          "sha256": "7faa149cd7811b7e11fc8353dc6e4e9c4de68a02f8221aa8f7dc22108315ac0d",
+          "size": 29761
+        },
+        {
+          "name": "base64-js",
+          "version": "1.5.1",
+          "path": "deps/mammoth/base64-js-1.5.1.tgz",
+          "sha256": "b1b7a945b52685269083425216d6597e33d97bf21699d656e92fdb3eb5210a85",
+          "size": 4109
+        },
+        {
+          "name": "core-util-is",
+          "version": "1.0.3",
+          "path": "deps/mammoth/core-util-is-1.0.3.tgz",
+          "sha256": "4430fdc71f2cf3b5e297113b9a692da2d6cff96cf84da00f0ecef5e5a6e74d0c",
+          "size": 1897
+        },
+        {
+          "name": "dingbat-to-unicode",
+          "version": "1.0.2",
+          "path": "deps/mammoth/dingbat-to-unicode-1.0.2.tgz",
+          "sha256": "3ff52fb8c0586a748aa11cbbac2f16524cf9971767f06077ff344729a69321c1",
+          "size": 8230
+        },
+        {
+          "name": "duck",
+          "version": "0.1.12",
+          "path": "deps/mammoth/duck-0.1.12.tgz",
+          "sha256": "851cf25b200ff6e7cb3b18dbc342917d7ab27aee7a5a94a555157601a8f20ba3",
+          "size": 5161
+        },
+        {
+          "name": "immediate",
+          "version": "3.0.6",
+          "path": "deps/mammoth/immediate-3.0.6.tgz",
+          "sha256": "98c792f39650b00818c05dcc407902034dc4092f368596b37658d44f28739d11",
+          "size": 4905
+        },
+        {
+          "name": "inherits",
+          "version": "2.0.4",
+          "path": "deps/mammoth/inherits-2.0.4.tgz",
+          "sha256": "d94dbc6c1bb3c5ac0fb12a73ade187108fc60de273a1b754f55044eb5e24afaf",
+          "size": 2030
+        },
+        {
+          "name": "isarray",
+          "version": "1.0.0",
+          "path": "deps/mammoth/isarray-1.0.0.tgz",
+          "sha256": "e23c76f14f5222e07e39d89858b61e8e33f96956de9e0df3659cbdf8db950c87",
+          "size": 2021
+        },
+        {
+          "name": "jszip",
+          "version": "3.10.2",
+          "path": "deps/mammoth/jszip-3.10.2.tgz",
+          "sha256": "4ee15dcb3f5433b736a41d091bcad37facee4a4aa96f9e21194789da886ac226",
+          "size": 179348
+        },
+        {
+          "name": "lie",
+          "version": "3.3.0",
+          "path": "deps/mammoth/lie-3.3.0.tgz",
+          "sha256": "2db8461cd4a10e2fc3588c8c55da34d33465ff81cc19c72416bbcaec7ee6a36e",
+          "size": 8877
+        },
+        {
+          "name": "lop",
+          "version": "0.4.2",
+          "path": "deps/mammoth/lop-0.4.2.tgz",
+          "sha256": "d2e7ada3097a8ed7607055f2659763c91e2aad4144acde9c4b8870a4ee36b0d4",
+          "size": 15484
+        },
+        {
+          "name": "mammoth",
+          "version": "1.13.0",
+          "path": "deps/mammoth/mammoth-1.13.0.tgz",
+          "sha256": "fe778792e43b06dbbff93d20e22951fe1bc55a05eb04ec823961e8639c62260b",
+          "size": 438003
+        },
+        {
+          "name": "option",
+          "version": "0.2.4",
+          "path": "deps/mammoth/option-0.2.4.tgz",
+          "sha256": "0c6ef87c6b17166f3b4a926309fcdfe453a2d05e21b443e9d34da8a4a079712b",
+          "size": 3159
+        },
+        {
+          "name": "pako",
+          "version": "1.0.11",
+          "path": "deps/mammoth/pako-1.0.11.tgz",
+          "sha256": "0d4028dc0352a740c30cbfd772917f2744986d42bfa0b06ec7642bffe7ad3941",
+          "size": 204482
+        },
+        {
+          "name": "process-nextick-args",
+          "version": "2.0.1",
+          "path": "deps/mammoth/process-nextick-args-2.0.1.tgz",
+          "sha256": "425bf8c725d23bc5ac76bcedd10d9cdbbd6354c7273dd7def44417cfbca8889b",
+          "size": 1654
+        },
+        {
+          "name": "readable-stream",
+          "version": "2.3.8",
+          "path": "deps/mammoth/readable-stream-2.3.8.tgz",
+          "sha256": "1648613948f68ac9cbbe8f72a3f93a67ecdb862ffb57946a2c0bbb5a1479a532",
+          "size": 25747
+        },
+        {
+          "name": "safe-buffer",
+          "version": "5.1.2",
+          "path": "deps/mammoth/safe-buffer-5.1.2.tgz",
+          "sha256": "e09206c60fccafb952c854af7629cbb031a98d6da2e143fb3aa3c8a48402aa22",
+          "size": 9822
+        },
+        {
+          "name": "setimmediate",
+          "version": "1.0.5",
+          "path": "deps/mammoth/setimmediate-1.0.5.tgz",
+          "sha256": "5cb9fc22698364ed42c02d6aa3dc50ffeafa68452ae84699672e3dfd74922c9e",
+          "size": 3255
+        },
+        {
+          "name": "sprintf-js",
+          "version": "1.0.3",
+          "path": "deps/mammoth/sprintf-js-1.0.3.tgz",
+          "sha256": "3afb26bcc328dc90f516515acf2783ad35b08dbfe9e0ada18264c3c4ddaa1a83",
+          "size": 10330
+        },
+        {
+          "name": "string_decoder",
+          "version": "1.1.1",
+          "path": "deps/mammoth/string_decoder-1.1.1.tgz",
+          "sha256": "af8262434508fa8292407f7fef4690d19eabb73387ca230b41f2a1155216963a",
+          "size": 4831
+        },
+        {
+          "name": "underscore",
+          "version": "1.13.8",
+          "path": "deps/mammoth/underscore-1.13.8.tgz",
+          "sha256": "6547214df2878ae60cc552422ef14af38b8d4e3aa613be5bfe9c52b775d96f7a",
+          "size": 218015
+        },
+        {
+          "name": "util-deprecate",
+          "version": "1.0.2",
+          "path": "deps/mammoth/util-deprecate-1.0.2.tgz",
+          "sha256": "79a1de983c1b393180c47456d6b73caab278a00ea6e37d5c6675f2dcdec2a3e5",
+          "size": 2246
+        },
+        {
+          "name": "xmlbuilder",
+          "version": "10.1.1",
+          "path": "deps/mammoth/xmlbuilder-10.1.1.tgz",
+          "sha256": "44eae97da57a13460149264d891630582a023f7d8a170f5282d8d985813a6883",
+          "size": 19484
+        }
+      ]
+    },
+    {
       "name": "qrcode",
       "version": "1.5.4",
       "kind": "bundle",
@@ -938,6 +1138,21 @@
       "sha256": "668087436d9a7160544eaefd256ce774697fb39c4ff1985897c5bb9c45580df0",
       "size": 105403,
       "license": "MIT"
+    },
+    {
+      "name": "unpdf",
+      "version": "2.2.3",
+      "kind": "bundle",
+      "why": "PDF 提文本（知识库解析 PDF 用；零传递依赖）",
+      "packages": [
+        {
+          "name": "unpdf",
+          "version": "2.2.3",
+          "path": "deps/unpdf/unpdf-2.2.3.tgz",
+          "sha256": "14fb8811a8dcbaf0fc872972a22e93344f1db7ac959c9c6713853818422b9f35",
+          "size": 941255
+        }
+      ]
     },
     {
       "name": "ws",
