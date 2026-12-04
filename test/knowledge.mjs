@@ -728,7 +728,11 @@ await test('searchAsync：相似度太低的向量命中被门槛挡掉', async 
 
 /* ─────────────────────────── 汇总 ─────────────────────────── */
 
-const bad = results.filter((r) => !r.ok);
+/**
+ * 跳过的项 `ok` 是 false（它不是"通过"），但**也不是失败** ——
+ * 不排除的话，CI 上没装 PDF 依赖就会让整个测试退出 1。
+ */
+const bad = results.filter((r) => !r.ok && !r.skip);
 const skipped = results.filter((r) => r.skip);
 for (const r of results) {
   if (r.skip) console.log(`  - ${r.name}（跳过）`);
