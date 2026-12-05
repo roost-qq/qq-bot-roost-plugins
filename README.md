@@ -7,6 +7,55 @@
 
 ---
 
+## 文档索引
+
+| 你要做什么 | 去哪 |
+|---|---|
+| 提交插件（内建 / 外部） | 本文件「怎么提交插件」「插件目录要求」 |
+| 从零写一个 DSH 扩展 | [`plugins/demo-ext/README.md`](plugins/demo-ext/README.md)（12 节教程）→ dsh-roost 的「写一个扩展」「API」 |
+| 查 `ctx` 能力 / 协议字段 / 事件 | 框架仓 [插件开发规范](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件开发规范.md) 与 [插件协议](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件协议.md) |
+| 发布插件新版本 | [`docs/插件更新规范.md`](docs/插件更新规范.md) |
+| 把 Roost 的 QQ 能力接进 Claude / Cursor 等工作台 | [`packages/roost-mcp/README.md`](packages/roost-mcp/README.md) |
+| 查市场依赖包怎么加 | [`deps/README.md`](deps/README.md) |
+| 看 ai-chat 时代的历史方案 | [`docs/AI宿主插件方案.md`](docs/AI宿主插件方案.md)（**已作废，仅作历史参考**） |
+
+---
+
+## 能做什么：能力鸟瞰
+
+先看清你能写哪一类，再决定读哪份文档。下面是**两仓实际提供的能力摘要**，
+不是完整清单——权威清单见后面每栏的链接。
+
+### 框架插件（内建 `index.js` / 外部 `plugin.json`）
+
+| 类别 | 能力 | 权威文档 |
+|---|---|---|
+| 接消息 | 注册命令（`ctx.command`）、监听事件（`ctx.on`）、认领/让出本条消息、优先级与中间件（`ctx.use`） | [插件开发规范 §2–5](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件开发规范.md) |
+| 发消息 | 文本 / Markdown / 图片 / 文件 / 语音、引用回复、`@` 人、撤回；**段数不设硬上限**，由模型自己决定调几次 `qq_send` | 同上 §5.13 / §7 |
+| 对人 | 权限档位（主人 / 管理员 / 群管 / 助手 / 成员）、按人/按群隔离、群管禁言 / 踢人 / 查成员 | 同上 §5.4.1 |
+| 存数据 | 会话级 `ctx.storage`、外部插件的 `dataDir`、共享 `sharedDir`；配置自动写面板表单（`ctx.config`） | [插件协议 §十一](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件协议.md) |
+| 进面板 | 自动菜单（`ctx.menu`）、自定义面板页（`ctx.registerPage`）、自定义路由（`ctx.registerRoute`）、运行数据卡 | 插件开发规范 §5.9–5.12 |
+| 给 AI | 跨插件工具（`ctx.registerTool`）、多轮对话（`ctx.prompt`）、`provides` 能力声明；命令撞名自动改名，工具 / 钩子撞名直接拒载 | 同上 §5.14 / §5.5；`plugin/manifest.ts` |
+| 版本 | `frameworkVersion` 不满足就不启动，面板直接说明；改内容必须升版本 | 同上 §5.11 / §5.9.1 |
+| 依赖 | 外部插件在 `plugin.json` 声明依赖，宿主自动装到共享目录 | 同上 §5.8 |
+
+### DSH 扩展（`kind: dsh-extension`，MCP server）
+
+| 类别 | 能力 | 权威文档 |
+|---|---|---|
+| 工具 | 自定义 MCP 工具、参数 schema 自己校验、输出预算 4 KB、失败信息带下一步 | [demo-ext 教程 §4–6](plugins/demo-ext/README.md) |
+| 权限 | 49 条 `/v1` 端点按 scope 放行；默认 `memory:write` + `state:read`，敏感 scope 安装时二次确认 | [dsh-roost API](https://github.com/roost-qq/dsh-roost/blob/main/docs/API.md) |
+| 记忆与人格 | 读写事实、日记检索、人格列表 / 增改 / 切换、自我表达提议 | 同上 API §记忆 / 人格 |
+| 会话与表达 | 主动消息、发言、语音、图文卡片、群信息 / 禁言 / 踢人 / 入群审批 | 同上 API §表达 / 群管 |
+| 每轮上下文 | `inprocess` 扩展的 `__context({ chatId, userText })` 同步注入；静态段走 `/v1/prompt.context`； `/v1/embed` 走宿主向量能力 | [写一个扩展 §3.6](https://github.com/roost-qq/dsh-roost/blob/main/docs/%E5%86%99%E4%B8%80%E4%B8%AA%E6%89%A9%E5%B1%95.md) |
+| 自己的数据 | `/v1/ext.data.path` / `read` / `write` 拿专属目录，市场更新不覆盖，备份会带上 | dsh-roost API §扩展 |
+| 面板 | `ui.page` 挂同源面板页；`plugin.json` 声明可调字段后面板代画表单；`ui.runtime: "inprocess"` 抬到 L2 | demo-ext §8 + dsh-roost API |
+| 市场 | 装 / 检查更新 / 一键更新全部 / 停用 / 卸载；安装核验 `sha256`，权限组 `ext_<id>` 自动建 | [插件更新规范](docs/插件更新规范.md) + demo-ext §9 |
+
+> 拿不准选哪种：要给**群里的人**多一个命令或自动反应 → 框架插件；要给**模型**多一把工具或一段随轮资料 → DSH 扩展。
+
+---
+
 ## 怎么提交插件（贡献者）
 
 1. Fork 本仓库
@@ -90,8 +139,10 @@ node scripts/check-index-submission.mjs   # 非 fork PR 会跳过
 `version` 要写成字面量（`version: '1.2.3'`）。写成常量的话，
 `check-versions.mjs` 和本脚本都读不到——CI 会直接判「读不到 version」。
 
-**改任何插件内容都必须升 `version`**（`index.js` 和 `package.json` 两处）。
-市场只比版本号，不升版老用户永远收不到更新。
+**改任何插件内容都必须升 `version`**：node 插件写在 `index.js`（`version: '1.2.3'`），
+外部插件写在 `plugin.json`。市场只比版本号，不升版老用户永远收不到更新。
+**扩展（`kind: dsh-extension`）例外**：它没有 version 契约，`check-versions.mjs` 对扩展直接跳过，
+更新判定走索引里的 `sha256`——改完重跑 `build-index.mjs` 即可，不用手动升版本。
 
 ---
 
@@ -217,17 +268,69 @@ plugins/<插件id>/
 └── main.py           ← 外部插件入口
 ```
 
-**二选一**：有 `index.js` 就是内建插件（跑在主进程），有 `plugin.json` 就是外部插件（子进程）。
+**三种形态，按你要做的东西选**：
 
-写之前请先读主程序的 [插件开发规范](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件开发规范.md)
-和 [插件协议](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件协议.md)。
+| 形态 | 目录里有什么 | 跑在哪 | 给谁用 |
+|---|---|---|---|
+| 内建插件 | `index.js` | 框架主进程 | QQ 群里的人；有命令、事件、菜单 |
+| 外部插件 | `plugin.json` + `main.py` / 入口 | 独立子进程 | QQ 群里的人；可用任意语言 |
+| **DSH 扩展** | `plugin.json`（`kind: "dsh-extension"`）+ MCP server | DSH 拉起的 MCP 子进程 | **模型**——给它加工具、上下文和面板页，不直接回应群消息 |
+
+前两种是「插件」，写之前读主程序的 [插件开发规范](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件开发规范.md)
+和 [插件协议](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件协议.md)；
+第三种是「扩展」，走 MCP 协议，见下面「扩展投稿」。
+
+### 扩展投稿（DSH 扩展）
+
+市场里 `kind: "dsh-extension"` 的条目就是扩展（如 `bili`、`douyin`、`knowledge`）。
+一个扩展 = 一个标准 MCP server + 一份 `plugin.json`；宿主把它的工具交给模型调用。
+**框架侧不会加载扩展**（`build-index.mjs` 把 `runtime` 固定为 `mcp`，market / loader 见到
+`kind` 就跳过），所以它和上面两种插件互不冲突。
+
+按这个顺序读，一份都不用猜：
+
+1. [`plugins/demo-ext/README.md`](plugins/demo-ext/README.md) —— **从零写扩展的教程**，12 节：
+   最小骨架、协议四方法、参数校验、输出预算、调 `/v1`、`plugin.json` 字段、`scopes` /
+   `ui`、上架流程、发布前自查、十个坑。配套 `server.mjs` 每段都有 `§` 编号对应正文。
+2. [`dsh-roost/docs/写一个扩展.md`](https://github.com/roost-qq/dsh-roost/blob/main/docs/%E5%86%99%E4%B8%80%E4%B8%AA%E6%89%A9%E5%B1%95.md) —— 宿主侧的完整开发者文档（scope 体系、每轮上下文、数据目录、面板 UI）。
+3. [`dsh-roost/docs/API.md`](https://github.com/roost-qq/dsh-roost/blob/main/docs/API.md) —— `/v1` 端点与所需 scope 的权威清单，由源码生成，**不要手改**。
+
+投稿时 `plugin.json` 的关键字段（其余见 demo-ext 教程 §8）：
+
+```json
+{
+  "api": 1,
+  "kind": "dsh-extension",
+  "id": "my-ext",
+  "serverName": "my-ext",
+  "transport": "stdio",
+  "command": "node",
+  "args": ["./server.mjs"],
+  "scopes": ["state:read"],
+  "ui": { "page": "ui/index.html", "runtime": "inprocess" }
+}
+```
+
+- `id` = `serverName` = 目录名，必须一致，否则工具名与权限组对不上。
+- `kind` 写 `dsh-extension`；`runtime` **不要手填**，生成器会写成 `mcp`。
+- `scopes` 不写会取默认值 `memory:write` + `state:read`（这两个不触发二次确认）；只读工具最好显式写全所需 scope，覆盖掉默认的写权限。写 `message:write` / `proactive:write` / `host:maintenance` 等敏感项时，安装面板会要求主人二次确认；未知 scope 会被拒。
+- `ui.page` 是同源面板页，`ui.runtime: "inprocess"` 表示进程内扩展（能拿每轮上下文）；
+  两者都由生成器读 `plugin.json` 写进索引，**不要手改 `index.json`**。
+- 清单里禁止带 `env`：令牌等由宿主 launcher 注入，带 `env` 会被拒装。
+
+**demo-ext 教程写于这些能力出现之前**，以下几项它没覆盖，写的时候直接看 API 文档：
+
+- `__context({ chatId, userText })`：`inprocess` 扩展每轮同步注入一段资料，`userText` 是本会话最近一条用户文本；静态段用 `/v1/prompt.context`。写 `async` 会静默失效。
+- `/v1/ext.data.path` / `read` / `write`：扩展自己的数据目录，市场更新不覆盖、备份会带上；写要 `state:write`。
+- `/v1/embed`：一批文本换向量，走宿主已配的本地或 OpenAI 兼容端点；宿主没配会回 501，扩展要能回落关键词检索。
+- 扩展市场支持「一键更新全部」；扩展本身没有 version 契约，改完重跑 `build-index.mjs` 即可（见「发布插件新版本」的扩展例外）。
 
 ### 硬性要求
 
 | 要求 | 说明 |
 |------|------|
-| `id` 全局唯一 | 命令名也是全局唯一的，别用 `help` / `status` 这类通用词 |
-| 必须提供菜单 | `ctx.menu(...)` 或 `plugin.json` 的 `menus`，否则用户看不到怎么玩 |
+| `id` 全局唯一 | 同名目录会被当成同一个插件。命令名撞了框架会**自动改名**为 `<插件id>-<名>`（试到 `-99` 仍冲突才报错），但别用 `help` / `status` 这类通用词；工具名和钩子名冲突则是 fail-closed，直接拒绝加载 |
+| 必须提供菜单 | `ctx.menu(...)` 或 `plugin.json` 的 `menus`。代码层面缺失只会 `log.warn` 并继续加载，但用户看不到怎么玩，投稿前请补上 |
 | 零依赖优先 | 内建插件只能用 Node 内置能力；外部插件可以在 `plugin.json` 里声明依赖 |
 | 不写死凭证 | 不要在自己的代码里塞 AppSecret 或 token |
 | 数据存 `dataDir` | 外部插件用 `init` 下发的 `dataDir`；内建插件用 `ctx.storage` |
@@ -251,17 +354,31 @@ plugins/<插件id>/
 }
 ```
 
-| 字段 | 必填 | 说明 |
-|------|------|------|
-| `id` | ✅ | 与目录名一致，小写字母数字短横线 |
-| `name` | ✅ | 显示名 |
-| `version` | ✅ | 语义化版本 |
-| `description` | ✅ | 一句话，别超过 60 字 |
-| `author` | ✅ | 你的 GitHub 用户名 |
-| `path` | ✅ | 相对仓库根目录的路径 |
-| `runtime` | ✅ | 外部插件的启动方式：`python` / `node` / `go` / `exec`。内建插件（`index.js`）没有 `plugin.json`，也就没有这个字段 |
-| `tags` | | 分类标签 |
-| `commands` | | 主要命令名，方便用户检索 |
+下面是**完整字段表**。「来源」一列说明这个值是谁写进索引的——标了「生成器」或
+「维护者」的，投稿时**不要手填**，CI 会复算并比对。
+
+| 字段 | 必填 | 来源 | 说明 |
+|------|------|------|------|
+| `id` | ✅ | 作者 | 与目录名一致，小写字母数字短横线 |
+| `name` | ✅ | 作者 | 显示名 |
+| `version` | ✅ | 作者 | 语义化版本；改任何内容都要升 |
+| `description` | ✅ | 作者 | 一句话，别超过 60 字 |
+| `author` | | 作者 | GitHub 用户名，只作市场搜索提示，**不是署名依据** |
+| `path` | ✅ | 生成器 | 相对仓库根目录的路径 |
+| `runtime` | ✅ | 生成器 | 外部插件：`python` / `node` / `go` / `exec`；扩展固定 `mcp`；内建插件没有这个字段 |
+| `tags` | | 作者 | 分类标签，写 `plugin.json` 或内建导出的同名字面量 |
+| `commands` | | 作者 | 主要命令名，方便用户检索 |
+| `sha256` | ✅ | 生成器 | 插件目录的哈希（algo1）。用户安装时比对，手改等于让所有人装不上 |
+| `sha256_v2` | ✅ | 生成器 | 另一套口径的哈希（额外排除许可 / 文档），新版客户端优先用 |
+| `category` | ✅ | 生成器 | 由 `categories.json` 的分级规则算出，不是作者自报 |
+| `verified` | | 维护者 | 分级结果，投稿人不要填 |
+| `frameworkVersion` | | 作者 | 需要的框架版本范围（如 `>=1.2.0`）；不满足时插件不启动，面板会说明 |
+| `kind` | | 作者 | 仅扩展写 `dsh-extension`；不写就是框架插件。生成器负责写进索引 |
+| `scopes` | | 作者 | 仅扩展：所需 `/v1` scope 列表；敏感项在安装面板要主人二次确认 |
+| `ui` | | 作者 | 仅扩展：`page`（同源面板页）与 `runtime`（`inprocess` 才能拿每轮上下文） |
+
+> 完整 scope 清单见 [`dsh-roost/docs/API.md`](https://github.com/roost-qq/dsh-roost/blob/main/docs/API.md)；
+> `ui` 的写法见上面「扩展投稿」与 demo-ext 教程 §8。
 
 **tags / commands 改哪**：外部插件（带 `plugin.json`）写进 `plugin.json`；
 内建插件（只有 `index.js`）在默认导出里加同名字面量：
@@ -297,6 +414,16 @@ export default {
 - 会读取或上传用户凭证的
 - 明显抄袭别人的插件
 - 恶意刷屏、无冷却的大量发消息
+
+### 扩展（DSH 扩展）额外看这些
+
+扩展拿到的是模型可调用的 `/v1` 工具，权限口径比插件敏感，投稿时额外看：
+
+- `scopes` 按**最小够用**填：只读工具应显式声明 `state:read` 等只读 scope，**覆盖默认的 `memory:write`**，而不是额外申请写权限。敏感 scope（`message:write` / `proactive:write` / `host:maintenance` 等）会在安装面板逐条列出并要求主人二次确认，滥用等于让用户直接拒装。
+- 声明 `host:maintenance`、`message:write` 这类高权 scope 的，要在扩展 README 里逐条说明**为什么需要**、不会在没有主人指令时执行；审核会按说明核对。
+- 工具描述要写明触发条件（「只有主人让做时才做」）；失败信息带下一步而不是栈（见 demo-ext 教程 §10）。
+- `ui.runtime: "inprocess"` 会拿到每轮上下文与宿主进程资源：`__context` 必须同步实现，写成 `async` 会静默失效；单段 ≤2000 字；令牌等环境变量从 `createActions` 的 `env` 参数拿，不读 `process.env`。
+- 不得把令牌、Cookie、本机绝对路径写进工具返回值或日志；`stdout` 只能有 JSON-RPC，日志走 `stderr`。
 
 ---
 
