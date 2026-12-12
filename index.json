@@ -213,7 +213,7 @@
         "runtime": "inprocess"
       },
       "path": "plugins/douyin",
-      "sha256": "98a01094b6b08b8f952b2e0b81bc40d0683a1bf098397cbf4334d8e714d7dc2d",
+      "sha256": "789e13a7b15f8e2f143a9e0f7652842e05c978f1b408a5b101cf6fdc8763c2ef",
       "sha256_v2": "3567708378119f45dbaab408155701d46478842149c280a483c46798f0e421d3",
       "category": "媒体与内容"
     },
@@ -511,8 +511,8 @@
         "runtime": "inprocess"
       },
       "path": "plugins/novel-writer",
-      "sha256": "0e6d8cda6afd51dc29b3a60116383901e35bc13ca2ae3851ecf1fe4566d077a0",
-      "sha256_v2": "716ead96c52c9d539c279ac3085a3acd9da8851eee7004c18d619ec67f40c4ce",
+      "sha256": "d6dc524c238790343dfb0193406a827641ae624b7c6f495c2164392a0bc51031",
+      "sha256_v2": "ad24ff5e3eae2e2d93f3cda0f0f0344b28ec6644ff9cee92c7cab8b4d0cacdbc",
       "category": "人格与人设"
     },
     {
@@ -655,8 +655,8 @@
         "runtime": "inprocess"
       },
       "path": "plugins/song-cover",
-      "sha256": "fa599a8a9668961829d9d4040aa82713f5fed8f251d54473f192f9f37f9ce3e8",
-      "sha256_v2": "f418357bcff527481b9d48019e67d74da590d7642f8f922c1c3b055d173b6121"
+      "sha256": "b290cccd661d0dfb8bce203f941b20e4910ff222e0bbea38c5f1b225c6c2696b",
+      "sha256_v2": "e3be80bb2d7314ca488c3875717f17980ef2aa4c5b5dc8dbffca3ef9319a076c"
     },
     {
       "id": "sticker-reply",
