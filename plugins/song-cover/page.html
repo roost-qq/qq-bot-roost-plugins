@@ -1,31 +1,544 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>翻唱</title>
-  <style>
-    :root { color-scheme: light dark; }
-    body { margin: 0; padding: 24px; font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
-    .card { max-width: 640px; margin: 0 auto; padding: 20px 22px; border: 1px solid rgba(127,127,127,.3); border-radius: 12px; }
-    h1 { font-size: 18px; margin: 0 0 8px; }
-    p { margin: 8px 0; opacity: .85; }
-    ul { margin: 8px 0 0; padding-left: 20px; opacity: .85; }
-    .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(127,127,127,.4); opacity: .8; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>翻唱</title>
+<style>
+:root{font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color-scheme:light dark;--ink:#24262c;--surface:#fff;--edge:#d6dae2;--muted:#626976;--accent:#365bcc;--error:#b52d39;--success:#187747;color:var(--dsw-alias-label-primary,var(--ink));background:transparent}
+@media(prefers-color-scheme:dark){:root{--ink:#e8eaf0;--surface:#252830;--edge:#484e5a;--muted:#adb5c4;--accent:#a7baff;--error:#ff9caa;--success:#8ed8b1}}
+*{box-sizing:border-box}body{margin:0;padding:20px;max-width:1060px;background:transparent}h1{font-size:22px;margin:0 0 6px}h2{font-size:16px;margin:0 0 12px}h3{font-size:14px;margin:14px 0 6px}p{margin:6px 0}.muted,.hint{color:var(--dsw-alias-label-secondary,var(--muted))}.eyebrow{font-size:12px;margin-bottom:6px}.panel{border:1px solid var(--edge);border-radius:10px;padding:16px;margin-top:18px}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}.field{min-width:0}.wide{grid-column:1/-1}label{display:block;font-weight:500;margin-bottom:5px}.hint{font-size:12px;margin:5px 0 0}.check{display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0}input,textarea,select,button{font:inherit;color:inherit}input:not([type=checkbox]),select,textarea{width:100%;border:1px solid var(--edge);border-radius:6px;padding:8px 10px;background:var(--dsw-alias-background-secondary,var(--surface))}input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}button{border:1px solid var(--edge);border-radius:6px;padding:7px 13px;background:var(--dsw-alias-background-secondary,var(--surface));cursor:pointer}button.primary{color:var(--accent);border-color:var(--accent)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.message{min-height:22px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}.error{color:var(--error)}.success{color:var(--success)}code{font:12px ui-monospace,monospace}progress{width:100%;height:14px;accent-color:var(--accent)}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{text-align:left;border-bottom:1px solid var(--edge);padding:5px 6px;font-size:13px;vertical-align:top}th{color:var(--muted);font-weight:500}.lamps{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.lamp{border:1px solid var(--edge);border-radius:999px;padding:2px 10px;font-size:12px}.lamp.on{color:var(--success);border-color:var(--success)}.lamp.off{color:var(--error);border-color:var(--error)}details{margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:var(--dsw-alias-background-secondary,var(--surface));border:1px solid var(--edge);border-radius:6px;padding:10px}@media(max-width:640px){body{padding:14px}.panel{padding:13px}.grid{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
-  <div class="card">
-    <h1>翻唱扩展骨架已就绪</h1>
-    <p><span class="tag">S02 骨架</span></p>
-    <p>面板与功能将在后续任务填充：</p>
-    <ul>
-      <li>S03 · 音源与音频层（搜歌、下载、截段、分离、混音、SILK 编码）</li>
-      <li>S04 · 双引擎适配器（RVC / SVC）</li>
-      <li>S05 · 流水线 + 队列 + 语音条回传</li>
-      <li>S06 · 一键安装器 + 面板五块页 + 真机验收</li>
-    </ul>
-    <p>在此之前，本页只作占位说明，不提供任何控件——避免「只露不生效」（那是假功能）。</p>
-  </div>
+<header>
+<p class="eyebrow muted">表达 · 翻唱</p>
+<h1>翻唱</h1>
+<p class="hint">本机装好环境后，可点歌、选音色、把片段换成目标声音并回传语音条。首次使用点「一键安装」，音色请只导入你有权使用的模型。</p>
+</header>
+
+<section class="panel" data-panel="engine" aria-labelledby="engineTitle">
+<h2 id="engineTitle">引擎与就绪</h2>
+<p id="engineMsg" class="message" role="status" aria-live="polite">正在读取引擎状态…</p>
+<div class="grid">
+<div class="field"><label for="cfg-engine">引擎</label><select id="cfg-engine" data-cfg="engine"><option value="rvc">RVC</option><option value="svc">SVC</option></select></div>
+<div class="field"><label for="cfg-rvcBackend">RVC 后端</label><select id="cfg-rvcBackend" data-cfg="rvcBackend"><option value="applio">Applio</option><option value="rvc-webui">RVC-WebUI</option></select></div>
+<div class="field"><label for="cfg-svcBackend">SVC 后端</label><select id="cfg-svcBackend" data-cfg="svcBackend"><option value="ddsp">DDSP-SVC</option><option value="sovits">so-vits-svc</option></select></div>
+<div class="field"><label for="cfg-envRoot">环境根目录</label><input id="cfg-envRoot" type="text" data-cfg="envRoot" maxlength="1024" placeholder="留空用数据目录下的 env/"></div>
+</div>
+<div id="readyLamps" class="lamps" aria-label="环境就绪项"></div>
+<p id="readyHint" class="hint">就绪项按当前引擎后端动态显示；全部亮起即可试唱。</p>
+<div class="row" style="margin-top:10px">
+<button id="btn-refresh-status" type="button" data-role="refresh-status">刷新状态</button>
+<button id="btn-probe" type="button" data-act="probe">检查环境</button>
+<button id="btn-install" type="button" class="primary" data-act="install">一键安装</button>
+</div>
+<div id="installWrap" hidden>
+<label for="installBar" style="margin-top:12px">安装进度</label>
+<progress id="installBar" value="0" max="100"></progress>
+<p id="installMsg" class="hint" role="status" aria-live="polite"></p>
+<details id="installLogs"><summary>安装日志</summary><pre id="installLogTail"></pre></details>
+<div class="row" style="margin-top:8px"><button id="btn-copy-error" type="button" data-role="copy-error">复制报错</button></div>
+</div>
+<p id="engineError" class="message error" role="status" aria-live="polite"></p>
+</section>
+
+<section class="panel" data-panel="voices" aria-labelledby="voicesTitle">
+<h2 id="voicesTitle">音色</h2>
+<p class="hint">按引擎分组列出已导入的音色；删除只移除本机模型文件，不碰原文件。</p>
+<div class="row"><button id="btn-refresh-voices" type="button" data-act="voices">刷新音色列表</button></div>
+<div id="voiceGroups"></div>
+<p id="voicesMsg" class="message" role="status" aria-live="polite">尚未读取音色。</p>
+<div class="row" style="margin-top:10px">
+<input id="voice-file" type="file" data-role="voice-file" accept=".pth,.index,.pt,.yaml,.ckpt,.onnx">
+<button id="btn-import-voice" type="button" data-role="import-voice">导入所选文件</button>
+</div>
+<div class="row" style="margin-top:10px">
+<select id="voice-pick" data-role="voice-pick" aria-label="要操作的音色"></select>
+<button id="btn-delete-voice" type="button" data-role="delete-voice">删除选中音色</button>
+</div>
+</section>
+
+<section class="panel" data-panel="sound" aria-labelledby="soundTitle">
+<h2 id="soundTitle">声音</h2>
+<div class="grid">
+<div class="field"><label for="cfg-rvcVoice">默认 RVC 音色 id</label><input id="cfg-rvcVoice" type="text" data-cfg="rvcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
+<div class="field"><label for="cfg-svcVoice">默认 SVC 音色 id</label><input id="cfg-svcVoice" type="text" data-cfg="svcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
+<div class="field check"><input id="cfg-autoPitch" type="checkbox" data-cfg="autoPitch"><label for="cfg-autoPitch">自动变调（听原唱定调）</label></div>
+<div class="field"><label for="cfg-selfVoice">声线</label><select id="cfg-selfVoice" data-cfg="selfVoice"><option value="female">女声</option><option value="male">男声</option></select></div>
+<div class="field"><label for="cfg-pitch">默认变调（半音）</label><input id="cfg-pitch" type="number" data-cfg="pitch" min="-24" max="24" step="1"></div>
+<div class="field"><label for="cfg-maxVoiceSec">最长秒数</label><input id="cfg-maxVoiceSec" type="number" data-cfg="maxVoiceSec" min="30" max="300" step="1"></div>
+<div class="field"><label for="cfg-clipStart">截哪段</label><select id="cfg-clipStart" data-cfg="clipStart"><option value="auto">副歌</option><option value="head">开头</option></select></div>
+<div class="field"><label for="cfg-vocalVolume">人声音量</label><input id="cfg-vocalVolume" type="number" data-cfg="vocalVolume" min="0.2" max="2" step="0.1"></div>
+<div class="field"><label for="cfg-instVolume">伴奏音量</label><input id="cfg-instVolume" type="number" data-cfg="instVolume" min="0.1" max="2" step="0.1"></div>
+<div class="field"><label for="cfg-timeoutMin">超时分钟</label><input id="cfg-timeoutMin" type="number" data-cfg="timeoutMin" min="5" max="60" step="1"></div>
+<div class="field check"><input id="cfg-keepWork" type="checkbox" data-cfg="keepWork"><label for="cfg-keepWork">保留工作目录（排错用）</label></div>
+<div class="field"><label for="cfg-pypiMirror">下载镜像</label><select id="cfg-pypiMirror" data-cfg="pypiMirror"><option value="auto">自动</option><option value="cn">国内</option><option value="off">关闭镜像加速</option></select></div>
+</div>
+<p class="hint">点歌权限由宿主按会话决定；本页只保存制作参数，不绕过任何点歌限制。</p>
+<div class="row" style="margin-top:10px"><button id="btn-save" type="button" class="primary" data-role="save" disabled>保存声音设置</button><button id="btn-reload-config" type="button" data-role="reload-config">重新读取配置</button></div>
+<p id="configMsg" class="message" role="status" aria-live="polite">正在读取配置…</p>
+</section>
+
+<section class="panel" data-panel="source" aria-labelledby="sourceTitle">
+<h2 id="sourceTitle">音源</h2>
+<p class="hint">搜索网易云需要登录态。Cookie 只保存在本机，已设置时显示占位，留空保存即保留原值。</p>
+<div class="field"><label for="cfg-neteaseCookie">网易云 Cookie（MUSIC_U）</label><input id="cfg-neteaseCookie" type="password" data-cfg="neteaseCookie" maxlength="4096" placeholder="未设置"></div>
+<div class="row" style="margin-top:10px"><button id="btn-account" type="button" data-act="account">检查登录</button></div>
+<p id="accountMsg" class="message" role="status" aria-live="polite">尚未检查登录。</p>
+</section>
+
+<section class="panel" data-panel="test" aria-labelledby="testTitle">
+<h2 id="testTitle">试唱与任务</h2>
+<div class="row">
+<input id="song-query" type="text" data-role="song-query" maxlength="120" placeholder="歌名，可带歌手名">
+<button id="btn-search" type="button" data-act="search">搜索</button>
+</div>
+<div class="field" style="margin-top:10px"><label for="song-pick">选版本（保留可下载的一版）</label><select id="song-pick" data-role="song-pick"></select></div>
+<div class="grid" style="margin-top:10px">
+<div class="field"><label for="clip-start">片段起点（秒，可留空）</label><input id="clip-start" type="number" data-role="clip-start" min="0" step="1" placeholder="留空自动定位副歌"></div>
+<div class="field"><label for="clip-duration">片段长度（秒，可留空）</label><input id="clip-duration" type="number" data-role="clip-duration" min="5" step="1" placeholder="留空用最长秒数"></div>
+<div class="field"><label for="chat-id">回传会话 chatId</label><input id="chat-id" type="text" data-role="chat-id" value="owner" placeholder="owner / group:ID / c2c:openid"></div>
+<div class="field check"><input id="acapella" type="checkbox" data-role="acapella"><label for="acapella">只要人声（不混伴奏）</label></div>
+</div>
+<div class="row" style="margin-top:10px"><button id="btn-test" type="button" class="primary" data-act="test">试唱</button><button id="btn-refresh-job" type="button" data-act="job">刷新任务进度</button></div>
+<p id="testMsg" class="message" role="status" aria-live="polite"></p>
+<div id="jobWrap" hidden>
+<h3>任务进度</h3>
+<p id="jobMsg" class="hint"></p>
+</div>
+<h3>最近任务</h3>
+<table id="historyTable"><thead><tr><th>时间</th><th>歌曲</th><th>结果</th><th>操作</th></tr></thead><tbody id="historyBody"></tbody></table>
+<div class="row" style="margin-top:10px"><input id="resend-task" type="text" data-role="resend-task" placeholder="任务 id"><button id="btn-resend" type="button" data-act="resend">重发该任务</button></div>
+</section>
+
+<script>
+'use strict';
+(() => {
+  const ID = 'song-cover';
+  const $ = (id) => document.getElementById(id);
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
+  const SECRET_KEYS = ['neteaseCookie'];
+  const ROLES = ['refresh-status', 'copy-error', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'save', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'chat-id', 'acapella', 'resend-task'];
+  const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
+
+  let active = !document.hidden;
+  let statusReady = false;
+  let configReady = false;
+  let canEdit = true;
+  let lastStatus = null;
+  let currentVoice = '';
+  let installTimer = null;
+  let jobTimer = null;
+  let searchRows = [];
+  let lastError = '';
+
+  function message(id, text, kind = '') {
+    const el = $(id);
+    el.textContent = text;
+    el.className = 'message' + (kind ? ' ' + kind : '');
+  }
+  function scrub(value) {
+    let text = typeof value === 'string' ? value : '请求未成功，请检查面板连接后重试。';
+    for (const key of SECRET_KEYS) {
+      const el = document.querySelector('[data-cfg="' + key + '"]');
+      if (el && el.value) text = text.split(el.value).join('[密钥已隐藏]');
+    }
+    return text.replace(/(Bearer\s+)\S+/gi, '$1[已隐藏]')
+      .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[已隐藏]@')
+      .replace(/([?&](?:key|api_key|token|access_token)=)[^&\s]*/gi, '$1[已隐藏]').slice(0, 1500);
+  }
+  async function api(op, arg, signal) {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (signal && signal.aborted) abort();
+    if (signal) signal.addEventListener('abort', abort, { once: true });
+    const timeout = setTimeout(abort, 20000);
+    try {
+      const response = await fetch('/roost/api/quick', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ op, arg }), signal: controller.signal,
+      });
+      const out = await response.json().catch(() => null);
+      if (!response.ok || !plain(out) || out.ok !== true) {
+        throw new Error(scrub(out && (out.message || out.error) || '请求失败（HTTP ' + response.status + '），请检查 Roost 面板连接。'));
+      }
+      return out;
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error(signal && signal.aborted ? '操作已停止。' : '请求超时或页面已切离，请重试。');
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+      if (signal) signal.removeEventListener('abort', abort);
+    }
+  }
+  async function action(name, payload = {}, signal) {
+    const out = await api('extensions.ui.action', { id: ID, action: name, payload }, signal);
+    if (!plain(out.data)) throw new Error('动作返回的数据格式异常，请检查扩展版本。');
+    return out.data;
+  }
+  function fail(id, error) {
+    const text = scrub(error && error.message ? error.message : String(error || '未知错误'));
+    lastError = text;
+    message(id, text, 'error');
+  }
+
+  /* ---------- 五块渲染 ---------- */
+  const LAMP_LABELS = { python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器' };
+  function renderEngine(st) {
+    message('engineMsg', [st.engine || '—', st.message || ''].filter(Boolean).join(' · '), st.ready ? 'success' : '');
+    const lamps = $('readyLamps');
+    lamps.replaceChildren();
+    const parts = plain(st.parts) ? st.parts : {};
+    for (const key of Object.keys(parts)) {
+      const on = Boolean(parts[key]);
+      const span = document.createElement('span');
+      span.className = 'lamp ' + (on ? 'on' : 'off');
+      span.textContent = (LAMP_LABELS[key] || key) + '：' + (on ? '就绪' : '缺');
+      lamps.appendChild(span);
+    }
+    $('readyHint').textContent = Object.keys(parts).length
+      ? (st.ready ? '全部就绪项已亮起，可以试唱。' : '有就绪项缺失，请先点「一键安装」或按引擎文档手动部署。')
+      : '当前环境没有回报就绪明细。';
+  }
+  function fillVoiceSelect(list) {
+    const sel = $('voice-pick');
+    sel.replaceChildren();
+    for (const v of list) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = (v.engine || '') + ' / ' + v.id + (v.hasIndex ? '（含索引）' : '');
+      sel.appendChild(opt);
+    }
+    if (currentVoice && list.some((v) => v.id === currentVoice)) sel.value = currentVoice;
+    if (sel.value) currentVoice = sel.value;
+  }
+  function renderVoices(list) {
+    const groups = $('voiceGroups');
+    groups.replaceChildren();
+    const byEngine = new Map();
+    for (const v of Array.isArray(list) ? list : []) {
+      const key = v.engine || 'unknown';
+      if (!byEngine.has(key)) byEngine.set(key, []);
+      byEngine.get(key).push(v);
+    }
+    for (const [engine, items] of byEngine) {
+      const h = document.createElement('h3');
+      h.textContent = engine === 'rvc' ? 'RVC 音色' : engine === 'svc' ? 'SVC 音色' : engine;
+      groups.appendChild(h);
+      const ul = document.createElement('ul');
+      for (const v of items) {
+        const li = document.createElement('li');
+        li.textContent = v.id + (v.backend ? ' · ' + v.backend : '') + (v.hasIndex ? ' · 含索引' : '');
+        ul.appendChild(li);
+      }
+      groups.appendChild(ul);
+    }
+    fillVoiceSelect(Array.isArray(list) ? list : []);
+    message('voicesMsg', byEngine.size ? '已读取 ' + list.length + ' 个音色。' : '还没有音色；在下面导入你有权使用的模型。', byEngine.size ? 'success' : '');
+  }
+  function renderHistory(history) {
+    const body = $('historyBody');
+    body.replaceChildren();
+    const rows = Array.isArray(history) ? history : [];
+    if (!rows.length) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 4;
+      td.textContent = '暂无历史任务。';
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      for (const text of [new Date(row.at || Date.now()).toLocaleString(), row.title || row.taskId || '—', row.ok ? '成功' : (scrub(row.message || '失败'))]) {
+        const td = document.createElement('td');
+        td.textContent = String(text);
+        tr.appendChild(td);
+      }
+      const td = document.createElement('td');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '重发';
+      btn.addEventListener('click', () => { $('resend-task').value = row.taskId || ''; void doResend(); });
+      td.appendChild(btn);
+      tr.appendChild(td);
+      body.appendChild(tr);
+    }
+  }
+  function pollJobs(on) {
+    if (jobTimer) { clearInterval(jobTimer); jobTimer = null; }
+    if (on) jobTimer = setInterval(() => { if (active) void doJob(true); }, 3000);
+  }
+  function renderJob(disk, quiet) {
+    const current = disk && disk.current;
+    $('jobWrap').hidden = !current;
+    if (current) {
+      $('jobMsg').textContent = '任务 ' + (current.taskId || '') + '：' + (current.stage || '进行中') + ' · ' + (current.title || '');
+      if (!quiet) message('testMsg', '任务进行中，每 3 秒自动刷新。', '');
+      pollJobs(true);
+    } else {
+      pollJobs(false);
+      if (!quiet) message('testMsg', '当前没有进行中的任务。', '');
+    }
+    renderHistory(disk && disk.history);
+  }
+
+  /* ---------- 配置读取与保存（草稿式，保存才提交） ---------- */
+  function readCfgValue(el) {
+    if (el.type === 'checkbox') return el.checked;
+    if (el.type === 'number') return el.value.trim() === '' ? null : Number(el.value);
+    return el.value;
+  }
+  function writeCfgValue(el, value) {
+    if (el.type === 'checkbox') el.checked = Boolean(value);
+    else el.value = value === null || value === undefined ? '' : String(value);
+  }
+  function syncSaveButton() {
+    $('btn-save').disabled = !active || !statusReady || !configReady || !canEdit;
+  }
+  async function loadConfig() {
+    configReady = false;
+    syncSaveButton();
+    message('configMsg', '正在读取配置…');
+    try {
+      const out = await api('extensions.config.get', { id: ID });
+      if (!active) return;
+      if (out.id !== ID || !plain(out.values) || !plain(out.secretSet) || typeof out.canEdit !== 'boolean') throw new Error('配置响应格式异常，已暂停保存。');
+      for (const el of document.querySelectorAll('[data-cfg]')) {
+        const key = el.getAttribute('data-cfg');
+        if (SECRET_KEYS.includes(key)) {
+          el.value = '';
+          el.placeholder = out.secretSet[key] ? '已设置 · 留空保留' : '未设置';
+          continue;
+        }
+        writeCfgValue(el, own(out.values, key) ? out.values[key] : el.value);
+      }
+      canEdit = out.canEdit;
+      configReady = true;
+      message('configMsg', canEdit ? '配置已读取，修改后请点「保存声音设置」。' : '此扩展由用户目录提供，宿主标记为只读，保存已禁用。', canEdit ? '' : 'error');
+    } catch (error) {
+      fail('configMsg', error);
+    } finally {
+      syncSaveButton();
+    }
+  }
+  async function saveConfig() {
+    if (!statusReady || !configReady || !canEdit) {
+      message('configMsg', '状态或配置尚未读取完成，已拦下保存（防止空草稿覆盖真配置）。', 'error');
+      return;
+    }
+    const values = {};
+    const secrets = {};
+    try {
+      $('btn-save').disabled = true;
+      message('configMsg', '正在保存…');
+      for (const el of document.querySelectorAll('[data-cfg]')) {
+        const key = el.getAttribute('data-cfg');
+        const v = readCfgValue(el);
+        if (SECRET_KEYS.includes(key)) { if (typeof v === 'string' && v.trim()) secrets[key] = v.trim(); }
+        else if (v !== null) values[key] = v;
+      }
+      // 宿主整体替换非密钥配置：先取最新值再合并本页改动
+      const latest = await api('extensions.config.get', { id: ID });
+      if (latest.id !== ID || !plain(latest.values) || latest.canEdit !== true) throw new Error('当前配置读取异常，尚未保存，请重试。');
+      await api('extensions.config.save', { id: ID, values: { ...latest.values, ...values }, secrets });
+      const cookie = $('cfg-neteaseCookie');
+      if (cookie) { cookie.value = ''; cookie.placeholder = own(secrets, 'neteaseCookie') ? '已设置 · 留空保留' : (latest.secretSet && latest.secretSet.neteaseCookie ? '已设置 · 留空保留' : '未设置'); }
+      message('configMsg', '声音设置已保存。', 'success');
+      await loadStatus();
+    } catch (error) {
+      fail('configMsg', error);
+    } finally {
+      syncSaveButton();
+    }
+  }
+
+  /* ---------- 状态 / 动作 ---------- */
+  async function loadStatus() {
+    statusReady = false;
+    syncSaveButton();
+    try {
+      // bootstrap：一次把引擎、就绪项、音色、任务、历史拉齐；空任务也返回结果
+      const st = await action('status', { bootstrap: true });
+      lastStatus = st;
+      statusReady = true;
+      renderEngine(st);
+      renderVoices(Array.isArray(st.voices) ? st.voices : []);
+      renderJob({ current: st.current, queue: st.queue, history: st.history }, true);
+    } catch (error) {
+      fail('engineMsg', error);
+    } finally {
+      syncSaveButton();
+    }
+  }
+  async function doProbe() {
+    message('engineMsg', '正在检查环境…');
+    try { const st = await action('probe'); message('engineMsg', st.message || '环境就绪', 'success'); await loadStatus(); }
+    catch (error) { fail('engineError', error); }
+  }
+  async function doInstall() {
+    if (!window.confirm('一键安装会下载好几个 GB 的依赖与模型，可能持续很久。确认现在开始？')) return;
+    lastError = '';
+    $('installWrap').hidden = false;
+    $('installBar').value = 0;
+    $('installLogTail').textContent = '';
+    message('installMsg', '安装已触发，正在轮询进度…');
+    try {
+      const started = await action('install', { confirm: true });
+      message('installMsg', (started && started.message) || '安装已开始', 'success');
+      if (installTimer) clearInterval(installTimer);
+      installTimer = setInterval(() => { if (active) void pollInstall(); }, 2000);
+      void pollInstall();
+    } catch (error) { fail('engineError', error); }
+  }
+  async function pollInstall() {
+    try {
+      const p = await action('install', { poll: true });
+      const steps = Array.isArray(p && p.steps) ? p.steps : [];
+      $('installLogTail').textContent = steps.join('\n');
+      const done = p && (p.status === 'done' || p.ok === true || p.status === 'error');
+      const at = steps.length;
+      $('installBar').value = done ? 100 : Math.min(90, at * 10);
+      message('installMsg', p && p.message ? p.message : (done ? '安装结束' : '进度 ' + at + ' 步' + (p && p.status ? '（' + p.status + '）' : '')), done && p.status === 'error' ? 'error' : (done ? 'success' : ''));
+      if (done) { clearInterval(installTimer); installTimer = null; void loadStatus(); }
+    } catch (error) {
+      if (installTimer) { clearInterval(installTimer); installTimer = null; }
+      fail('engineError', error);
+    }
+  }
+  async function doVoices() {
+    message('voicesMsg', '正在读取音色…');
+    try {
+      const list = await action('voices', { op: 'list' });
+      renderVoices(Array.isArray(list) ? list : []);
+    } catch (error) { fail('voicesMsg', error); }
+  }
+  async function doAccount() {
+    message('accountMsg', '正在检查登录…');
+    try {
+      const r = await action('account');
+      message('accountMsg', r.message || (r.ok ? '已登录：' + (r.nickname || '') : '未登录或 Cookie 无效'), r.ok ? 'success' : 'error');
+    } catch (error) { fail('accountMsg', error); }
+  }
+  async function doSearch() {
+    const q = $('song-query').value.trim();
+    if (!q) { message('testMsg', '先填歌名再搜。', 'error'); return; }
+    message('testMsg', '搜索中…');
+    try {
+      const list = await action('search', { q });
+      searchRows = Array.isArray(list) ? list : [];
+      const sel = $('song-pick');
+      sel.replaceChildren();
+      for (const s of searchRows) {
+        const opt = document.createElement('option');
+        opt.value = String(s.id);
+        opt.textContent = (s.name || '') + (s.artists ? ' - ' + s.artists : '');
+        sel.appendChild(opt);
+      }
+      message('testMsg', searchRows.length ? '找到 ' + searchRows.length + ' 版，选一版再试唱。' : '没搜到，试着带上歌手名。', searchRows.length ? 'success' : '');
+    } catch (error) { fail('testMsg', error); }
+  }
+  async function doTest() {
+    const songId = $('song-pick').value;
+    const song = searchRows.find((s) => String(s.id) === songId);
+    const chatId = $('chat-id').value.trim();
+    if (!songId && !$('song-query').value.trim()) { message('testMsg', '先搜歌并选一个版本。', 'error'); return; }
+    if (!chatId) { message('testMsg', '要填回传会话 chatId（做好后发到哪里）。', 'error'); return; }
+    const payload = { chatId, songId, song: song ? song.name : $('song-query').value.trim(), voice: $('voice-pick').value || undefined };
+    const start = $('clip-start').value.trim();
+    const duration = $('clip-duration').value.trim();
+    if (start) payload.startSec = Number(start);
+    if (duration) payload.durationSec = Number(duration);
+    if ($('acapella').checked) payload.acapella = true;
+    message('testMsg', '已提交试唱任务…');
+    try {
+      const r = await action('test', payload);
+      message('testMsg', r.message || '任务已接下', r.ok === false ? 'error' : 'success');
+      await loadStatus();
+    } catch (error) { fail('testMsg', error); }
+  }
+  async function doJob(quiet = false) {
+    try {
+      const disk = await action('job', {});
+      renderJob(disk, quiet);
+    } catch (error) {
+      pollJobs(false);
+      if (!quiet) fail('testMsg', error);
+    }
+  }
+  async function doResend() {
+    const taskId = $('resend-task').value.trim();
+    if (!taskId) { message('testMsg', '填任务 id 才能重发。', 'error'); return; }
+    try { const r = await action('resend', { taskId }); message('testMsg', r.message || '已重新发送', r.ok === false ? 'error' : 'success'); }
+    catch (error) { fail('testMsg', error); }
+  }
+
+  /* ---------- 统一绑定：每个可见控件都绑到动作或配置键 ---------- */
+  for (const el of document.querySelectorAll('[data-cfg]')) {
+    el.addEventListener('input', () => { if (el.type !== 'checkbox' && el.type !== 'number') return; });
+    el.addEventListener('change', () => { /* 草稿随改随记，保存按钮在 loadStatus/loadConfig 成功后才启用 */ });
+  }
+  for (const el of document.querySelectorAll('[data-act]')) {
+    el.addEventListener('click', () => {
+      const act = el.getAttribute('data-act');
+      if (act === 'probe') return void doProbe();
+      if (act === 'install') return void doInstall();
+      if (act === 'voices') return void doVoices();
+      if (act === 'account') return void doAccount();
+      if (act === 'search') return void doSearch();
+      if (act === 'test') return void doTest();
+      if (act === 'job') return void doJob();
+      if (act === 'resend') return void doResend();
+    });
+  }
+  $('btn-save').addEventListener('click', () => void saveConfig());
+  $('btn-reload-config').addEventListener('click', () => void loadConfig());
+  $('btn-refresh-status').addEventListener('click', () => void loadStatus());
+  $('btn-copy-error').addEventListener('click', () => {
+    const text = lastError || $('installLogTail').textContent || '（暂无报错）';
+    if (navigator.clipboard) void navigator.clipboard.writeText(text).catch(() => {});
+  });
+  $('btn-import-voice').addEventListener('click', () => {
+    const f = $('voice-file').files && $('voice-file').files[0];
+    if (!f) { message('voicesMsg', '先选择要导入的音色文件。', 'error'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const buf = String(reader.result || '');
+      const b64 = buf.indexOf(',') >= 0 ? buf.slice(buf.indexOf(',') + 1) : buf;
+      void action('voices', { op: 'import', filename: f.name, data: b64 })
+        .then((r) => { message('voicesMsg', (r && r.message) || '已导入', 'success'); void doVoices(); })
+        .catch((e) => fail('voicesMsg', e));
+    };
+    reader.readAsDataURL(f);
+  });
+  $('btn-delete-voice').addEventListener('click', () => {
+    const id = $('voice-pick').value;
+    if (!id) { message('voicesMsg', '先选要删除的音色。', 'error'); return; }
+    if (!window.confirm('确定删除本机音色 ' + id + '？只删模型文件，不动你的原始文件。')) return;
+    void action('voices', { op: 'delete', id })
+      .then((r) => { message('voicesMsg', (r && r.message) || '已删除', 'success'); void doVoices(); })
+      .catch((e) => fail('voicesMsg', e));
+  });
+  $('voice-pick').addEventListener('change', () => { currentVoice = $('voice-pick').value; });
+
+  document.addEventListener('visibilitychange', () => {
+    active = !document.hidden;
+    syncSaveButton();
+    if (active) { void loadStatus(); }
+    else { pollJobs(false); if (installTimer) { clearInterval(installTimer); installTimer = null; } }
+  });
+
+  async function boot() {
+    await Promise.all([loadStatus(), loadConfig()]);
+    void doJob(true);
+  }
+  void boot();
+})();
+</script>
 </body>
 </html>

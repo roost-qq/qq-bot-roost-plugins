@@ -14,6 +14,7 @@
  * S02 阶段「空环境九动作 ok:false」的既有断言不回归。
  */
 import { join } from 'node:path';
+import { atomicJson, ensureDir } from './lib/store.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
 import { currentConfig, dataDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
@@ -45,15 +46,40 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   const envRootOf = (c) => String(c.envRoot || '').trim() || paths.envDir;
   /** 两进程共享：stdio 进程写 state.json，这里只读文件，不碰内存队列。 */
   const diskState = () => readJson(stateFile, null);
+  /** 一键安装进度文件：触发端原子写、面板端轮询读，两进程共享同一份。 */
+  const installFile = paths.installFile;
+  const installState = () => readJson(installFile, null);
+  const writeInstall = (patch) => {
+    const prev = installState() || {};
+    atomicJson(installFile, { status: 'running', steps: [], ...prev, ...patch });
+  };
+  /**
+   * 面板参数语义（S06）：无参调用的行为一字不改（S02 契约 / S05 T11 仍 ok:false/true），
+   * 仅在带明确 op 时扩充分派——bootstrap 一次拉齐、voices 导入/删除、install 触发/轮询。
+   * 面板请求有 20s 超时，install 真正下载数 GB 必须后台跑 + 轮询 install.json。
+   */
+  const voicesOf = () => {
+    const root = envRootOf(getConfig());
+    const out = [];
+    for (const eng of [applio, webui, ddsp, sovits]) {
+      let list = [];
+      try { list = eng.voices(root) || []; } catch { /* 后端目录不存在当空 */ }
+      for (const v of list) out.push({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) });
+    }
+    return out;
+  };
 
   return {
-    status: wrap(() => {
+    status: wrap((payload) => {
       const st = pipeline.status();
       const disk = diskState();
       const current = (disk && disk.current) || st.current || null;
       const queue = (disk && disk.queue) || st.queue || [];
+      const merged = { ...st, current, queue };
+      // bootstrap 是面板进页预拉：即使没有任务也要把 ready/parts/voices/history 一次拉齐。
+      if (payload && payload.bootstrap === true) return merged;
       must(current || queue.length, '还没有任务；点歌后会在这里显示进度');
-      return { ...st, current, queue };
+      return merged;
     }),
 
     probe: wrap(async () => {
@@ -62,16 +88,52 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       return st;
     }),
 
-    install: wrap(async (payload) => {
+    install: wrap((payload) => {
+      // 轮询：只读落盘进度，任何时刻都能应答（面板 2 秒一次，不受 20s 超时影响）。
+      if (payload && payload.poll === true) return installState() || { status: 'idle', steps: [], message: '' };
       must(payload && payload.confirm === true, '一键安装要下载好几个 GB，确认后才会开始');
+      const running = installState();
+      if (running && running.status === 'running') return { ...running, started: true, message: '安装已在后台进行中' };
       const c = getConfig();
-      const steps = [];
-      const r = await engineOf(c).install(envRootOf(c), c, (s) => steps.push(String(s)));
-      must(r && r.ok !== false, (r && r.message) || '安装没完成，请看日志');
-      return { ...r, steps };
+      ensureDir(paths.dataDir);
+      writeInstall({ status: 'running', steps: [], startedAt: Date.now(), message: '安装已开始，正在后台下载；可稍后刷新页面' });
+      // 真正下载数 GB 的部分后台跑，不 await——面板请求立刻返回，进度写 install.json。
+      Promise.resolve()
+        .then(() => engineOf(c).install(envRootOf(c), c, (s) => {
+          const cur = installState() || {};
+          const steps = Array.isArray(cur.steps) ? cur.steps : [];
+          writeInstall({ steps: [...steps, String(s)] });
+        }))
+        .then((r) => {
+          if (r && r.ok !== false) writeInstall({ status: 'done', ok: true, finishedAt: Date.now(), message: (r && r.message) || '安装完成' });
+          else writeInstall({ status: 'error', ok: false, finishedAt: Date.now(), message: (r && r.message) || '安装没完成，请看日志' });
+        })
+        .catch((e) => writeInstall({ status: 'error', ok: false, finishedAt: Date.now(), message: String((e && e.message) || '安装失败') }));
+      return { started: true, message: '安装已开始，进度每 2 秒自动刷新' };
     }),
 
-    voices: wrap(() => {
+    voices: wrap((payload) => {
+      const op = payload && payload.op ? String(payload.op) : '';
+      if (op === 'import') {
+        must(payload && payload.filename, '要先选一个音色文件');
+        const raw = payload.data;
+        const buf = typeof raw === 'string' ? Buffer.from(raw, 'base64') : raw;
+        must(buf && buf.length, '文件内容是空的');
+        const r = pipeline.importModels(payload.filename, buf);
+        must(r && r.ok !== false, (r && r.message) || '音色导入失败');
+        return r;
+      }
+      if (op === 'delete') {
+        const id = String((payload && payload.id) || '').trim();
+        must(id, '要给要删除的音色 id');
+        const r = pipeline.deleteVoice(id, payload.engine);
+        must(r && r.ok !== false, (r && r.message) || '音色删除失败');
+        return r;
+      }
+      if (op === 'list') {
+        // 面板音色列表：按四个后端分组列出（可为空，不抛错，面板据此显示引导语）。
+        return voicesOf();
+      }
       const list = pipeline.voices();
       must(Array.isArray(list) && list.length, '还没有音色；请在下面导入你有权使用的音色模型');
       return list;
