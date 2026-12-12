@@ -8,5 +8,9 @@
 | aurabot 断点续传脚本 | `aureth-labs/dsh-aurabot-qq`，`src/song/fetch_file.py` | MIT，Copyright (c) 2026 Aurabot contributors | Python urllib 走系统代理下载、`.download` 续传、6 轮多源轮换、卡住/低速换源、sha256 校验 | 原样复制到 `vendor/fetch_file.py`，仅将工作树 CRLF 统一为 LF；由 `lib/downloader.mjs` spawn 调用 |
 | silk-wasm | idranme（npm `silk-wasm` 3.7.1），经本仓 `plugins/voice-reply/vendor/silk-wasm/` 复用 | MIT，Copyright (c) 2024 idranme | WAV → SILK 语音条编码与自解码验电平 | `index.mjs` / `silk.wasm` / `LICENSE` 三文件原样复制到 `vendor/silk-wasm/`，不新增 npm 依赖 |
 
+| aurabot RVC/Applio 安装与推理 | `aureth-labs/dsh-aurabot-qq`，`src/song/studio.js`：`runInstall`（六步安装编排：uv venv / 固定 commit 源码 zip / torch+RVC+人声分离 / ffmpeg / 预训练文件 / 分离模型）、`convert`（`core.py infer` 参数）、`explainError`（报错翻中文）、`INSTALL_STEPS`、`APPLIO_COMMIT` | MIT，Copyright (c) 2026 Aurabot contributors | RVC 默认后端 `lib/engines/rvc-applio.mjs` 的安装步骤、推理 argv 与报错映射 | 按 S04 迁移：固定 commit `c817f1f83f689ef72e0dfeb1c17ae990b9248506` 原样保留；下载/解压改复用本仓 S03 的 `fetchFile` / `readZip`；引擎二进制与模型不入库 |
+| DDSP-SVC 6.3 命令行接口 | `yxlllc/DDSP-SVC` v6.3 `main_reflow.py` | MIT | SVC 默认后端 `lib/engines/svc-ddsp.mjs` 的 `-i/-m/-o/-k/-id/-step/-method rk4` 推理参数 | 仅按官方 README 描述调用与给出安装步骤（Python 3.11 + CUDA 13 + torch 2.9.1）；引擎与预训练不入库，不自动降级、不支持无显卡伪装 |
+| so-vits-svc 4.x 命令行接口 | `svc-develop-team/so-vits-svc` 4.x `inference_main.py` | MIT | 兼容后端 `lib/engines/sovits.mjs` 的 `-m/-c/-n/-t/-s` 推理参数与 `raw/` 输入约定 | 已归档项目，仅兼容用户自有模型；whisper-ppg 需 `--clip 25 -lg 1`（已写入代码注释）；不自动安装 |
+
 模型权重、参考音频与 GPT-SoVITS / DDSP-SVC / Applio 等引擎本身**不在分发包中**，
 各自许可证由相应提供方说明；本扩展只负责按用户配置调用。
