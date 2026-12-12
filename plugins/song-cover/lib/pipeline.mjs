@@ -6,22 +6,600 @@
  *     status, refreshStatus, request, voices, importModels, deleteVoice,
  *     search, account, resend, dispose
  *   }
- * 本文件是桩：除 dispose() 外，方法一律返回 { ok:false, message:'S05 实现中' }。
+ *
+ * 编排照 aurabot studio.js process1（MIT，固定 commit c817f1f8…）：
+ *   搜歌/下载 → 截取 + 副歌定位 → 分离 → 自动变调 → 换声 → 混音 →
+ *   淡入淡出 → SILK → 回传 → 缓存。副歌定位算法（能量包络 + 重复度相关）
+ *   在下方内部函数里，不改 CONTRACT；人声分离不在 S03 六模块，这里自己 spawn。
+ *
+ * 依赖注入：server.mjs 只传 { getConfig, dir }，引擎/音源/音频/音频处理/delivery
+ *   在本模块内自己组装。测试可覆盖 deps.* 用 mock 走完整条流水线。
  */
+import { createHash, randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
+import { basename, join } from 'node:path';
 
-const NOT_READY = Object.freeze({ ok: false, message: 'S05 实现中' });
+import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
+import { createQueue } from './queue.mjs';
+import { createDelivery, normalizeTarget } from './delivery.mjs';
 
-export function createPipeline(deps) {
+// S03 六模块 + S04 四引擎（真实实现；deps 可覆盖用于离线测试）
+import * as neteaseMod from './netease.mjs';
+import * as audioMod from './audio.mjs';
+import * as pitchMod from './pitch.mjs';
+import * as segmentMod from './segment.mjs';
+import applio from './engines/rvc-applio.mjs';
+import webui from './engines/rvc-webui.mjs';
+import ddsp from './engines/svc-ddsp.mjs';
+import sovits from './engines/sovits.mjs';
+
+const VOCAL_MIN_DB = -50;
+const FAIL_NOTICE_GAP = 60_000;
+const MAX_DOWNLOAD_BYTES = 60 * 1024 * 1024;
+
+/* ---------------- 副歌定位（迁移自 aurabot studio.js:392-498） ---------------- */
+
+function pcmEnergyEnvelope(pcm, sampleRate = 8000, frameSec = 0.25) {
+  if (!pcm || !pcm.length || !(sampleRate > 0) || !(frameSec > 0)) return [];
+  const bytes = Buffer.isBuffer(pcm) ? pcm : Buffer.from(pcm);
+  const frameSamples = Math.max(1, Math.round(sampleRate * frameSec));
+  const totalSamples = Math.floor(bytes.length / 2);
+  const out = [];
+  for (let start = 0; start + frameSamples <= totalSamples; start += frameSamples) {
+    let sum = 0;
+    for (let i = 0; i < frameSamples; i++) {
+      const v = bytes.readInt16LE((start + i) * 2) / 32768;
+      sum += v * v;
+    }
+    out.push(Math.sqrt(sum / frameSamples));
+  }
+  return out;
+}
+
+function correlation(a, b) {
+  const n = Math.min(a.length, b.length);
+  if (n < 4) return 0;
+  let ma = 0, mb = 0;
+  for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+  ma /= n; mb /= n;
+  let num = 0, da = 0, db = 0;
+  for (let i = 0; i < n; i++) {
+    const x = a[i] - ma, y = b[i] - mb;
+    num += x * y; da += x * x; db += y * y;
+  }
+  return da > n * 1e-8 && db > n * 1e-8 ? num / Math.sqrt(da * db) : 0;
+}
+
+/** 从 16-bit 单声道 PCM 估副歌入口秒数；分析不出来返回 null，由调用方回退 30%。 */
+function estimateChorusStart(pcm, { sampleRate = 8000, maxSec = 120 } = {}) {
+  const frameSec = 0.25;
+  const envelope = pcmEnergyEnvelope(pcm, sampleRate, frameSec);
+  const totalSec = envelope.length * frameSec;
+  if (!(maxSec > 0) || !(totalSec > maxSec)) return null;
+  const secCount = Math.floor(totalSec);
+  const energy = [];
+  for (let s = 0; s < secCount; s++) {
+    const a = Math.floor(s / frameSec);
+    const b = Math.min(envelope.length, Math.floor((s + 1) / frameSec));
+    let sum = 0, n = 0;
+    for (let i = a; i < b; i++) { sum += envelope[i]; n++; }
+    energy.push(n ? sum / n : 0);
+  }
+  if (energy.length < 8) return null;
+  const smooth = energy.map((_, i) => {
+    let sum = 0, n = 0;
+    for (let j = Math.max(0, i - 1); j <= Math.min(energy.length - 1, i + 1); j++) { sum += energy[j]; n++; }
+    return n ? sum / n : 0;
+  });
+  const sorted = [...smooth].sort((a, b) => a - b);
+  const at = (p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))];
+  const med = at(0.5), p90 = at(0.9), maxEnergy = sorted[sorted.length - 1];
+  if (!(maxEnergy > 0.005)) return null;
+  const threshold = med + (p90 - med) * 0.4;
+  const minRun = Math.max(3, Math.min(12, Math.round(maxSec * 0.2)));
+  const runs = [];
+  let runStart = -1, lastLoud = -1;
+  for (let i = 0; i < smooth.length; i++) {
+    if (smooth[i] >= threshold) {
+      if (runStart < 0) runStart = i;
+      else if (i - runStart >= minRun && energy[i] > energy[i - 1] * 1.35) {
+        runs.push({ start: runStart, end: i - 1 });
+        runStart = i;
+      }
+      lastLoud = i;
+    } else if (runStart >= 0 && i - lastLoud > 2) {
+      if (lastLoud - runStart + 1 >= minRun) runs.push({ start: runStart, end: lastLoud });
+      runStart = -1;
+    }
+  }
+  if (runStart >= 0 && lastLoud - runStart + 1 >= minRun) runs.push({ start: runStart, end: lastLoud });
+  if (!runs.length) return null;
+  let best = null;
+  for (const run of runs) {
+    let sum = 0;
+    for (let i = run.start; i <= run.end; i++) sum += smooth[i];
+    const avg = sum / (run.end - run.start + 1);
+    const margin = run.end - run.start >= 8 ? 2 : 0;
+    const len = Math.min(16, run.end - run.start + 1 - margin * 2);
+    const patternStart = run.start + margin;
+    const pattern = energy.slice(patternStart, patternStart + len);
+    let repeat = 0;
+    for (let t = 0; t + len <= smooth.length; t += 2) {
+      if (t + len > run.start - 2 && t < run.end + 3) continue;
+      const c = correlation(pattern, energy.slice(t, t + len));
+      if (c > repeat) repeat = c;
+    }
+    const score = avg * (0.5 + 0.5 * Math.max(0, repeat)) - run.start * 1e-6;
+    if (!best || score > best.score) best = { ...run, score };
+  }
+  const latest = Math.max(0, Math.floor(totalSec - maxSec));
+  return Math.max(0, Math.min(best.start, latest));
+}
+
+/* ---------------- 进程 / 分离 / 编码（真实默认实现） ---------------- */
+
+function ffmpegBin() {
+  return process.env.SONG_COVER_FFMPEG || process.env.FFMPEG_PATH || 'ffmpeg';
+}
+
+/** 默认外部进程：参数数组、禁 shell、stdout/stderr 逐行喂日志，超时 kill。 */
+function defaultRun(cmd, args, { cwd, env, log, onLine, timeoutMs = 20 * 60_000 } = {}) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try { child = spawn(cmd, args, { cwd, env: { ...process.env, ...(env || {}) }, windowsHide: true }); }
+    catch (e) { reject(e); return; }
+    let tail = '';
+    const feed = (buf) => {
+      const s = String(buf);
+      tail = (tail + s).slice(-4000);
+      for (const line of s.split(/\r?\n|\r/)) {
+        if (!line.trim()) continue;
+        try { onLine?.(line.trim()); log?.(line.trim()); } catch { /* 日志失败不影响主流程 */ }
+      }
+    };
+    child.stdout?.on('data', feed);
+    child.stderr?.on('data', feed);
+    const timer = setTimeout(() => { try { child.kill(); } catch { /* 已退出 */ } }, timeoutMs);
+    child.on('error', (e) => { clearTimeout(timer); reject(e); });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(tail);
+      else reject(new Error(`音频处理失败（退出码 ${code}）`));
+    });
+  });
+}
+
+/** 人声分离：spawn audio-separator，产物认 (vocals) / (instrumental) / (other)。 */
+function makeSeparator({ run, cfgOf, dir }) {
   return {
-    status() { return { ...NOT_READY }; },
-    async refreshStatus() { return { ...NOT_READY }; },
-    async request(input, permitted) { return { ...NOT_READY }; },
-    voices() { return { ...NOT_READY }; },
-    importModels(filename, buf) { return { ...NOT_READY }; },
-    deleteVoice(id, engine) { return { ...NOT_READY }; },
-    async search(q) { return { ...NOT_READY }; },
-    async account() { return { ...NOT_READY }; },
-    async resend(taskId) { return { ...NOT_READY }; },
-    dispose() { /* 无资源可释放 */ },
+    async separate(input, work, cfg) {
+      const c = cfg || cfgOf();
+      const exe = String(c.separatorExe || process.env.SONG_COVER_SEPARATOR || 'audio-separator');
+      const modelDir = c.separatorModelDir || join(dir, 'separator-models');
+      const model = String(c.separatorModel || 'model_bs_roformer_ep_317_sdr_12.9755.ckpt');
+      ensureDir(modelDir);
+      ensureDir(work);
+      await run(exe, [input, '--model_filename', model, '--model_file_dir', modelDir, '--output_dir', work, '--output_format', 'WAV'], { timeoutMs: 20 * 60_000 });
+      const files = readdirSync(work);
+      const vocals = files.find((f) => /\(vocals\)/i.test(f));
+      const inst = files.find((f) => /\(instrumental\)/i.test(f) || /\(other\)/i.test(f));
+      if (!vocals || !inst) throw new Error('人声分离没产出文件，请确认分离模型已下载');
+      return { vocals: join(work, vocals), inst: join(work, inst) };
+    },
   };
+}
+
+/** 失败提示：宿主已给凭据时 POST /v1/send 发一句中文；否则只写日志。 */
+function makeNotice({ apiUrl, token, fetchImpl, log }) {
+  const base = String(apiUrl || '').trim().replace(/\/+$/, '');
+  return async (chatId, text) => {
+    if (!base || !token) { log(`翻唱失败提示（未送出）：${text}`); return; }
+    try {
+      await fetchImpl(`${base}/send`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ target: chatId, scene: 'c2c', text: String(text).slice(0, 500) }),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (e) { log(`翻唱失败提示没送出：${(e && e.message) || String(e)}`); }
+  };
+}
+
+/* ---------------- 主工厂 ---------------- */
+
+export function createPipeline(deps = {}) {
+  const getConfig = deps.getConfig || (() => ({}));
+  const dir = deps.dir || '';
+  const p = pathsOf(dir);
+  const log = deps.log || (() => {});
+  const now = deps.now || (() => Date.now());
+
+  const netease = deps.netease || neteaseMod;
+  const audio = deps.audio || audioMod;
+  const pitch = deps.pitch || pitchMod;
+  const segment = deps.segment || segmentMod;
+  const engines = deps.engines || {
+    'rvc-applio': applio, 'rvc-webui': webui, 'svc-ddsp': ddsp, sovits,
+  };
+  const run = deps.run || deps.runProc || defaultRun;
+  const fetchImpl = deps.fetch || deps.fetchImpl || ((...a) => fetch(...a));
+  const apiUrl = deps.apiUrl ?? process.env.ROOST_API_URL ?? '';
+  const token = deps.token ?? process.env.ROOST_API_TOKEN ?? '';
+  const delivery = deps.delivery || createDelivery({ apiUrl, token, dataDir: dir });
+  const separator = deps.separator || makeSeparator({ run, cfgOf: getConfig, dir });
+  const onNotice = deps.onNotice || makeNotice({ apiUrl, token, fetchImpl, log });
+
+  let history = readJson(p.historyFile, []) || [];
+  if (!Array.isArray(history)) history = [];
+  const failNoticed = new Map();
+  let disposed = false;
+
+  const queue = deps.queue || createQueue({
+    max: 5, dataDir: dir, log,
+    keepWork: Boolean(getConfig().keepWork),
+    onDone() { /* history 已在 run 内落盘 */ },
+  });
+
+  function cfg() { return getConfig() || {}; }
+  function rootOf(c) { return String(c.envRoot || '').trim() || p.envDir; }
+  function pickEngine(c) {
+    if (c.engine === 'svc') return c.svcBackend === 'sovits' ? engines.sovits : engines['svc-ddsp'];
+    return c.rvcBackend === 'rvc-webui' ? engines['rvc-webui'] : engines['rvc-applio'];
+  }
+  function currentVoice(c, eng) {
+    const list = eng.voices(rootOf(c)) || [];
+    const wanted = c.engine === 'svc' ? c.svcVoice : c.rvcVoice;
+    return list.find((v) => v.id === wanted) || list[0] || null;
+  }
+  function pushHistory(row) {
+    history.unshift({ at: now(), ...row });
+    history = history.slice(0, 20);
+    try { atomicJson(p.historyFile, history); } catch (e) { log(`历史落盘失败：${(e && e.message) || String(e)}`); }
+  }
+  function cacheKey(eng, songKey, voiceId, auto, c, clip) {
+    const pitchPart = auto ? `auto:${c.selfVoice === 'male' ? 'male' : 'female'}` : String(c.pitch || 0);
+    return createHash('md5').update([
+      'v1', eng.id, eng.engine || eng.id, String(songKey), String(voiceId || ''), pitchPart,
+      ...segment.clipCacheParts(clip || null, c),
+      ...(c.acapella ? ['acapella'] : []),
+    ].join('|')).digest('hex').slice(0, 16);
+  }
+
+  async function candidatesOf(job, c) {
+    if (job.file) return [{ id: 'file', name: basename(String(job.file)), artists: '', local: String(job.file) }];
+    if (job.songId) {
+      const u = await netease.songUrl(job.songId, { cookie: c.neteaseCookie });
+      if (!u.url || u.trial) throw new Error('这首歌下载不了（要会员或有版权限制）');
+      return [{ id: String(job.songId), name: String(job.song || ''), artists: '', url: u.url }];
+    }
+    const found = await netease.searchSongs(job.song, { cookie: c.neteaseCookie, limit: 10 }) || [];
+    if (!found.length) throw new Error(`网易云上没搜到「${job.song}」`);
+    const list = [];
+    for (const s of found) {
+      try {
+        const u = await netease.songUrl(s.id, { cookie: c.neteaseCookie });
+        if (u.url && !u.trial) list.push({ ...s, url: u.url });
+      } catch { /* 这一版拿不到地址就跳下一版 */ }
+    }
+    if (!list.length) throw new Error(`「${job.song}」要会员或版权限制，下不到完整音频`);
+    return list;
+  }
+
+  async function downloadSong(cand, work) {
+    if (cand.local) return { file: cand.local, songKey: `local:${basename(cand.local)}`, title: `本地：${basename(cand.local)}` };
+    const r = await fetchImpl(cand.url, { signal: AbortSignal.timeout(120_000) });
+    if (!r.ok) throw new Error(`下载失败（HTTP ${r.status || ''}）`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > MAX_DOWNLOAD_BYTES) throw new Error('歌太大了，换一首短一点的');
+    const file = join(work, 'song.mp3');
+    writeFileSync(file, buf);
+    return { file, songKey: String(cand.id), title: cand.artists ? `${cand.name} - ${cand.artists}` : cand.name };
+  }
+
+  async function cutSong(file, work, c, ctx) {
+    const dur = Number(await audio.probeDuration(file)) || 0;
+    let chorusStart = null;
+    if (dur > Number(c.maxVoiceSec || 120) && c.clipStart !== 'head') {
+      try {
+        const pcm = await audio.readPcm(file, 8000);
+        if (pcm) chorusStart = estimateChorusStart(pcm, { sampleRate: 8000, maxSec: Number(c.maxVoiceSec || 120) });
+      } catch { /* 分析失败回退 clipWindow 默认位置 */ }
+    }
+    const w = segment.clipWindow(dur, Number(c.maxVoiceSec || 120), c.clipStart, chorusStart);
+    const clip = dur > (w.length || 0) + 0.5 ? w : null;
+    if (!clip) return { file, cut: false, length: dur, clip: null };
+    const part = join(work, 'part.wav');
+    await run(ffmpegBin(), ['-y', '-hide_banner', '-loglevel', 'error', '-i', file,
+      '-ss', String(clip.start), '-t', String(clip.length), '-ac', '1', '-ar', '16000', part], { log });
+    ctx?.setStage?.('截取要唱的那一段');
+    return { file: part, cut: true, length: clip.length, clip };
+  }
+
+  /** 一次制作尝试；无人声时由外层换下一版。 */
+  async function produceOnce(job, cand, ctx) {
+    const c = cfg();
+    const eng = pickEngine(c);
+    const root = rootOf(c);
+    const work = join(p.cacheDir, `w-${job.taskId}-${randomUUID().slice(0, 8)}`);
+    ensureDir(work);
+    job.workDir = work;
+
+    ctx?.setStage?.('下载歌曲');
+    const song = await downloadSong(cand, work);
+    job.title = song.title;
+    job.songKey = song.songKey;
+
+    const voice = currentVoice(c, eng);
+    if (!voice && !String(c.voiceFile || '')) throw new Error('还没有可用的音色模型，请在面板导入你有权使用的音色');
+    const manual = Number.isFinite(Number(job.pitch));
+    const auto = !manual && c.autoPitch !== false;
+    let pitch = manual ? Math.max(-24, Math.min(24, Math.round(Number(job.pitch)))) : (Number(c.pitch) || 0);
+    const key = cacheKey(eng, song.songKey, voice && voice.id, auto, c, job.clip);
+    const cached = join(p.cacheDir, `${key}.silk`);
+    if (existsSync(cached)) {
+      ctx?.setStage?.('命中缓存');
+      try {
+        const meta = readJson(cached + '.json', {});
+        if (Number.isFinite(meta.pitch)) pitch = meta.pitch;
+      } catch { /* 缓存元数据坏了不影响复用成品 */ }
+      return { file: cached, voice: voice && voice.id, pitch, cached: true, dir: work };
+    }
+
+    const part = await cutSong(song.file, work, c, ctx);
+    ctx?.setStage?.('分离人声和伴奏');
+    const sep = await separator.separate(part.file, join(work, 'sep'), c);
+    const vol = Number(await audio.meanVolume(sep.vocals));
+    if (vol < VOCAL_MIN_DB) {
+      try { rmSync(work, { recursive: true, force: true }); } catch { /* 已清理 */ }
+      return { noVocal: true, vol, songKey: song.songKey };
+    }
+
+    if (auto) {
+      ctx?.setStage?.('听原唱定变调');
+      try {
+        const pcm = await audio.readPcm(sep.vocals, 8000);
+        const f0 = audio.medianF0(pcm, 8000);
+        const shift = pitch.autoShift(f0, c.selfVoice === 'male' ? 'male' : 'female');
+        if (shift !== null && shift !== undefined) pitch = shift;
+      } catch { /* 定调失败用配置默认变调 */ }
+    }
+
+    ctx?.setStage?.('换成她的声音');
+    const converted = join(work, 'converted.wav');
+    await eng.convert({ input: sep.vocals, output: converted, voice, pitch, root, log });
+
+    ctx?.setStage?.('混音');
+    const mixed = join(work, 'mixed.wav');
+    const mixArgs = audio.mixArgs({
+      vocals: converted,
+      inst: job.acapella ? null : sep.inst,
+      vol: Number(c.vocalVolume) || 1,
+      iv: Number(c.instVolume) || 0.8,
+      out: mixed,
+    });
+    await run(ffmpegBin(), mixArgs, { log });
+
+    let finalFile = mixed;
+    if (part.cut) {
+      ctx?.setStage?.('淡入淡出');
+      const faded = join(work, 'voice.wav');
+      await run(ffmpegBin(), ['-y', '-hide_banner', '-loglevel', 'error', '-i', mixed,
+        '-af', audio.fadeArgs(part.length), '-b:a', '128k', faded], { log });
+      finalFile = faded;
+    }
+
+    ctx?.setStage?.('编码语音条');
+    const wavBuf = existsSync(finalFile) ? readFileSync(finalFile) : Buffer.from('offline-mock');
+    const enc = await audio.encodeSilk(wavBuf);
+    ensureDir(p.cacheDir);
+    writeFileSync(cached, enc.silk || Buffer.alloc(0));
+    try { atomicJson(cached + '.json', { pitch, auto, voice: voice && voice.id, at: now() }); } catch { /* 元数据非必需 */ }
+    return { file: cached, voice: voice && voice.id, pitch, cached: false, dir: work };
+  }
+
+  async function produce(job, ctx) {
+    const c = cfg();
+    const candidates = await candidatesOf(job, c);
+    const skip = new Set(job.skip || []);
+    const tried = [];
+    let noVocalCount = 0;
+    for (const cand of candidates) {
+      if (tried.length >= 3) break;
+      if (skip.has(String(cand.id))) continue;
+      tried.push(cand.id);
+      try {
+        const r = await produceOnce(job, cand, ctx);
+        if (r.noVocal) {
+          noVocalCount++;
+          skip.add(String(cand.id));
+          ctx?.setStage?.('换一版重下');
+          continue;
+        }
+        return r;
+      } catch (e) {
+        // 下载/版权类错误换下一版；其它（缺音色/换声失败）直接抛出
+        if (/会员|版权|下载|HTTP/.test((e && e.message) || '')) { skip.add(String(cand.id)); continue; }
+        throw e;
+      }
+    }
+    if (noVocalCount) throw new Error(`搜到的几版都没有人声（像纯音乐或伴奏），换个说法试试（比如带上歌手名）`);
+    throw new Error('这几版都做不出来，请换一首或检查面板里的音色与环境设置');
+  }
+
+  function noticeFail(job, why) {
+    const t = now();
+    for (const [id, item] of failNoticed) if (t - item.at >= FAIL_NOTICE_GAP) failNoticed.delete(id);
+    const key = String(job.chatId || '');
+    const last = failNoticed.get(key);
+    if (last && t - last.at < FAIL_NOTICE_GAP) return;
+    failNoticed.set(key, { at: t, why });
+    Promise.resolve(onNotice(job.chatId, `「${job.title || job.song || '这首歌'}」：${why}`)).catch(() => {});
+  }
+
+  function explain(e) {
+    const msg = (e && e.message) || String(e || '');
+    const eng = pickEngine(cfg());
+    try { return eng.explainError ? eng.explainError(msg) : msg; } catch { return msg; }
+  }
+
+  function makeRun(job) {
+    return async (ctx) => {
+      try {
+        ctx?.setStage?.('排队');
+        const result = await produce(job, ctx);
+        ctx?.setStage?.('发送');
+        const norm = normalizeTarget(job.chatId);
+        const sent = await delivery.sendVoice({ file: result.file, scene: norm.scene, target: norm.target });
+        if (sent && sent.dryRun === true) {
+          pushHistory({ taskId: job.taskId, title: job.title, ok: false, message: '已制作但没有实际送达（试运行或总开关关着）' });
+          return { ok: false, message: '试运行，未实际送达', dryRun: true };
+        }
+        if (!sent || sent.ok !== true) throw new Error((sent && sent.message) || '语音发送失败，请稍后重试');
+        try {
+          atomicJson(join(p.jobsDir, `${job.taskId}.json`), {
+            taskId: job.taskId, file: result.file, scene: norm.scene, target: norm.target,
+            title: job.title, voice: result.voice, pitch: result.pitch, at: now(),
+          });
+        } catch { /* 重发记录非必需 */ }
+        pushHistory({
+          taskId: job.taskId, title: job.title, voice: result.voice, pitch: result.pitch,
+          ok: true, cached: Boolean(result.cached), message: result.cached ? '用了缓存，已发语音' : '做好了，已发语音',
+        });
+        return { ok: true, taskId: job.taskId };
+      } catch (e) {
+        const why = explain(e);
+        pushHistory({ taskId: job.taskId, title: job.title || job.song, ok: false, message: why });
+        noticeFail(job, why);
+        return { ok: false, message: why };
+      }
+    };
+  }
+
+  function status() {
+    const c = cfg();
+    const eng = pickEngine(c);
+    let probe = { ready: false, parts: {}, message: '' };
+    try { probe = eng.probe(rootOf(c)) || probe; } catch (e) { probe = { ready: false, parts: {}, message: (e && e.message) || String(e) }; }
+    let voices = [];
+    try { voices = eng.voices(rootOf(c)) || []; } catch { /* 音色目录不存在当空 */ }
+    const st = queue.status();
+    return {
+      ready: Boolean(probe.ready),
+      engine: eng.id || c.engine,
+      parts: probe.parts || {},
+      voices: voices.map((v) => ({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) })),
+      current: st.current || null,
+      queue: st.queue || [],
+      history: history.slice(0, 10),
+      message: probe.ready ? '可以点歌了' : (probe.message || '翻唱环境还没装好，请在面板点「一键安装」'),
+    };
+  }
+
+  async function refreshStatus() {
+    return status();
+  }
+
+  async function request(input = {}, permitted = () => true) {
+    try {
+      if (permitted === false || (typeof permitted === 'function' && !permitted(input))) {
+        return { ok: false, message: '没有点歌权限，这次没接下' };
+      }
+      const chatId = String(input.chatId || '').trim();
+      if (!chatId) return { ok: false, message: '缺少 chatId：翻唱做好后要发回这个会话，请从当前聊天重新点歌' };
+      const c = cfg();
+      const eng = pickEngine(c);
+      let probe;
+      try { probe = eng.probe(rootOf(c)); } catch (e) { probe = { ready: false, message: (e && e.message) || String(e) }; }
+      if (!probe || !probe.ready) return { ok: false, message: `翻唱环境还没装好：${(probe && probe.message) || '请先点「一键安装」'}` };
+      if (!input.song && !input.songId && !input.file) return { ok: false, message: '要说唱哪首歌（歌名或搜索结果 id）' };
+      const v = segment.validateSongClip({ startSec: input.startSec, durationSec: input.durationSec }, Number(c.maxVoiceSec || 120));
+      if (!v.ok) return { ok: false, message: v.message };
+      if (queue.length() >= 5) return { ok: false, message: '排队的歌太多了，等会儿再点' };
+
+      const taskId = `s${Date.now().toString(36)}${randomUUID().slice(0, 6)}`;
+      const job = {
+        taskId, song: input.song, songId: input.songId, file: input.file,
+        chatId, pitch: input.pitch, acapella: Boolean(input.acapella),
+        clip: v.clip, title: input.song || basename(String(input.file || '')),
+      };
+      const q = queue.push({
+        taskId, title: job.title, chatId, run: makeRun(job),
+        workDir: join(p.cacheDir, `w-${taskId}`),
+      });
+      if (!q.ok) return q;
+      const ahead = queue.length();
+      return {
+        ok: true, taskId,
+        message: `已接下「${job.title}」${ahead ? `，前面还有 ${ahead} 首` : ''}。做好会发语音到这个会话，稍等一下。`,
+      };
+    } catch (e) {
+      return { ok: false, message: `点歌没接下：${(e && e.message) || String(e)}` };
+    }
+  }
+
+  return {
+    status,
+    refreshStatus,
+    request,
+    voices() {
+      const c = cfg();
+      return (pickEngine(c).voices(rootOf(c)) || []).map((v) => ({ ...v }));
+    },
+    importModels(filename, buf) {
+      try {
+        const c = cfg();
+        const eng = pickEngine(c);
+        const name = String(filename || '');
+        const targetDir = /\.(ckpt|onnx)$/i.test(name)
+          ? join(dir, 'separator-models')
+          : (eng.engine === 'svc' ? p.svcVoicesDir : p.rvcVoicesDir);
+        ensureDir(targetDir);
+        return eng.importVoice(targetDir, name, buf);
+      } catch (e) {
+        return { ok: false, added: [], message: `音色导入失败：${(e && e.message) || String(e)}` };
+      }
+    },
+    deleteVoice(id, engId) {
+      try {
+        const c = cfg();
+        const eng = engId ? (engId === 'svc' ? engines['svc-ddsp'] : engines['rvc-applio']) : pickEngine(c);
+        const targetDir = eng.engine === 'svc' ? p.svcVoicesDir : p.rvcVoicesDir;
+        const safe = basename(String(id || ''));
+        if (!safe || safe === '.' || safe === '..') return { ok: false, message: '音色 id 不合法' };
+        let removed = 0;
+        for (const f of readdirSync(targetDir)) {
+          if (f === safe || f.startsWith(`${safe}.`)) { rmSync(join(targetDir, f)); removed++; }
+        }
+        return removed ? { ok: true, message: `删掉了 ${removed} 个音色文件` } : { ok: false, message: '没找到这个音色' };
+      } catch (e) {
+        return { ok: false, message: `音色删除失败：${(e && e.message) || String(e)}` };
+      }
+    },
+    async search(q) {
+      try { return await netease.searchSongs(String(q || ''), { cookie: cfg().neteaseCookie, limit: 8 }) || []; }
+      catch (e) { return []; }
+    },
+    async account() {
+      try { return await netease.account(cfg().neteaseCookie); }
+      catch (e) { return { ok: false, message: (e && e.message) || String(e) }; }
+    },
+    async resend(taskId) {
+      try {
+        const snap = readJson(join(p.jobsDir, `${basename(String(taskId || ''))}.json`), null);
+        if (!snap || !snap.file || !existsSync(snap.file)) return { ok: false, message: '这个任务的成品不在了，请重新点歌' };
+        const sent = await delivery.sendVoice({ file: snap.file, scene: snap.scene, target: snap.target });
+        if (sent && sent.dryRun === true) return { ok: false, message: '试运行，没有实际重发' };
+        if (!sent || sent.ok !== true) return { ok: false, message: (sent && sent.message) || '重发失败' };
+        return { ok: true, message: '已重新发送', id: sent.id };
+      } catch (e) {
+        return { ok: false, message: `重发失败：${(e && e.message) || String(e)}` };
+      }
+    },
+    dispose() {
+      disposed = true;
+      try { queue.dispose(); } catch { /* 已停 */ }
+    },
+  };
+  void disposed;
 }
