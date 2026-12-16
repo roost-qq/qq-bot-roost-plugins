@@ -4,7 +4,7 @@
   "id": "douyin",
   "serverName": "douyin",
   "name": "刷抖音",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "用专用浏览器刷抖音：看推荐、点赞评论，把好玩的视频分享给主人，也能看别人发来的抖音链接。",
   "usage": "别人发抖音链接时看视频用 watch；主人让去刷抖音用 browse（要几分钟，刷完会回报）；查刚看过什么用 recent；主人明确要求时才用 like/comment/share_owner/send_dm。点赞评论分享都默认仅主人可用。",
   "transport": "stdio",
@@ -24,6 +24,12 @@
       "label": "试运行",
       "description": "照常看视频，但不真的点赞、评论、分享或发私信。",
       "default": true
+    },
+    "useSubscriptionCenter": {
+      "type": "boolean",
+      "label": "走订阅中心播报（原文直发）",
+      "description": "开＝QQ 分享改由宿主订阅中心原文直发「她的话 + 链接」：不跑模型、不过审批、没有免打扰和每日额度；中心只能发文本，卡片会降级为文字 + 链接。需宿主支持订阅中心，并在更新后确认 subscriptions:write 权限；试运行、没选 QQ/两边都发或没开 QQ 侧时不生效；关掉即回旧推送。",
+      "default": false
     },
     "ownerName": {
       "type": "string",
@@ -317,6 +323,7 @@
         "awakeFrom",
         "awakeTo",
         "shareTo",
+        "useSubscriptionCenter",
         "shareBias",
         "ownerDm",
         "dmPollMinutes",
@@ -417,6 +424,7 @@
     "state:read",
     "proactive:write",
     "agent:write",
-    "message:write"
+    "message:write",
+    "subscriptions:write"
   ]
 }

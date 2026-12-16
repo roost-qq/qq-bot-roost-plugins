@@ -43,7 +43,24 @@ const emptyState = () => ({
   lastCommentCheck: 0,
 })
 
-export function createDouyin({ getConfig, getSettings, setOwner, hub, memory, log, site: injected, browser: injectedBrowser, proactive, now = Date.now, wait } = {}) {
+/**
+ * 判 `proactive.submit` 的结果：`'sent'`（已确认/已受理发出）、`'accepted'`
+ *（进了账本但没发出，例如 dropped；不得再直发，否则重复）、`'retry'`（没受理，
+ * 可走一次不经过 proactive 的直发兜底）。
+ *
+ * 真宿主（lib/proactive.mjs）返回 `{ ok, id, delivery, retry }`，ok:true 即受理；
+ * 既有测试 / 旧宿主用 `{ deliveryId, state }` 形状，这里兼容两者，避免旧用例变红。
+ */
+function proactiveOutcome(r) {
+  if (!r || typeof r !== 'object') return 'retry'
+  if (typeof r.ok === 'boolean') return r.ok ? 'sent' : 'retry'
+  if (r.deliveryId !== null && r.deliveryId !== undefined) {
+    return ['sent', 'sending', 'pending'].includes(String(r.state || '')) ? 'sent' : 'accepted'
+  }
+  return 'retry'
+}
+
+export function createDouyin({ getConfig, getSettings, setOwner, hub, memory, log, site: injected, browser: injectedBrowser, proactive, center = null, now = Date.now, wait } = {}) {
   const cfg = () => getConfig().douyin
   // 模块自己的设置（config.ext.douyin）：面板自动表单存的就是这里。旧宿主没有 api.settings 时用默认值。
   const shareTextOptions = () => normalizeShareTextOptions(getSettings?.() || {})
@@ -91,17 +108,53 @@ export function createDouyin({ getConfig, getSettings, setOwner, hub, memory, lo
   /**
    * 往主人 QQ 私聊发一条（本模块主动发起的，属于出站治理范围的「后台任务」）。
    *
-   * 传了 `card` 就先发官方图文卡片（`msg_type=8`）：治理素材通道只收文字、
-   * 塞不进卡片，所以这条路直发 `msg.send`；卡片失败再退回文字，顺序不能反
-   * ——先发文字就成了「一条链接 + 一张卡」两条重复消息。
+   * 订阅中心分支（仅 `douyin:share:*` 且开关打开、自检 active、非试运行）：
+   * 只 publish 原文播报，不碰卡片 / proactive / hub.sendText；失败也**绝不回落**
+   * 旧路径（中心可能已经发出，回落会双发）。
+   *
+   * 旧路径：传了 `card` 就先发官方图文卡片（`msg_type=8`）：治理素材通道只收
+   * 文字、塞不进卡片，所以直发 `msg.send`；卡片失败再退回文字（`proactive.submit`
+   * 只投一次，不被受理时也只直发一次——修掉以前「先 submit 再经 hub.sendText
+   * 又 submit 一次」的双投缺陷）。
+   *
+   * `centerText` 是给订阅中心的文案（她的话 + 链接的 `text2`）；旧卡片路径仍用 `text`。
    */
-  async function sendOwnerQQ(to, text, itemId, logTag, card) {
+  async function sendOwnerQQ(to, text, itemId, logTag, card, centerText = '') {
+    const g = getConfig()
+    if (g.useSubscriptionCenter === true && String(itemId || '').startsWith('douyin:share:')
+      && center && center.state?.() === 'active' && !g.dryRun) {
+      const awemeId = String(itemId).slice('douyin:share:'.length)
+      const payload = centerText || text
+      let r = null
+      try {
+        r = await center.publishShare({ awemeId, text: payload })
+      } catch (error) {
+        r = { ok: false, why: error?.message }
+      }
+      if (r?.status === 403) {
+        let again = typeof center.reRegister === 'function'
+        if (again) {
+          try { again = (await center.reRegister()) !== false } catch { again = false }
+        }
+        if (again) {
+          try {
+            r = await center.publishShare({ awemeId, text: payload })
+          } catch (error) {
+            r = { ok: false, why: error?.message }
+          }
+        }
+      }
+      if (r?.ok === true) return true
+      log.warn(`${logTag}经订阅中心投递失败（${r?.why || r?.status || '未知原因'}），不回落旧路径`)
+      return false
+    }
+
     /**
      * 有卡片就先发卡片：治理素材通道只收文字，塞不进卡片，所以这里走
      * `msg.send`（不经模型）。发不出去（封面过期 / 框架报错）再退回文字，
      * 顺序不能反 —— 先发文字就成了「一条链接 + 一张卡」两条重复消息。
      */
-    if (card && !getConfig().dryRun && hub.sendCard) {
+    if (card && !g.dryRun && hub.sendCard) {
       try {
         const r = await hub.sendCard(card, { text })
         if (r?.ok) return true
@@ -111,19 +164,34 @@ export function createDouyin({ getConfig, getSettings, setOwner, hub, memory, lo
       }
     }
     // 试运行只记日志：别把「本来要发」的东西真的提交进宿主账本（账本可能会真投递）
-    if (!getConfig().dryRun && proactive?.submit) {
+    if (!g.dryRun && proactive?.submit) {
       try {
-        const r = await proactive.submit({ itemId, to, channel: 'qq', text })
-        if (r && r.deliveryId !== null && r.deliveryId !== undefined && r.state !== 'unsupported') {
-          // 进了账本就说明已受理（sent/sending/pending）；dropped/failed/expired/uncertain 都不算发出
-          return ['sent', 'sending', 'pending'].includes(String(r.state || ''))
-        }
+        const r = await proactive.submit({
+          itemId,
+          to,
+          channel: 'qq',
+          text,
+          cause: 'douyin',
+          key: String(itemId || ''),
+          target: 'owner',
+        })
+        const outcome = proactiveOutcome(r)
+        if (outcome === 'sent') return true
+        if (outcome === 'accepted') return false
+        log.warn(`${logTag}治理面没受理（${r?.why || '未知原因'}），改直发一次`)
       } catch (error) {
-        log.warn(`${logTag}经 api.proactive 提交失败，回退直发：`, error.message)
+        log.warn(`${logTag}经 api.proactive 提交失败，改直发一次：`, error.message)
+      }
+      try {
+        // 已经问过治理面：这里只做一次不经过 proactive 的直发兜底，绝不再 submit
+        return Boolean(await hub.sendText?.(to, text, { fallbackOnly: true, itemId }))
+      } catch (error) {
+        log.warn(`${logTag}直发失败：`, error.message)
+        return false
       }
     }
     try {
-      return Boolean(await hub.sendText?.(to, text))
+      return Boolean(await hub.sendText?.(to, text, { itemId }))
     } catch (error) {
       log.warn(`${logTag}直发失败：`, error.message)
       return false
@@ -450,6 +518,7 @@ export function createDouyin({ getConfig, getSettings, setOwner, hub, memory, lo
         `douyin:share:${v.awemeId}`,
         'QQ 上分享抖音视频',
         card,
+        text2,
       )
       if (sent || g.dryRun) via.push('qq')
       else log.warn('QQ 上分享抖音视频失败：网关没有确认发送')

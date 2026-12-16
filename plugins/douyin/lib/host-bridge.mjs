@@ -20,6 +20,7 @@
 import { createProactiveClient } from './proactive.mjs';
 import { createExtMemory } from './memory.mjs';
 import { createRoostLink } from './roost-link.mjs';
+import { createSubscriptionCenter } from './subscription.mjs';
 
 /** 独立会话 ID（三种决策各一个窗口，避免互相污染上下文）。 */
 const SESSION_OF = {
@@ -49,6 +50,7 @@ export function createHostBridge(env = process.env, {
   const proactive = createProactiveClient(env, { fetchImpl });
   const extMemory = createExtMemory(env, { fetchImpl });
   const roost = createRoostLink(env, { fetchImpl });
+  const subscription = createSubscriptionCenter(env, { fetchImpl });
 
   /** 每个会话就绪状态：agent.new 是 ensure 语义，建过就不用每轮重建。 */
   const ready = new Set();
@@ -142,16 +144,24 @@ export function createHostBridge(env = process.env, {
    * QQ 私聊：先投宿主治理通道（模型写措辞、门闸额度都在宿主），
    * 被拒（unsupported）再直发。to 形如 `private:<qq>`，直发目标统一用 owner
    * ——宿主把 owner 解析成主人 openid，扩展不需要知道 it。
+   *
+   * options（可选，旧调用不传行为不变）：
+   *   · itemId：透传幂等键（同一条视频用稳定 key，不再每次 `Date.now()` 生成新 key）
+   *   · fallbackOnly：调用方已经问过治理面（没受理），这里只做一次不经过
+   *     proactive 的直发兜底，绝不二次提交治理通道。
    */
-  async function sendText(to, text) {
-    const itemId = `douyin:msg:${Date.now()}:${serial++}`;
-    const r = await proactive.submit({ cause: 'douyin', key: itemId, text: String(text || ''), target: 'owner' });
-    if (r.ok && r.delivery) return { message_id: r.id || 1 };
-    /** 试运行 / 没令牌时 proactive 会返回 ok:false；这里只做直发兜底，不绕开治理面 */
-    if (!r.ok && /治理|scope|token|没有/i.test(String(r.why || ''))) {
-      const sent = await roost.call('msg.send', { target: 'owner', content: String(text || '').slice(0, 400) });
-      if (sent.ok) return { message_id: 1 };
+  async function sendText(to, text, options = {}) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const fallbackOnly = opts.fallbackOnly === true;
+    if (!fallbackOnly) {
+      const itemId = String(opts.itemId || '').trim() || `douyin:msg:${Date.now()}:${serial++}`;
+      const r = await proactive.submit({ cause: 'douyin', key: itemId, text: String(text || ''), target: 'owner' });
+      if (r.ok && r.delivery) return { message_id: r.id || 1 };
+      /** 试运行 / 没令牌时 proactive 会返回 ok:false；这里只做直发兜底，不绕开治理面 */
+      if (r.ok || !/治理|scope|token|没有/i.test(String(r.why || ''))) return null;
     }
+    const sent = await roost.call('msg.send', { target: 'owner', content: String(text || '').slice(0, 400) });
+    if (sent.ok) return { message_id: 1 };
     return null;
   }
 
@@ -220,6 +230,7 @@ export function createHostBridge(env = process.env, {
     available: Boolean(base && token),
     proactive,
     roost,
+    subscription,
     hub: {
       runSystemTurn: systemTurn,
       sendText,

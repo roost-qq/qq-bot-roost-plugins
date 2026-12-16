@@ -95,6 +95,7 @@ export function readConfig(env = process.env) {
   return {
     enabled,
     dryRun: boolOf(raw.dryRun, true),
+    useSubscriptionCenter: boolOf(raw.useSubscriptionCenter, false),
     ownerQQ,
     ownerName: strOf(raw.ownerName, '主人', 40),
     profilePerms: perms,
