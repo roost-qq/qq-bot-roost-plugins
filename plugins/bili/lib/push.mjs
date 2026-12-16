@@ -59,6 +59,12 @@ export function materialOf(v, { withCover = false, withCard = false } = {}) {
 
 export function createPush({
   cfg, api, shots, submit, write,
+  /**
+   * `center`（0.12.0，可选）：订阅中心状态机注入，形状
+   * `{ state(), publish(v), reRegister?(), lastError?(), lastOk?() }`。
+   * 不传 = 旧行为逐字节不变（既有测试就不传）。
+   */
+  center = null,
   /** 宿主记忆（可选）：推成功记一笔，下次别推同一条、聊天里也能回忆 */
   memory = null,
   log = () => {}, now = () => Date.now(),
@@ -68,6 +74,8 @@ export function createPush({
   let writes = 0;
   const seen = new Set();
   let last = { at: 0, reason: '', picked: 0, delivered: 0, writes: 0, errors: [] };
+  /** 最近一次中心发布的结果（给 `state().center` 看） */
+  let centerLast = { error: '', ok: null };
 
   function roll() {
     const d = dayOf(now());
@@ -114,13 +122,83 @@ export function createPush({
     }
   }
 
-  async function deliver(v, reason) {
-    /** 分享默认发图文卡片：素材里带拼好的卡片标记，模型原样写出去就是一条卡片 */
-    let text = materialOf(v, { withCover: Boolean(cfg?.pushCover), withCard: true });
-    const shot = await maybeShot(v);
-    if (shot) {
-      text += `\n（顺手截了一张画面：${shot}。想直接发这张图就原样写 <<image-alone: ${shot}>>，不想发就别提它。）`;
+  /** 推成功记一笔「推过什么」（旧路径与订阅中心共用同一口径） */
+  function rememberPush(v, n) {
+    if (!memory?.available) return;
+    const title = String(v?.title ?? '').slice(0, 60);
+    const who = String(v?.author ?? '').slice(0, 30);
+    void memory
+      .remember(`刷 B 站时推过《${title}》（UP：${who || '?'}，${String(v?.bvid ?? '')}），${n} 条`)
+      .catch(() => {});
+  }
+
+  /** 订阅中心当前状态（'off' | 'unavailable' | 'active'）；没注入或读失败一律 'off' */
+  function centerStatus() {
+    if (!center) return 'off';
+    try {
+      if (typeof center.state === 'function') return String(center.state() || 'off');
+      if (typeof center.state === 'string') return center.state;
+      if (typeof center.active === 'boolean') return center.active ? 'active' : 'off';
+    } catch { /* 状态读取异常按不可用处理 */ }
+    return 'off';
+  }
+
+  const whyOf = (r) => String(r?.why || r?.message || (r?.status ? `HTTP ${r.status}` : '发送失败')).slice(0, 200);
+
+  /**
+   * 订阅中心路径（0.12.0）：**一次事件只发一条 publish**，无论结果如何都**不调**
+   * `submit.submit`——中心 `publish` 超时/5xx 时可能已经发出去了，再回落旧素材
+   * 通道会双发（两套去重账本互不相认）。
+   *
+   * - 额度：与旧路径共用 `pushed` / `pushDailyLimit`（一条事件计 1）。
+   * - 403（宿主重启后 owners 内存清空 / 来源丢失）：`reRegister()` 成功后用同一
+   *   个 key 重试 publish 1 次（中心台账按 key 幂等）；重注册失败就记 errors 丢掉。
+   * - 不截帧（`maybeShot` 跳过）：中心只发 `content.text`，截图路径写进去没意义。
+   */
+  async function deliverCenter(v, reason) {
+    const errors = [];
+    let n = 0;
+    const limit = Math.max(1, Number(cfg?.pushDailyLimit) || 20);
+    if (pushed >= limit) {
+      errors.push('今日推送额度用完了');
+      return { delivered: 0, errors };
     }
+    let r;
+    try { r = await center.publish(v); } catch (e) { r = { ok: false, why: String(e?.message ?? e) }; }
+    let lastWhy = '';
+    if (r?.ok) {
+      n = 1;
+    } else if (Number(r?.status) === 403 && typeof center?.reRegister === 'function') {
+      let again = false;
+      try { again = Boolean(await center.reRegister()); } catch { again = false; }
+      if (again) {
+        let r2;
+        try { r2 = await center.publish(v); } catch (e) { r2 = { ok: false, why: String(e?.message ?? e) }; }
+        if (r2?.ok) n = 1;
+        else {
+          lastWhy = whyOf(r2);
+          errors.push(`订阅中心：${lastWhy}`);
+        }
+      } else {
+        lastWhy = `${whyOf(r)}（重新注册失败）`;
+        errors.push(`订阅中心：${lastWhy}`);
+      }
+    } else {
+      lastWhy = whyOf(r);
+      errors.push(`订阅中心：${lastWhy}`);
+    }
+    if (n) {
+      pushed += 1;
+      centerLast = { error: '', ok: true };
+      log(`订阅中心播报《${v?.title}》：已投递（${reason}）`);
+      rememberPush(v, n);
+    } else {
+      centerLast = { error: lastWhy || '订阅中心发送失败', ok: false };
+    }
+    return { delivered: n, errors };
+  }
+
+  async function deliver(v, reason) {
     const targets = [];
     if (cfg?.pushOwner) targets.push({ target: 'owner', approve: false });
     /**
@@ -140,6 +218,22 @@ export function createPush({
           approve: Boolean(cfg?.pushApproval),
         });
       }
+    }
+    /**
+     * 每事件只判定一次走哪条路：开关开 **且** 自检 active 才进订阅中心；
+     * 其余（开关关 / 没 scope / 旧宿主 / 审批互斥 / 没目标 / 注册失败）走旧素材通道。
+     */
+    const centerActive = cfg?.useSubscriptionCenter === true && centerStatus() === 'active';
+    if (centerActive) {
+      if (!targets.length) return { delivered: 0, why: '没开任何推送开关' };
+      return deliverCenter(v, reason);
+    }
+
+    /** 分享默认发图文卡片：素材里带拼好的卡片标记，模型原样写出去就是一条卡片 */
+    let text = materialOf(v, { withCover: Boolean(cfg?.pushCover), withCard: true });
+    const shot = await maybeShot(v);
+    if (shot) {
+      text += `\n（顺手截了一张画面：${shot}。想直接发这张图就原样写 <<image-alone: ${shot}>>，不想发就别提它。）`;
     }
     if (!targets.length) return { delivered: 0, why: '没开任何推送开关' };
     if (!submit?.available) return { delivered: 0, why: '宿主素材通道不可用（没令牌或没地址）' };
@@ -172,13 +266,7 @@ export function createPush({
        * 记了会变成「她记得推过、其实主人没看到」。
        * 写不进去不影响这次推送（宿主可能没给 memory:write 的 scope）。
        */
-      if (memory?.available) {
-        const title = String(v?.title ?? '').slice(0, 60);
-        const who = String(v?.author ?? '').slice(0, 30);
-        void memory
-          .remember(`刷 B 站时推过《${title}》（UP：${who || '?'}，${String(v?.bvid ?? '')}），${n} 条`)
-          .catch(() => {});
-      }
+      rememberPush(v, n);
     }
     return { delivered: n, errors };
   }
@@ -283,8 +371,10 @@ export function createPush({
       channel: Boolean(submit?.available),
       today: { pushed, writes, pushLimit: Number(cfg?.pushDailyLimit) || 20, writeLimit: Number(cfg?.writeDailyLimit) || 10 },
       last,
+      /** 0.12.0：订阅中心状态（旧字段原样保留） */
+      center: { status: centerStatus(), lastError: centerLast.error, lastOk: centerLast.ok },
     };
   }
 
-  return { onFresh, pushOne, state, pick, materialOf, fillTemplate, _reset: () => { pushed = 0; writes = 0; seen.clear(); last = { at: 0, reason: '', picked: 0, delivered: 0, writes: 0, errors: [] }; } };
+  return { onFresh, pushOne, state, pick, materialOf, fillTemplate, _reset: () => { pushed = 0; writes = 0; seen.clear(); centerLast = { error: '', ok: null }; last = { at: 0, reason: '', picked: 0, delivered: 0, writes: 0, errors: [] }; } };
 }
