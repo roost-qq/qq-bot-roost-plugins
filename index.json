@@ -436,7 +436,7 @@
     {
       "id": "media-parser",
       "name": "流媒体聚合解析",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "description": "自动解析分享链接，支持B站与抖音互动通知、B站/小黑盒/抖音私信提醒",
       "tags": [
         "视频",
@@ -445,8 +445,8 @@
       "frameworkVersion": ">=1.1.5",
       "runtime": "node",
       "path": "plugins/media-parser",
-      "sha256": "1fda34d06e4073381226f8d2bd849656ab1f793b3dd375159e3d4ce8eeb78e91",
-      "sha256_v2": "24749e1d28b80eca2decd809e4f7dbe98a4b1790199c5149db9f31992fc6278f",
+      "sha256": "96c9a45c2002c0f7e01cdd7ba37c310a9ad6d96d643e65bd51643c6f7c4f91bd",
+      "sha256_v2": "b6ac8291a9ea612369be4a95f1a72e944bc6402add31d603f68f5ed826ed03bf",
       "verified": "official",
       "commands": [],
       "category": "媒体与内容"

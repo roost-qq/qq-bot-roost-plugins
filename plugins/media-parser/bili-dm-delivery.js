@@ -3,6 +3,7 @@ import {
   BiliDmStoreError, MAX_NOTIFICATIONS, makeRequestId, makeSegmentKey,
 } from './bili-dm-store.js';
 import { shortMessageId } from './bili-dm-content.js';
+import { plainTextOf, resolveSubscriptionCenter } from './subscription-center.js';
 
 export const DM_TEXT_LIMIT = 1500;
 export const PASSIVE_C2C_BUDGET = 4;
@@ -431,6 +432,22 @@ async function classify(ctx, requestId, returned, error) {
   return classifyReturned(returned);
 }
 
+async function dispatchViaCenter(ctx, center, { feature, body, requestId, destination, singleSegment }) {
+  const hub = resolveSubscriptionCenter(center, ctx);
+  if (!hub || !hub.wantsPublish({ body, singleSegment })) return null;
+  const result = await hub.publish({
+    feature,
+    key: requestId,
+    text: plainTextOf(body),
+    source: {
+      type: destination.kind === 'group' ? 'group' : 'private',
+      id: destination.target,
+    },
+  });
+  const ok = result?.ok === true;
+  return { state: ok ? 'sent' : 'failed', returned: { ok } };
+}
+
 function maskTarget(target) {
   const value = String(target || '');
   if (!value) return '';
@@ -460,7 +477,7 @@ function retryAt(attempts, now) {
 }
 
 export function createBiliDmDelivery({
-  store, ctx, now = () => Date.now(), maxMessages = MAX_MESSAGES_PER_PUMP,
+  store, ctx, now = () => Date.now(), maxMessages = MAX_MESSAGES_PER_PUMP, center = null,
 } = {}) {
   if (!store || typeof store.transaction !== 'function' || typeof store.read !== 'function') {
     throw new TypeError('createBiliDmDelivery requires a Bili DM store');
@@ -693,13 +710,23 @@ export function createBiliDmDelivery({
     const snapshot = store.read((state) => {
       const account = state.accounts[uid];
       const segment = account?.segments?.[segmentKey];
+      const messageKey = segment?.messageKey;
+      const segmentCount = messageKey
+        ? Object.values(account?.segments || {}).filter((item) => item
+          && item.messageKey === messageKey
+          && item.state !== 'superseded'
+          && item.target === segment.target
+          && item.bindingVersion === segment.bindingVersion
+          && segmentKind(item) === segmentKind(segment)).length
+        : 0;
       return {
         destination: bindingDestination(state.binding),
         uid: state.currentUid || '',
         segment: segment ? JSON.parse(JSON.stringify(segment)) : null,
+        segmentCount,
       };
     });
-    const { destination, segment } = snapshot;
+    const { destination, segment, segmentCount } = snapshot;
     if (!segment || !destination.target) return { state: 'skipped' };
     if (snapshot.uid !== uid || segment.target !== destination.target
       || segment.bindingVersion !== destination.version
@@ -770,15 +797,28 @@ export function createBiliDmDelivery({
 
     let returned;
     let thrown = null;
-    try {
-      returned = await ctx.push(destination.target, prepared.body, {
-        kind: destination.kind,
-        requestId: prepared.requestId,
-      });
-    } catch (error) {
-      thrown = error;
+    let state;
+    const viaCenter = await dispatchViaCenter(ctx, center, {
+      feature: 'bili_dm',
+      body: prepared.body,
+      requestId: prepared.requestId,
+      destination,
+      singleSegment: segmentCount === 1,
+    });
+    if (viaCenter) {
+      returned = viaCenter.returned;
+      state = viaCenter.state;
+    } else {
+      try {
+        returned = await ctx.push(destination.target, prepared.body, {
+          kind: destination.kind,
+          requestId: prepared.requestId,
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      state = await classify(ctx, prepared.requestId, returned, thrown);
     }
-    const state = await classify(ctx, prepared.requestId, returned, thrown);
     const updatedAt = now();
     const commit = (draft) => {
       const account = draft.accounts[uid];
@@ -999,15 +1039,28 @@ export function createBiliDmDelivery({
     }
     let returned;
     let thrown = null;
-    try {
-      returned = await ctx.push(destination.target, prepared.body, {
-        kind: destination.kind,
-        requestId: prepared.requestId,
-      });
-    } catch (error) {
-      thrown = error;
+    let state;
+    const viaCenter = await dispatchViaCenter(ctx, center, {
+      feature: 'bili_dm',
+      body: prepared.body,
+      requestId: prepared.requestId,
+      destination,
+      singleSegment: true,
+    });
+    if (viaCenter) {
+      returned = viaCenter.returned;
+      state = viaCenter.state;
+    } else {
+      try {
+        returned = await ctx.push(destination.target, prepared.body, {
+          kind: destination.kind,
+          requestId: prepared.requestId,
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      state = await classify(ctx, prepared.requestId, returned, thrown);
     }
-    const state = await classify(ctx, prepared.requestId, returned, thrown);
     const updatedAt = now();
     const commit = (draft) => {
       const current = (Array.isArray(draft.notifications) ? draft.notifications : [])

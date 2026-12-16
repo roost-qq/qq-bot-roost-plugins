@@ -276,7 +276,7 @@ async function fixture(t, { douyinFactory = null, xhhFactory = null } = {}) {
 }
 
 test('Douyin is registered as a verified stream provider alongside prior providers', () => {
-  assert.equal(VERSION, '0.7.0');
+  assert.equal(VERSION, '0.8.0');
   assert.deepEqual([...PRIVATE_MESSAGE_PROVIDER_IDS], ['bilibili', 'xiaoheihe', 'douyin']);
   for (const alias of ['douyin', 'dy', '抖音']) {
     assert.equal(resolvePrivateMessageProvider(alias).id, 'douyin');
