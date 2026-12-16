@@ -5,6 +5,7 @@ import {
 import {
   buildDouyinSegmentBodies, DY_HEADER_LABEL, DY_VIEW_LABEL, DY_VIEW_PAGE_SIZE,
 } from './douyin-dm-content.js';
+import { plainTextOf, resolveSubscriptionCenter } from './subscription-center.js';
 
 export const DY_DELIVERY_TEXT_LIMIT = 1500;
 export const DY_DELIVERY_VIEW_PAGE_SIZE = DY_VIEW_PAGE_SIZE;
@@ -180,6 +181,22 @@ async function classify(ctx, requestId, returned, error) {
   return classifyReturned(returned);
 }
 
+async function dispatchViaCenter(ctx, center, { feature, body, requestId, destination, singleSegment }) {
+  const hub = resolveSubscriptionCenter(center, ctx);
+  if (!hub || !hub.wantsPublish({ body, singleSegment })) return null;
+  const result = await hub.publish({
+    feature,
+    key: requestId,
+    text: plainTextOf(body),
+    source: {
+      type: destination.kind === 'group' ? 'group' : 'private',
+      id: destination.target,
+    },
+  });
+  const ok = result?.ok === true;
+  return { state: ok ? 'sent' : 'failed', returned: { ok } };
+}
+
 function storedErrorCode(state, returned) {
   if (state === 'sent') return '';
   if (returned?.dry === true) return 'dry';
@@ -222,6 +239,7 @@ function normalizeQuota(value) {
 export function createDouyinDmDelivery({
   store, ctx, reserveSend, rateInfo = null, now = () => Date.now(),
   maxMessages = DY_MAX_MESSAGES_PER_PUMP, isActive = () => true, onEvent = null,
+  center = null,
 } = {}) {
   if (!store || typeof store.transaction !== 'function' || typeof store.read !== 'function') {
     throw new TypeError('createDouyinDmDelivery requires a Douyin DM store');
@@ -555,15 +573,28 @@ export function createDouyinDmDelivery({
     }
     let returned;
     let thrown = null;
-    try {
-      returned = await ctx.push(destination.target, prepared.body, {
-        kind: destination.kind,
-        requestId: prepared.requestId,
-      });
-    } catch (error) {
-      thrown = error;
+    let state;
+    const viaCenter = await dispatchViaCenter(ctx, center, {
+      feature: 'douyin_dm',
+      body: prepared.body,
+      requestId: prepared.requestId,
+      destination,
+      singleSegment: Number(segment.total || 1) <= 1,
+    });
+    if (viaCenter) {
+      returned = viaCenter.returned;
+      state = viaCenter.state;
+    } else {
+      try {
+        returned = await ctx.push(destination.target, prepared.body, {
+          kind: destination.kind,
+          requestId: prepared.requestId,
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      state = await classify(ctx, prepared.requestId, returned, thrown);
     }
-    const state = await classify(ctx, prepared.requestId, returned, thrown);
     const updatedAt = now();
     const commit = (draft) => {
       const account = draft.accounts[partition];
@@ -1032,14 +1063,27 @@ export function createDouyinDmDelivery({
         + `编号：DY-TEST-${shortDyMessageId(requestId)}\n这条测试不会读取或转发任何真实私信内容。`;
       let returned;
       let thrown = null;
-      try {
-        returned = await ctx.push(destination.target, body, {
-          kind: destination.kind, requestId,
-        });
-      } catch (error) {
-        thrown = error;
+      let state;
+      const viaCenter = await dispatchViaCenter(ctx, center, {
+        feature: 'douyin_dm',
+        body,
+        requestId,
+        destination,
+        singleSegment: true,
+      });
+      if (viaCenter) {
+        returned = viaCenter.returned;
+        state = viaCenter.state;
+      } else {
+        try {
+          returned = await ctx.push(destination.target, body, {
+            kind: destination.kind, requestId,
+          });
+        } catch (error) {
+          thrown = error;
+        }
+        state = await classify(ctx, requestId, returned, thrown);
       }
-      const state = await classify(ctx, requestId, returned, thrown);
       return { ok: state === 'sent', sent: state === 'sent' ? 1 : 0, state, dm: status() };
     });
   }

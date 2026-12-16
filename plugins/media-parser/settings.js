@@ -37,6 +37,7 @@ export const DEFAULTS = Object.freeze({
   douyinLikeNotifyEnabled: false, douyinReplyNotifyEnabled: false, douyinFollowNotifyEnabled: false,
   douyinInteractionPollSeconds: 300, douyinFollowerPollSeconds: 600,
   douyinDmEnabled: false, douyinDmRecoveryIntervalSeconds: 300, douyinDmNodePath: '',
+  useSubscriptionCenter: false,
 });
 
 const NUMBERS = {

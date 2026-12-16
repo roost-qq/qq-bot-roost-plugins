@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { renderInteraction, safeInteractionLink } from './bili-interaction-content.js';
+import { plainTextOf, resolveSubscriptionCenter } from './subscription-center.js';
 
 export const BI_DELIVERY_TEXT_LIMIT = 1500;
 export const BI_DELIVERY_VIEW_PAGE_SIZE = 1;
@@ -208,6 +209,22 @@ async function classify(ctx, requestId, returned, error) {
   return error ? classifyError(error) : classifyReturned(returned);
 }
 
+async function dispatchViaCenter(ctx, center, { feature, body, requestId, destination, singleSegment }) {
+  const hub = resolveSubscriptionCenter(center, ctx);
+  if (!hub || !hub.wantsPublish({ body, singleSegment })) return null;
+  const result = await hub.publish({
+    feature,
+    key: requestId,
+    text: plainTextOf(body),
+    source: {
+      type: destination.kind === 'group' ? 'group' : 'private',
+      id: destination.target,
+    },
+  });
+  const ok = result?.ok === true;
+  return { state: ok ? 'sent' : 'failed', returned: { ok } };
+}
+
 function retryAt(attempts, at) {
   const level = Math.max(0, Math.min(5, Number(attempts) - 1));
   return at + Math.min(30 * 60_000, BI_FAILED_BACKOFF_MS * (2 ** level));
@@ -336,6 +353,7 @@ export function createBiliInteractionDelivery({
   isActive = () => true,
   now = () => Date.now(),
   profile = {},
+  center = null,
 } = {}) {
   const SHORT_ID_RE = new RegExp(`^(?:${profile.shortPrefix || 'BI'}-)?([0-9A-F]{12})$`, 'i');
   const makeRequestId = (input) => defaultMakeRequestId({ ...input, namespace: profile.namespace || 'bi-interaction' });
@@ -846,7 +864,11 @@ export function createBiliInteractionDelivery({
         currentSegment.updatedAt = at;
         recomputeBatchAndEvents(batch, at);
         syncEventBatchState(account, batch, at);
-        return { body: currentSegment.body, requestId: currentSegment.requestId };
+        return {
+          body: currentSegment.body,
+          requestId: currentSegment.requestId,
+          singleSegment: batchSegments(batch).length <= 1,
+        };
       }, { guard });
     } catch (error) {
       return { state: 'stale', reasonCode: errorReason(error) };
@@ -858,15 +880,28 @@ export function createBiliInteractionDelivery({
     }
     let returned;
     let error = null;
-    try {
-      returned = await ctx.push(destination.target, prepared.body, {
-        kind: destination.kind,
-        requestId: prepared.requestId,
-      });
-    } catch (value) {
-      error = value;
+    let state;
+    const viaCenter = await dispatchViaCenter(ctx, center, {
+      feature: 'bili_interaction',
+      body: prepared.body,
+      requestId: prepared.requestId,
+      destination,
+      singleSegment: prepared.singleSegment === true,
+    });
+    if (viaCenter) {
+      returned = viaCenter.returned;
+      state = viaCenter.state;
+    } else {
+      try {
+        returned = await ctx.push(destination.target, prepared.body, {
+          kind: destination.kind,
+          requestId: prepared.requestId,
+        });
+      } catch (value) {
+        error = value;
+      }
+      state = await classify(ctx, prepared.requestId, returned, error);
     }
-    const state = await classify(ctx, prepared.requestId, returned, error);
     await commitBatchSegment({
       uid,
       batchKey,
@@ -1461,15 +1496,28 @@ export function createBiliInteractionDelivery({
         + `编号：${profile.shortPrefix || 'BI'}-TEST-${stableHash([requestId], 12).toUpperCase()}`;
       let returned;
       let error = null;
-      try {
-        returned = await ctx.push(destination.target, body, {
-          kind: destination.kind,
-          requestId,
-        });
-      } catch (value) {
-        error = value;
+      let resultState;
+      const viaCenter = await dispatchViaCenter(ctx, center, {
+        feature: 'bili_interaction',
+        body,
+        requestId,
+        destination,
+        singleSegment: true,
+      });
+      if (viaCenter) {
+        returned = viaCenter.returned;
+        resultState = viaCenter.state;
+      } else {
+        try {
+          returned = await ctx.push(destination.target, body, {
+            kind: destination.kind,
+            requestId,
+          });
+        } catch (value) {
+          error = value;
+        }
+        resultState = await classify(ctx, requestId, returned, error);
       }
-      const resultState = await classify(ctx, requestId, returned, error);
       await saveAux('testNotifications', testKey, { requestId, state: resultState, createdAt: now() }, guard).catch(() => {});
       return {
         ok: resultState === 'sent',

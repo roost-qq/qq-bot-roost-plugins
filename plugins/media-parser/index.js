@@ -17,8 +17,11 @@ import {
 import { createPrivateMessageRequestPolicy } from './private-message-request-policy.js';
 import { ACCEPTANCE_EVENTS } from './dm-acceptance.js';
 import { attachBiliInteraction } from './bili-interaction-integration.js';
+import {
+  createSubscriptionCenter, bindSubscriptionCenter,
+} from './subscription-center.js';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 
 export function engineStatus(engine) {
   const status = typeof engine?.status === 'function' ? engine.status() : engine?.status;
@@ -65,6 +68,7 @@ const CONFIG_SCHEMA = {
   douyinDmEnabled: { type: 'boolean', default: false, label: '抖音私信提醒' },
   douyinDmRecoveryIntervalSeconds: { type: 'number', default: 300, min: 180, max: 3600, label: '抖音恢复检查间隔秒' },
   douyinDmNodePath: { type: 'text', default: '', label: '抖音 Node 运行时路径（可选）' },
+  useSubscriptionCenter: { type: 'boolean', default: false, label: '走订阅中心原文直发（不过审批与免打扰）' },
 };
 
 const DM_CONFIG_KEYS = Object.freeze([
@@ -1272,6 +1276,14 @@ function makeRuntime(ctx, state, {
     initialBarrier: previousHandoff,
     isActive: () => runtimeRef?.isActive?.() === true,
   });
+  const subscriptionCenter = createSubscriptionCenter({
+    ctx,
+    pluginId: 'media-parser',
+    log: (message) => {
+      try { ctx.logger?.warn?.(`订阅中心不可用：${message}`); } catch { /* 日志失败不影响状态机 */ }
+    },
+  });
+  bindSubscriptionCenter(ctx, subscriptionCenter);
   // A fresh facade per runtime generation. The policy's process-wide
   // coordinator still shares state, dispatch and coalesced work; closing this
   // instance drains only this generation and cannot close a successor.
@@ -1317,6 +1329,7 @@ function makeRuntime(ctx, state, {
     generation, settings, active: true, engineEnabled: true, restartRequired: false,
     previews: new Map(), operations: new Map(), boundaries: null,
     prepareError: '', unavailableLogged: false,
+    subscriptionCenter,
     dm: null, dmStore: null, dmDelivery: null, biliLogin: null,
     dmLoadError: '', dmFatal: false, dmLoading: true, dmReady: null,
     dmGroups: null, cookieUnsubscribe: null, requestPolicy,
@@ -1390,6 +1403,7 @@ function makeRuntime(ctx, state, {
         return runtime.douyin?.flush ? Promise.resolve(runtime.douyin.flush()) : undefined;
       });
       runtime.handoff = Promise.allSettled([
+        Promise.resolve().then(() => subscriptionCenter.dispose()),
         Promise.resolve().then(() => settings.flush()),
         runtime.dmStore?.flush ? Promise.resolve().then(() => runtime.dmStore.flush()) : Promise.resolve(),
         policyDrain,
@@ -1444,6 +1458,17 @@ function makeRuntime(ctx, state, {
     runtime.refresh();
     throw new Error(runtime.prepareError);
   });
+  runtime.applySubscriptionCenter = () => {
+    try {
+      return Promise.resolve(subscriptionCenter.configure(settings.current().useSubscriptionCenter === true))
+        .catch(() => {});
+    } catch {
+      return Promise.resolve();
+    }
+  };
+  runtime.subscriptionReady = runtime.ready
+    .then(() => runtime.applySubscriptionCenter())
+    .catch(() => {});
   runtime.requireDm = () => {
     if (runtime.dmLoadError) throw dmFailure(runtime.dmLoadError);
     if (!runtime.dm) throw dmFailure('DM_MODULE_UNAVAILABLE');
@@ -1452,6 +1477,7 @@ function makeRuntime(ctx, state, {
   runtime.safeDmStatus = () => buildDmStatus(runtime, settings);
   runtime.dmErrorText = (error) => dmErrorText(error, runtime);
   runtime.applyDmConfig = () => {
+    Promise.resolve(runtime.applySubscriptionCenter?.()).catch(() => {});
     try {
       if (runtime.dm && !runtime.dmFatal) runtime.dm.configChanged?.();
     } catch { /* configuration changes are reflected by the DM status */ }
@@ -2595,7 +2621,9 @@ function makeRuntime(ctx, state, {
       initialBarrier: previousHandoff,
       isActive: () => runtime.isActive(),
     });
-    const dmDelivery = modules.createBiliDmDelivery({ store, ctx });
+    const dmDelivery = modules.createBiliDmDelivery({
+      store, ctx, center: runtime.subscriptionCenter,
+    });
     const service = modules.createBiliDmService({
       settings,
       client: dmClient,
@@ -2923,7 +2951,7 @@ export function createPlugin({
   return {
     id: 'media-parser',
     name: '流媒体聚合解析',
-    version: '0.7.0',
+    version: '0.8.0',
     description: '自动解析分享链接，支持B站与抖音互动通知、B站/小黑盒/抖音私信提醒',
     shortDesc: '31 个平台入口，三平台私信提醒，B站与抖音点赞、回复及关注通知',
     tags: ['视频', '工具'],
