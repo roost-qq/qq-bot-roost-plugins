@@ -2,7 +2,7 @@
   "schema": 4,
   "repo": "roost-qq/qq-bot-roost-plugins",
   "branch": "main",
-  "updated": "2026-12-04",
+  "updated": "2026-12-16",
   "plugins": [
     {
       "id": "ai-native",
@@ -55,7 +55,7 @@
     {
       "id": "bili",
       "name": "刷 B 站",
-      "version": "0.11.11",
+      "version": "0.12.0",
       "description": "给模型一双能看 B 站的眼睛：搜视频、看榜单、读字幕与热评、看 UP 主；可填 Cookie 登录、定时刷热门、分享成官方卡片、抽帧。0.5 起「刷 B 站」页就是完整控制台：登录、27 项开关、刷新 / 刷一轮 / 查登录按钮都在页面里；可选把刷到的好视频主动推给主人 / 群，评论 / 点赞 / 弹幕默认试运行。",
       "tags": [
         "B站",
@@ -68,7 +68,7 @@
       "kind": "dsh-extension",
       "runtime": "mcp",
       "path": "plugins/bili",
-      "sha256": "ea0dec31a1fb9bea5047408f4d245c2c2127bc6c1d72e9d2d1c28d095b6223fa",
+      "sha256": "704e758ea466dacc21031a83d2812c11efc72de87ccc2db0ff04902a9d0f2097",
       "scopes": [
         "memory:write",
         "state:read",
@@ -76,10 +76,11 @@
         "agent:write",
         "message:write",
         "groups:read",
-        "host:maintenance"
+        "host:maintenance",
+        "subscriptions:write"
       ],
       "category": "媒体与内容",
-      "sha256_v2": "9f2fcb9534e5ada4d345df2d249aa28f884003d955ecf7a7e4d90ce34735d552",
+      "sha256_v2": "2afcdb128bcf4fe095cac2a989d15a927a4f58be4ca56230f7c0b140178808be",
       "ui": {
         "page": "ui/index.html",
         "runtime": "inprocess"
@@ -187,7 +188,7 @@
     {
       "id": "douyin",
       "name": "刷抖音",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "用专用浏览器刷抖音：看推荐、点赞评论，把好玩的视频分享给主人，也能看别人发来的抖音链接。",
       "tags": [
         "抖音",
@@ -204,15 +205,16 @@
         "state:read",
         "proactive:write",
         "agent:write",
-        "message:write"
+        "message:write",
+        "subscriptions:write"
       ],
       "ui": {
         "page": "ui/index.html",
         "runtime": "inprocess"
       },
       "path": "plugins/douyin",
-      "sha256": "50e761a1ce68824d3287f074a41af4c271e7b23056b5c5385bb36ffd9a66fcd9",
-      "sha256_v2": "6ef79ca007db7e5d22ff2308964516a5f48c766fbc2c3997f17afb4be82f2358",
+      "sha256": "789e13a7b15f8e2f143a9e0f7652842e05c978f1b408a5b101cf6fdc8763c2ef",
+      "sha256_v2": "3567708378119f45dbaab408155701d46478842149c280a483c46798f0e421d3",
       "category": "媒体与内容"
     },
     {

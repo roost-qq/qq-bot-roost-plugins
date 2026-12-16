@@ -33,6 +33,7 @@ import { setDataDir } from './lib/host-shim.mjs';
 import { createLoginMeta } from './lib/login-meta.mjs';
 import { createOwnerStore } from './lib/owner-store.mjs';
 import { createWorkLock } from './lib/work-lock.mjs';
+import { createCenterRunner } from './lib/subscription.mjs';
 
 /** 版本以 plugin.json 为唯一真相（避免两处漂移）。 */
 const MANIFEST = (() => {
@@ -151,6 +152,12 @@ let cfg = readConfig(process.env);
 const bridge = createHostBridge(process.env, { log });
 
 /**
+ * 订阅中心状态机：启动与配置热读后自检并注册来源。
+ * 开关默认关（useSubscriptionCenter=false）时不发任何网络请求；状态变化才 warn 一次。
+ */
+const centerRunner = createCenterRunner({ getConfig: () => cfg, center: bridge.subscription, log });
+
+/**
  * 主人的抖音号：核对结果写进宿主数据目录（不进扩展目录，避免污染插件哈希）。
  *
  * 读写逻辑在 `lib/owner-store.mjs`：面板按钮（进程内动作）也会核对主人号，
@@ -175,6 +182,11 @@ const dy = createDouyin({
   hub: bridge.hub,
   memory: bridge.memory,
   proactive: bridge.proactive,
+  center: {
+    state: () => centerRunner.state(),
+    publishShare: (x) => centerRunner.publishShare(x),
+    reRegister: () => centerRunner.reRegister(),
+  },
   log: { info: log, warn: (...a) => log(`警告：${a.join(' ')}`), debug: () => {} },
 });
 
@@ -332,6 +344,8 @@ const refreshConfig = createLiveConfig({
     wasEnabled = enabled;
     /** 开关改了，定时器跟着启停 */
     syncTimer();
+    /** 开关 / 分享目标 / 试运行变了都重查订阅中心；签名没变时 runner 自己跳过重复注册 */
+    void centerRunner.selfCheck().catch((e) => log(`订阅中心自检出错：${e?.message ?? e}`));
     try { ui.setMeta({ state: stateSnapshot() }); } catch { /* 面板数据写失败不影响动作 */ }
   },
 });
@@ -488,6 +502,8 @@ function startWork() {
 
   refreshConfig();
   syncTimer();
+  /** 启动时自检一次（refreshConfig 只在文件变了才 apply；这里保证开局也有一次状态） */
+  void centerRunner.selfCheck().catch((e) => log(`订阅中心自检出错：${e?.message ?? e}`));
   uiActions = createUiActions({
     env: process.env,
     handlers: ACTIONS,

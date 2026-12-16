@@ -150,6 +150,12 @@ export function readConfig(env = process.env) {
     pushMinPlay: intOf(raw.pushMinPlay, 100000, 0, 10_000_000),
     pushDailyLimit: intOf(raw.pushDailyLimit, 20, 1, 200),
     pushPerFeed: intOf(raw.pushPerFeed, 1, 1, 5),
+    /**
+     * 0.12.0：走宿主订阅中心原文直发（`/v1/subscriptions/*`）。
+     * **默认关**：关着时推送与旧版逐字节一致；开着且自检 active 才改走中心，
+     * 自检不可用（旧宿主 / 没 scope / 开着审批 / 没目标）自动回旧素材通道。
+     */
+    useSubscriptionCenter: boolOf(raw.useSubscriptionCenter, false),
 
     /** 顺手截几张（0 = 不截）。`autoShot` 是派生值，写动作/推送那边照旧只看它 */
     autoShotCount,

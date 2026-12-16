@@ -28,6 +28,7 @@ import { createFeed, createHostState } from './lib/feed.mjs';
 import { createSeenStore } from './lib/seen.mjs';
 import { createShots } from './lib/shots.mjs';
 import { createProactiveClient } from './lib/proactive.mjs';
+import { createSubscriptionCenter, createCenterRunner } from './lib/subscription.mjs';
 import { createRoostLink } from './lib/roost-link.mjs';
 import { createWriteApi } from './lib/write.mjs';
 import { createPush } from './lib/push.mjs';
@@ -99,6 +100,22 @@ let push = null;
 
 /** 素材通道与写动作都由宿主/配置注入，手动 `--call` 时缺令牌是正常状态 */
 const submit = createProactiveClient(process.env);
+/**
+ * 订阅中心（0.12.0）：默认关（`cfg.useSubscriptionCenter`）。
+ *
+ * runner 只依赖 `cfg`（活对象）/`center`/`log`，不依赖 push，所以先建；
+ * push 只拿到一个薄薄的转发对象。开关关 / 自检失败时 `state()` 非 active，
+ * `push.deliver` 走旧素材通道不动。
+ */
+const subCenter = createSubscriptionCenter(process.env);
+const subRunner = createCenterRunner({ cfg, center: subCenter, log });
+const pushCenter = {
+  state: () => subRunner.state(),
+  publish: (v) => subRunner.publish(v),
+  reRegister: () => subRunner.reRegister(),
+  lastError: () => subRunner.info().lastError,
+  lastOk: () => subRunner.info().lastOk,
+};
 /** 直连协议：她决定分享时发官方图文卡片，不把没链接的话丢给主动搭话模型 */
 const roostLink = createRoostLink(process.env);
 const write = createWriteApi({
@@ -132,6 +149,11 @@ const refreshConfig = createLiveConfig({
     }
     /** 刷的频率 / 总开关改了，定时器要跟着改，否则等于没生效 */
     try { feed?.syncTimer(); } catch { /* 定时器重排失败不影响当前动作 */ }
+    /**
+     * 订阅中心跟着配置走：开关、origins（推给谁）或审批互斥变了就重新注册 /
+     * 注销。runner 内部按配置签名去重、串行排队且吞错，这里放心 void。
+     */
+    void subRunner.selfCheck();
   },
 });
 
@@ -191,7 +213,7 @@ const shots = createShots({
 
 /** 宿主记忆：推成功记一笔，下次别推同一条（写不进去不影响推送） */
 const memory = createExtMemory(process.env);
-push = createPush({ cfg, api, shots, submit, write, memory, log });
+push = createPush({ cfg, api, shots, submit, write, memory, log, center: pushCenter });
 /** `write` 直通给模型：它在对话里写的评论/点赞不该再套模板 */
 box = createToolbox({ api, log, config: cfg, feed, shots, push, write, pending });
 
@@ -531,6 +553,8 @@ function serve() {
   // 宿主关掉管道时别抛 EPIPE 栈。
   process.stdout.on('error', () => process.exit(0));
   refreshConfig();
+  /** 启动自检一次（配置没变时 `refreshConfig` 不会回调 apply，这里必须补一发） */
+  void subRunner.selfCheck();
   if (feed.enabled) feed.start();
   /** 面板按钮的轮询：没有宿主地址/令牌时（手动 --call）自动不启动 */
   if (uiActions.start()) log('面板动作通道已接上（每 2 秒取一次）');
