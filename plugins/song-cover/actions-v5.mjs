@@ -102,8 +102,8 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         .then(() => engineOf(c).install(envRootOf(c), c, (s) => {
           const cur = installState() || {};
           const steps = Array.isArray(cur.steps) ? cur.steps : [];
-          writeInstall({ steps: [...steps, String(s)] });
-        }))
+          writeInstall({ steps: [...steps, String(s)].slice(-80) });
+        }, { separatorModelsDir: join(dir, 'separator-models') }))
         .then((r) => {
           if (r && r.ok !== false) writeInstall({ status: 'done', ok: true, finishedAt: Date.now(), message: (r && r.message) || '安装完成' });
           else writeInstall({ status: 'error', ok: false, finishedAt: Date.now(), message: (r && r.message) || '安装没完成，请看日志' });

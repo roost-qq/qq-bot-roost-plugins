@@ -28,6 +28,7 @@
     "instVolume": { "type": "number", "label": "伴奏音量", "default": 0.8, "min": 0.1, "max": 2 },
     "timeoutMin": { "type": "number", "label": "超时分钟", "default": 20, "min": 5, "max": 60, "integer": true },
     "keepWork": { "type": "boolean", "label": "保留工作目录", "default": false },
+    "separatorModel": { "type": "select", "label": "人声分离模型", "default": "model_bs_roformer_ep_317_sdr_12.9755.ckpt", "options": ["model_bs_roformer_ep_317_sdr_12.9755.ckpt"] },
     "neteaseCookie": { "type": "string", "label": "网易云 Cookie", "secret": true, "maxLength": 4096, "hint": "登录 music.163.com 后复制的 MUSIC_U Cookie；只在本机保存，不回显。" }
   },
   "usage": "用户要点歌、把某首歌换成某个音色唱、试听或查看翻唱进度时，用 song_cover（chatId 必填，翻唱做好后发回该会话）与 song_status。音色模型请只导入你有权使用的；生成的音频不得用于冒充他人或违法用途。",

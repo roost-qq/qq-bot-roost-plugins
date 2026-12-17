@@ -98,8 +98,21 @@ export function createHandler() {
       if (name === 'song_status') return result(resultOf(getPipeline().status()));
 
       if (name === 'voice_convert') {
-        // S04 实现：引擎适配器的 convert；本骨架明确说清而不是假装成功。
-        return result(resultOf({ ok: false, message: 'S04 实现中：voice_convert 由引擎适配器提供' }, true));
+        const raw = params.arguments;
+        if (raw !== undefined && (typeof raw !== 'object' || raw === null || Array.isArray(raw))) {
+          return result(resultOf({ ok: false, message: 'voice_convert 参数需要对象' }, true));
+        }
+        const a = raw ?? {};
+        if (!a.input || typeof a.input !== 'string' || !a.input.trim()) {
+          return result(resultOf({ ok: false, message: '缺少必填参数 input（待换声的音频路径）' }, true));
+        }
+        const out = await getPipeline().convertVoice({
+          input: a.input,
+          voice: a.voice,
+          pitch: a.pitch,
+          engine: a.engine,
+        });
+        return result(resultOf(out, out?.ok !== true));
       }
 
       // song_cover

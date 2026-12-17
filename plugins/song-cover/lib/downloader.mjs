@@ -12,14 +12,14 @@ import { fileURLToPath } from 'node:url';
 
 const FETCH_SCRIPT = fileURLToPath(new URL('../vendor/fetch_file.py', import.meta.url));
 
-function pythonCandidates() {
-  const preferred = process.env.SONG_COVER_PYTHON || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-  return [...new Set([preferred, 'python3', 'python'])];
+function pythonCandidates(preferred) {
+  const first = preferred || process.env.SONG_COVER_PYTHON || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  return [...new Set([first, 'python3', 'python'])];
 }
 
 /** 依次尝试可用解释器；只有 ENOENT 才换下一个，脚本自身的失败照常返回退出码。 */
-function runPython(args) {
-  const candidates = pythonCandidates();
+function runPython(args, { python, timeoutMs } = {}) {
+  const candidates = pythonCandidates(python);
   const attempt = (i) => new Promise((resolve, reject) => {
     const c = spawn(candidates[i], [FETCH_SCRIPT, ...args], {
       windowsHide: true,
@@ -27,28 +27,38 @@ function runPython(args) {
     });
     let stdout = '';
     let stderr = '';
+    let settled = false;
+    let timer = null;
+    const finish = (fn, value) => { if (settled) return; settled = true; if (timer) clearTimeout(timer); fn(value); };
+    if (Number(timeoutMs) > 0) {
+      timer = setTimeout(() => {
+        try { c.kill(); } catch { /* 已退出 */ }
+        finish(reject, new Error('下载超时（处理时间太长）'));
+      }, Number(timeoutMs));
+      timer.unref?.();
+    }
     c.stdout.setEncoding('utf8');
     c.stderr.setEncoding('utf8');
     c.stdout.on('data', (s) => { stdout += s; });
     c.stderr.on('data', (s) => { stderr = (stderr + s).slice(-4000); });
     c.on('error', (error) => {
-      if (error?.code === 'ENOENT' && i + 1 < candidates.length) { resolve(attempt(i + 1)); return; }
-      reject(error);
+      if (error?.code === 'ENOENT' && i + 1 < candidates.length) { finish(resolve, attempt(i + 1)); return; }
+      finish(reject, error);
     });
-    c.on('close', (code) => resolve({ code, stdout, stderr }));
+    c.on('close', (code) => finish(resolve, { code, stdout, stderr }));
   });
   return attempt(0);
 }
 
 export async function fetchFile(dest, urls, opts) {
-  const { sha256, onProgress } = opts || {};
+  const { sha256, onProgress, python, timeoutMs } = opts || {};
   if (!dest) throw new Error('下载目标路径不能为空');
   if (!Array.isArray(urls) || !urls.length) throw new Error('没有可用的下载地址');
   // 已有文件直接跳过；断点续传交给 Python 脚本的 .download 临时文件
   if (existsSync(dest) && statSync(dest).size > 0) return;
 
   const args = [...(sha256 ? ['--sha256', String(sha256)] : []), dest, ...urls.map(String)];
-  const { code, stdout, stderr } = await runPython(args);
+  const { code, stdout, stderr } = await runPython(args, { python, timeoutMs });
   for (const line of String(stdout).split(/\r?\n/)) {
     const m = line.match(/^progress\s+(\d+)\s+(\d+)/);
     if (m && Number(m[2])) { onProgress?.(Number(m[1]), Number(m[2])); continue; }

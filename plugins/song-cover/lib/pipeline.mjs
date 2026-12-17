@@ -17,12 +17,14 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
 import { createQueue } from './queue.mjs';
 import { createDelivery, normalizeTarget } from './delivery.mjs';
+import { rankCandidates } from './rank.mjs';
+import { checkRoot, listDrives, ffmpegOk, separatorOk, separatorModelOk } from './envcheck.mjs';
 
 // S03 六模块 + S04 四引擎（真实实现；deps 可覆盖用于离线测试）
 import * as neteaseMod from './netease.mjs';
@@ -37,6 +39,34 @@ import sovits from './engines/sovits.mjs';
 const VOCAL_MIN_DB = -50;
 const FAIL_NOTICE_GAP = 60_000;
 const MAX_DOWNLOAD_BYTES = 60 * 1024 * 1024;
+const NO_VOCALS_MAX = 500;
+const CACHE_MAX = 40;
+const DEFAULT_SEPARATOR_MODEL = 'model_bs_roformer_ep_317_sdr_12.9755.ckpt';
+
+/**
+ * 缓存上限（S07，照 aurabot pruneCache 语义）：只留最新 max 份 cache/*.silk 及其配对
+ * .silk.json，多余的按 mtime 从旧到新删；w-* 工作目录与其它文件不碰；失败静默。
+ */
+export function pruneCache(cacheDir, max = CACHE_MAX) {
+  try {
+    if (!cacheDir) return 0;
+    const names = readdirSync(cacheDir).filter((n) => n.toLowerCase().endsWith('.silk'));
+    const items = [];
+    for (const n of names) {
+      try { items.push({ name: n, mtime: statSync(join(cacheDir, n)).mtimeMs }); } catch { /* 刚被删 */ }
+    }
+    items.sort((a, b) => b.mtime - a.mtime);
+    const limit = Math.max(0, Number.isFinite(Number(max)) ? Number(max) : CACHE_MAX);
+    const excess = items.slice(limit);
+    for (const it of excess) {
+      try { rmSync(join(cacheDir, it.name), { force: true }); } catch { /* 尽力 */ }
+      try { rmSync(join(cacheDir, `${it.name}.json`), { force: true }); } catch { /* 尽力 */ }
+    }
+    return excess.length;
+  } catch {
+    return 0;
+  }
+}
 
 /* ---------------- 副歌定位（迁移自 aurabot studio.js:392-498） ---------------- */
 
@@ -177,10 +207,11 @@ function makeSeparator({ run, cfgOf, dir }) {
       const c = cfg || cfgOf();
       const exe = String(c.separatorExe || process.env.SONG_COVER_SEPARATOR || 'audio-separator');
       const modelDir = c.separatorModelDir || join(dir, 'separator-models');
-      const model = String(c.separatorModel || 'model_bs_roformer_ep_317_sdr_12.9755.ckpt');
+      const model = String(c.separatorModel || DEFAULT_SEPARATOR_MODEL);
+      const timeoutMs = Math.max(1, Number(c.timeoutMin) || 20) * 60_000;
       ensureDir(modelDir);
       ensureDir(work);
-      await run(exe, [input, '--model_filename', model, '--model_file_dir', modelDir, '--output_dir', work, '--output_format', 'WAV'], { timeoutMs: 20 * 60_000 });
+      await run(exe, [input, '--model_filename', model, '--model_file_dir', modelDir, '--output_dir', work, '--output_format', 'WAV'], { timeoutMs });
       const files = readdirSync(work);
       const vocals = files.find((f) => /\(vocals\)/i.test(f));
       const inst = files.find((f) => /\(instrumental\)/i.test(f) || /\(other\)/i.test(f));
@@ -266,17 +297,47 @@ export function createPipeline(deps = {}) {
     ].join('|')).digest('hex').slice(0, 16);
   }
 
+  /* ---------------- 无人声记忆（S07：<dataDir>/no-vocals.json，上限 500 条） ---------------- */
+  function noVocalsFile() { return join(dir, 'no-vocals.json'); }
+  function readNoVocals() {
+    try {
+      const v = readJson(noVocalsFile(), []);
+      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+  function markNoVocals(id) {
+    const sid = String(id ?? '').trim();
+    if (!sid) return;
+    try {
+      const ids = readNoVocals();
+      if (ids.includes(sid)) return;
+      ensureDir(dir);
+      atomicJson(noVocalsFile(), [...ids, sid].slice(-NO_VOCALS_MAX));
+    } catch (e) {
+      log(`无人声记录落盘失败：${(e && e.message) || String(e)}`);
+    }
+  }
+
   async function candidatesOf(job, c) {
     if (job.file) return [{ id: 'file', name: basename(String(job.file)), artists: '', local: String(job.file) }];
     if (job.songId) {
+      if (readNoVocals().includes(String(job.songId))) {
+        throw new Error('这首没有人声（像是纯音乐或伴奏版），换一首吧');
+      }
       const u = await netease.songUrl(job.songId, { cookie: c.neteaseCookie });
       if (!u.url || u.trial) throw new Error('这首歌下载不了（要会员或有版权限制）');
       return [{ id: String(job.songId), name: String(job.song || ''), artists: '', url: u.url }];
     }
     const found = await netease.searchSongs(job.song, { cookie: c.neteaseCookie, limit: 10 }) || [];
     if (!found.length) throw new Error(`网易云上没搜到「${job.song}」`);
+    const known = new Set(readNoVocals());
+    const ranked = rankCandidates(found, job.song);
+    const remaining = ranked.filter((s) => !known.has(String(s.id)));
+    if (!remaining.length) throw new Error(`搜到的「${job.song}」都是没有人声的版本`);
     const list = [];
-    for (const s of found) {
+    for (const s of remaining) {
       try {
         const u = await netease.songUrl(s.id, { cookie: c.neteaseCookie });
         if (u.url && !u.trial) list.push({ ...s, url: u.url });
@@ -310,8 +371,9 @@ export function createPipeline(deps = {}) {
     const clip = dur > (w.length || 0) + 0.5 ? w : null;
     if (!clip) return { file, cut: false, length: dur, clip: null };
     const part = join(work, 'part.wav');
+    const timeoutMs = Math.max(1, Number(c.timeoutMin) || 20) * 60_000;
     await run(ffmpegBin(), ['-y', '-hide_banner', '-loglevel', 'error', '-i', file,
-      '-ss', String(clip.start), '-t', String(clip.length), '-ac', '1', '-ar', '16000', part], { log });
+      '-ss', String(clip.start), '-t', String(clip.length), '-ac', '1', '-ar', '16000', part], { log, timeoutMs });
     ctx?.setStage?.('截取要唱的那一段');
     return { file: part, cut: true, length: clip.length, clip };
   }
@@ -367,7 +429,8 @@ export function createPipeline(deps = {}) {
 
     ctx?.setStage?.('换成她的声音');
     const converted = join(work, 'converted.wav');
-    await eng.convert({ input: sep.vocals, output: converted, voice, pitch, root, log });
+    const timeoutMs = Math.max(1, Number(c.timeoutMin) || 20) * 60_000;
+    await eng.convert({ input: sep.vocals, output: converted, voice, pitch, root, log, timeoutMin: c.timeoutMin });
 
     ctx?.setStage?.('混音');
     const mixed = join(work, 'mixed.wav');
@@ -378,14 +441,14 @@ export function createPipeline(deps = {}) {
       iv: Number(c.instVolume) || 0.8,
       out: mixed,
     });
-    await run(ffmpegBin(), mixArgs, { log });
+    await run(ffmpegBin(), mixArgs, { log, timeoutMs });
 
     let finalFile = mixed;
     if (part.cut) {
       ctx?.setStage?.('淡入淡出');
       const faded = join(work, 'voice.wav');
       await run(ffmpegBin(), ['-y', '-hide_banner', '-loglevel', 'error', '-i', mixed,
-        '-af', audio.fadeArgs(part.length), '-b:a', '128k', faded], { log });
+        '-af', audio.fadeArgs(part.length), '-b:a', '128k', faded], { log, timeoutMs });
       finalFile = faded;
     }
 
@@ -395,6 +458,7 @@ export function createPipeline(deps = {}) {
     ensureDir(p.cacheDir);
     writeFileSync(cached, enc.silk || Buffer.alloc(0));
     try { atomicJson(cached + '.json', { pitch, auto, voice: voice && voice.id, at: now() }); } catch { /* 元数据非必需 */ }
+    try { pruneCache(p.cacheDir, CACHE_MAX); } catch { /* 清理失败不影响出歌 */ }
     return { file: cached, voice: voice && voice.id, pitch, cached: false, dir: work };
   }
 
@@ -413,6 +477,7 @@ export function createPipeline(deps = {}) {
         if (r.noVocal) {
           noVocalCount++;
           skip.add(String(cand.id));
+          markNoVocals(cand.id);
           ctx?.setStage?.('换一版重下');
           continue;
         }
@@ -479,21 +544,80 @@ export function createPipeline(deps = {}) {
   function status() {
     const c = cfg();
     const eng = pickEngine(c);
+    const root = rootOf(c);
     let probe = { ready: false, parts: {}, message: '' };
-    try { probe = eng.probe(rootOf(c)) || probe; } catch (e) { probe = { ready: false, parts: {}, message: (e && e.message) || String(e) }; }
+    try { probe = eng.probe(root) || probe; } catch (e) { probe = { ready: false, parts: {}, message: (e && e.message) || String(e) }; }
     let voices = [];
-    try { voices = eng.voices(rootOf(c)) || []; } catch { /* 音色目录不存在当空 */ }
+    try { voices = eng.voices(root) || []; } catch { /* 音色目录不存在当空 */ }
     const st = queue.status();
+    const model = String(c.separatorModel || DEFAULT_SEPARATOR_MODEL);
+    const ffmpeg = ffmpegOk();
+    const separator = separatorOk(root);
+    const separatorModel = separatorModelOk(dir, model);
+    const parts = { ...(probe.parts || {}), ffmpeg, separator, separatorModel };
+    const missing = [];
+    if (!ffmpeg) missing.push('FFmpeg');
+    if (!separator) missing.push('人声分离');
+    if (!separatorModel) missing.push('分离模型');
+    const ready = Boolean(probe.ready) && ffmpeg && separator && separatorModel;
+    let message;
+    if (!probe.ready) message = probe.message || '翻唱环境还没装好，请在面板点「一键安装」';
+    else if (missing.length) message = `翻唱环境还没装好：还差 ${missing.join(' / ')}`;
+    else message = '可以点歌了';
     return {
-      ready: Boolean(probe.ready),
+      ready,
       engine: eng.id || c.engine,
-      parts: probe.parts || {},
+      parts,
+      rootCheck: checkRoot(String(c.envRoot || '').trim()),
+      drives: listDrives(),
       voices: voices.map((v) => ({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) })),
       current: st.current || null,
       queue: st.queue || [],
       history: history.slice(0, 10),
-      message: probe.ready ? '可以点歌了' : (probe.message || '翻唱环境还没装好，请在面板点「一键安装」'),
+      message,
     };
+  }
+
+  /**
+   * 单段音频换声（S07 接线；CONTRACT 既有方法签名不动，新增方法）：
+   * { input, voice?, pitch?, engine? } -> { ok, output?, voice?, pitch?, message? }，不抛错。
+   */
+  async function convertVoice(input = {}) {
+    const c0 = cfg();
+    let eng = pickEngine(c0);
+    try {
+      const a = input && typeof input === 'object' ? input : {};
+      const inputPath = String(a.input ?? '').trim();
+      if (!inputPath || !existsSync(inputPath)) return { ok: false, message: '要换声的音频文件不存在' };
+      const c = { ...c0 };
+      if (a.engine === 'svc' || a.engine === 'rvc') c.engine = a.engine;
+      eng = pickEngine(c);
+      const root = rootOf(c);
+      let list = [];
+      try { list = eng.voices(root) || []; } catch { list = []; }
+      let voice = null;
+      if (a.voice !== undefined && a.voice !== null && String(a.voice).trim() !== '') {
+        const wanted = String(a.voice).trim();
+        voice = list.find((v) => v.id === wanted) || null;
+        if (!voice) return { ok: false, message: `没有这个音色：${wanted}（先在面板导入音色模型）` };
+      } else {
+        voice = currentVoice(c, eng);
+        if (!voice) return { ok: false, message: '还没有可用的音色模型，请在面板导入你有权使用的音色' };
+      }
+      const pitch = Number.isInteger(a.pitch)
+        ? Math.max(-24, Math.min(24, a.pitch))
+        : (Number(c.pitch) || 0);
+      ensureDir(p.cacheDir);
+      const output = join(p.cacheDir, `convert-${randomUUID().slice(0, 8)}.wav`);
+      await eng.convert({ input: inputPath, output, voice, pitch, root, log, timeoutMin: c.timeoutMin });
+      if (!existsSync(output)) return { ok: false, message: '换声没有产出文件，请查看本机日志' };
+      return { ok: true, output, voice: voice.id, pitch };
+    } catch (e) {
+      const msg = (e && e.message) || String(e);
+      let human = msg;
+      try { human = eng.explainError ? eng.explainError(msg) : msg; } catch { human = msg; }
+      return { ok: false, message: human };
+    }
   }
 
   async function refreshStatus() {
@@ -542,6 +666,7 @@ export function createPipeline(deps = {}) {
     status,
     refreshStatus,
     request,
+    convertVoice,
     voices() {
       const c = cfg();
       return (pickEngine(c).voices(rootOf(c)) || []).map((v) => ({ ...v }));
@@ -550,10 +675,29 @@ export function createPipeline(deps = {}) {
       try {
         const c = cfg();
         const eng = pickEngine(c);
-        const name = String(filename || '');
-        const targetDir = /\.(ckpt|onnx)$/i.test(name)
-          ? join(dir, 'separator-models')
-          : (eng.engine === 'svc' ? p.svcVoicesDir : p.rvcVoicesDir);
+        const raw = String(filename || '');
+        const lower = raw.toLowerCase();
+        // S07：分离模型（.ckpt / .onnx / .yaml）直接落到 <dataDir>/separator-models，不走音色导入
+        if (/\.(ckpt|onnx|yaml)$/i.test(lower)) {
+          const clean = basename(raw.replace(/\\/g, '/')).replace(/[<>:"|?*\x00-\x1f]/g, '_').trim();
+          if (!clean || clean === '.' || clean === '..') {
+            return { ok: false, added: [], message: '人声分离模型文件名不合法' };
+          }
+          const data = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || '');
+          if (/\.(ckpt|onnx)$/i.test(clean)) {
+            if (data.length < 1024 * 1024) {
+              return { ok: false, added: [], message: '文件太小，不像是有效的人声分离模型' };
+            }
+          } else if (!data.length) {
+            return { ok: false, added: [], message: '文件内容是空的' };
+          }
+          const sepDir = join(dir, 'separator-models');
+          ensureDir(sepDir);
+          writeFileSync(join(sepDir, clean), data);
+          return { ok: true, added: [clean], message: `人声分离模型导入好了（${clean}）` };
+        }
+        const name = raw;
+        const targetDir = eng.engine === 'svc' ? p.svcVoicesDir : p.rvcVoicesDir;
         ensureDir(targetDir);
         return eng.importVoice(targetDir, name, buf);
       } catch (e) {

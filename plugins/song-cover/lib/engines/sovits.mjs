@@ -98,7 +98,7 @@ export default {
     return { ready, parts, message: ready ? 'so-vits-svc 环境齐备（已归档项目，仅兼容自有模型）' : 'so-vits-svc 未装好（已归档项目，请按归档文档手动部署）' };
   },
 
-  async convert({ input, output, voice, pitch, root, log }) {
+  async convert({ input, output, voice, pitch, root, log, timeoutMin }) {
     if (!voice?.files?.pth) throw new Error('没有可用的 so-vits-svc 模型（已归档项目，仅兼容自有模型）');
     const sovits = join(root, 'sovits');
     const raw = join(sovits, 'raw');
@@ -109,6 +109,7 @@ export default {
     const config = voice.files.config || join(sovits, 'logs', '44k', 'config.json');
     const speaker = voice.files.speaker ?? DEFAULT_SPEAKER;
     // 注：whisper-ppg 编码器需追加 --clip 25 -lg 1；本项目默认使用 rmvpe，故此处不追加。
+    const timeoutMs = Math.max(1, Number(timeoutMin) || 20) * 60_000;
     await run(pythonOf(root), [
       'inference_main.py',
       '-m', voice.files.pth,
@@ -116,7 +117,7 @@ export default {
       '-n', name,
       '-t', String(pitch),
       '-s', String(speaker),
-    ], { cwd: sovits, log, env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, timeoutMs: 20 * 60_000 });
+    ], { cwd: sovits, log, env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, timeoutMs });
     if (!existsSync(output)) throw new Error('so-vits-svc 换声没有产出文件，请查看本机日志');
     return output;
   },

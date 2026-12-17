@@ -145,11 +145,12 @@ export default {
     return { ready, parts, message: ready ? 'DDSP-SVC 环境齐备' : 'DDSP-SVC 环境未装好，请按 README 安装 Python 3.11 + CUDA 13 + torch 2.9.1 及预训练' };
   },
 
-  async convert({ input, output, voice, pitch, root, log }) {
+  async convert({ input, output, voice, pitch, root, log, timeoutMin }) {
     if (!voice?.files?.pt) throw new Error('没有可用的 SVC 音色模型（需要 .pt 文件，不能用 RVC 的 .pth）');
     const ddsp = join(root, 'ddsp');
     const speaker = voice.files.speaker ?? DEFAULT_SPEAKER;
     const step = voice.files.inferStep ?? DEFAULT_STEP;
+    const timeoutMs = Math.max(1, Number(timeoutMin) || 20) * 60_000;
     await run(pythonOf(root), [
       'main_reflow.py',
       '-i', input,
@@ -160,7 +161,7 @@ export default {
       '-step', String(step),
       '-method', 'rk4',
       '-ts', '0.0',
-    ], { cwd: ddsp, log, env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, timeoutMs: 20 * 60_000 });
+    ], { cwd: ddsp, log, env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, timeoutMs });
     if (!existsSync(output)) throw new Error('SVC 换声没有产出文件，请查看本机日志');
     return output;
   },

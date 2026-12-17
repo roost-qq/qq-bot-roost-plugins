@@ -187,7 +187,7 @@
   }
 
   /* ---------- 五块渲染 ---------- */
-  const LAMP_LABELS = { python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器' };
+  const LAMP_LABELS = { python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器' };
   function renderEngine(st) {
     message('engineMsg', [st.engine || '—', st.message || ''].filter(Boolean).join(' · '), st.ready ? 'success' : '');
     const lamps = $('readyLamps');

@@ -132,10 +132,11 @@ export default {
     return { ready, parts, message: ready ? 'RVC-WebUI 环境齐备' : 'RVC-WebUI 未装好，请按官方 README 手动部署（本后端不支持自动安装）' };
   },
 
-  async convert({ input, output, voice, pitch, root, log }) {
+  async convert({ input, output, voice, pitch, root, log, timeoutMin }) {
     if (!voice?.files?.pth) throw new Error('没有可用的 RVC 音色模型');
     const webui = join(root, 'webui');
     const idx = voice.files.index || '';
+    const timeoutMs = Math.max(1, Number(timeoutMin) || 20) * 60_000;
     await run(pythonOf(root), [
       'tools/infer_cli.py',
       '--input_path', input,
@@ -144,7 +145,7 @@ export default {
       '--model_name', voice.files.pth,
       '--index_path', idx,
       '--f0method', 'rmvpe',
-    ], { cwd: webui, log, env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, timeoutMs: 20 * 60_000 });
+    ], { cwd: webui, log, env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, timeoutMs });
     if (!existsSync(output)) throw new Error('RVC 换声没有产出文件，请查看本机日志');
     return output;
   },

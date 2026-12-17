@@ -194,3 +194,28 @@ createQueue(opts) -> {
 | `lib/engines/{rvc-applio,rvc-webui,svc-ddsp,sovits}.mjs` | 桩 | `S04 实现中` |
 | `lib/pipeline.mjs` `delivery.mjs` `queue.mjs` | 桩 | `S05 实现中` |
 | `server.mjs`、`actions-v5.mjs` | 骨架（真实入口，行为为桩） | — |
+
+---
+
+## S07 追加（2026-12-18）
+
+> 以下为 S07 对齐 aurabot v2 的新增能力，既有段落与签名文字不变（只增不改）。
+
+- `lib/pipeline.mjs`
+  - `createPipeline(deps)` 返回值**新增** `convertVoice({ input, voice?, pitch?, engine? }) -> Promise<{ ok, output?, voice?, pitch?, message? }>`：校验输入文件与音色，调引擎 `convert`，在缓存目录生成 `convert-<随机>.wav`；失败给中文人话不抛错。
+  - 命名导出 `pruneCache(cacheDir, max = 40)`：只保留最新 `max` 份 `cache/*.silk`（连带配对 `.silk.json`），`w-*` 工作目录不碰。
+  - `importModels(filename, buf)` 支持人声分离模型 `.ckpt` / `.onnx` / `.yaml`（写入 `<dataDir>/separator-models/`，`.ckpt/.onnx` 要求 ≥1MB）；`.pth/.index/.zip` 仍走引擎音色导入。
+  - `status()` 的 `parts` 合并引擎 `probe().parts` 与 `ffmpeg` / `separator` / `separatorModel` 三项布尔；`ready` 需全部为真；顶层新增 `rootCheck`（`checkRoot` 结果）与 `drives`（仅 win32 列盘符）。
+  - `produce` 对无人声版本写入 `<dataDir>/no-vocals.json`（上限 500 条），下次挑歌跳过；成功出歌后自动 `pruneCache(cacheDir, 40)`。
+  - `timeoutMin` 生效：ffmpeg 截取/混音/淡出、人声分离与引擎 `convert` 的超时按 `timeoutMin` 分钟计算（缺省 20 分钟）。
+- `lib/engines/rvc-applio.mjs`
+  - `install(root, cfg, onProgress, opts)` 新增可选第 4 参：`opts = { separatorModelsDir?, deps?: { run?, fetch? } }`（`deps` 仅供离线测试注入）；六步真装：建 Python 环境（uv / 系统 Python venv / 下 uv wheel）、下载解压 Applio 固定 commit、装依赖（`requirements-engine.txt` + `audio-separator[gpu|cpu]` + `imageio-ffmpeg`，`pypiMirror` 的 `cn/off/auto` 生效）、确认 ffmpeg、预训练文件、分离模型 ckpt+yaml+download_checks.json。
+  - 命名导出：`shouldUseCnMirror(mode, fetchImpl?)`、`pipInstallArgs({ cn, platform, python, requirementsPath, useUv })`、`SEPARATOR_FILES`、`PREREQS`、`INSTALL_STEPS`（另含镜像/索引常量 `TORCH_INDEX` / `TORCH_CPU_INDEX` / `CN_PYPI` / `CN_TORCH` / `CN_PYTHON`）。
+  - 四个引擎的 `convert({ ..., timeoutMin? })` 新增可选 `timeoutMin`（缺省 20 分钟，向后兼容）。
+- `lib/downloader.mjs`
+  - `fetchFile(dest, urls, { sha256, onProgress, python?, timeoutMs? })`：`python` 优先用指定解释器（venv 的 python 下载）；`timeoutMs` 到点 kill 子进程并 reject。
+- 新增模块
+  - `lib/rank.mjs`：`rankCandidates(list, query = '')` —— 非伴奏类查询把伴奏/纯音乐版本排到最后，查询本身含伴奏类词时保持原序。
+  - `lib/envcheck.mjs`：`ffmpegOk(env?, platform?)`、`separatorOk(root, env?, platform?)`、`separatorModelOk(dir, model?)`、`checkRoot(p, platform?)`、`listDrives(platform?)`。
+- `plugin.json` 新增配置键 `separatorModel`（select，默认 `model_bs_roformer_ep_317_sdr_12.9755.ckpt`）。
+- `server.mjs` 的 `voice_convert` 真接 `pipeline.convertVoice`（不再返回「S04 实现中」）；缺 `input` 返回 `isError:true` 中文提示。
