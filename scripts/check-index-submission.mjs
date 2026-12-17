@@ -95,8 +95,11 @@ for (const line of diffOut.split('\n')) {
 /* ---------- 3. 用「空索引 + PR 插件目录」生成对照条目 ---------- */
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'roost-index-check-'));
 try {
-  for (const dir of ['plugins', 'scripts']) {
-    await fs.cp(path.join(ROOT, dir), path.join(stage, dir), { recursive: true });
+  for (const dir of ['plugins', 'scripts', 'archive']) {
+    const src = path.join(ROOT, dir);
+    /** archive/ 可选：没有历史版本存档的仓库不存在该目录 */
+    if (dir === 'archive' && !(await awaitExists(src))) continue;
+    await fs.cp(src, path.join(stage, dir), { recursive: true });
   }
   for (const file of ['categories.json', 'verified.json']) {
     const src = path.join(ROOT, file);
@@ -142,6 +145,19 @@ try {
       for (const key of display) {
         if (norm(fresh[key]) !== norm(row[key])) {
           problems.push(`${row.id}.${key}: 与插件目录不一致（生成=${norm(fresh[key])} 提交=${norm(row[key])}）`);
+        }
+      }
+      /**
+       * 多版本 `versions[]`（来自 archive/）：任一侧带该键就深比较。
+       * 无归档时两边都没有这个键 → 不受影响；有归档时改了插件内容忘了
+       * 重跑 build-index 会被这里拦住（归档版本哈希与顶层哈希都要一致）。
+       */
+      if (Object.hasOwn(row, 'versions') || Object.hasOwn(fresh, 'versions')) {
+        if (norm(fresh.versions ?? null) !== norm(row.versions ?? null)) {
+          problems.push(
+            `${row.id}.versions: 与插件目录/archive 不一致` +
+              `（生成=${norm(fresh.versions ?? null)} 提交=${norm(row.versions ?? null)}）`,
+          );
         }
       }
     }

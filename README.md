@@ -15,6 +15,7 @@
 | 从零写一个 DSH 扩展 | [`plugins/demo-ext/README.md`](plugins/demo-ext/README.md)（12 节教程）→ dsh-roost 的「写一个扩展」「API」 |
 | 查 `ctx` 能力 / 协议字段 / 事件 | 框架仓 [插件开发规范](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件开发规范.md) 与 [插件协议](https://github.com/roost-qq/qq-bot-roost/blob/master/docs/插件协议.md) |
 | 发布插件新版本 | [`docs/插件更新规范.md`](docs/插件更新规范.md) |
+| 回填扩展历史版本（`archive/` 存档） | [`docs/插件更新规范.md`](docs/插件更新规范.md)「历史版本存档（维护者）」 |
 | 把 Roost 的 QQ 能力接进 Claude / Cursor 等工作台 | [`packages/roost-mcp/README.md`](packages/roost-mcp/README.md) |
 | 查市场依赖包怎么加 | [`deps/README.md`](deps/README.md) |
 | 看 ai-chat 时代的历史方案 | [`docs/AI宿主插件方案.md`](docs/AI宿主插件方案.md)（**已作废，仅作历史参考**） |
