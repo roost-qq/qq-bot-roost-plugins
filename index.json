@@ -648,15 +648,17 @@
       "runtime": "mcp",
       "scopes": [
         "state:read",
-        "message:write"
+        "message:write",
+        "mood:write",
+        "agent:write"
       ],
       "ui": {
         "page": "page.html",
         "runtime": "inprocess"
       },
       "path": "plugins/song-cover",
-      "sha256": "86e0ad7dd57c65f20e4741b3a3dcd6abdd063d39c244f081784b996589ac359b",
-      "sha256_v2": "9255cebfccf756aef4ae7228b3fd8a02d3d001c448bcd5fe245c0c9de73873aa",
+      "sha256": "56943aa8c97a8028dc740c7952a24cb361d925f6c39a316365170c025f552306",
+      "sha256_v2": "527af5697ec7942d9701ab6999e9715a05e33fb384fb5135a5d75259a7e3e36a",
       "category": "媒体与内容"
     },
     {
