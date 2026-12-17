@@ -655,8 +655,9 @@
         "runtime": "inprocess"
       },
       "path": "plugins/song-cover",
-      "sha256": "4946164d690783b8be3d37ba2c3280c82d23bf96fca2865484375a5cc6dafdf9",
-      "sha256_v2": "605fcf8a7780d23a7ae764a2f79d5f203bfab30ba92e801df3267a484ace481d"
+      "sha256": "86e0ad7dd57c65f20e4741b3a3dcd6abdd063d39c244f081784b996589ac359b",
+      "sha256_v2": "9255cebfccf756aef4ae7228b3fd8a02d3d001c448bcd5fe245c0c9de73873aa",
+      "category": "媒体与内容"
     },
     {
       "id": "sticker-reply",
