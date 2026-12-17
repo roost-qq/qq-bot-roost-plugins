@@ -655,8 +655,8 @@
         "runtime": "inprocess"
       },
       "path": "plugins/song-cover",
-      "sha256": "b290cccd661d0dfb8bce203f941b20e4910ff222e0bbea38c5f1b225c6c2696b",
-      "sha256_v2": "e3be80bb2d7314ca488c3875717f17980ef2aa4c5b5dc8dbffca3ef9319a076c"
+      "sha256": "4946164d690783b8be3d37ba2c3280c82d23bf96fca2865484375a5cc6dafdf9",
+      "sha256_v2": "605fcf8a7780d23a7ae764a2f79d5f203bfab30ba92e801df3267a484ace481d"
     },
     {
       "id": "sticker-reply",
