@@ -230,7 +230,7 @@ jobs:
       - name: 插件文件不应含 CRLF
         shell: bash
         run: |
-          bad=$(git grep -Il $'\r' -- 'plugins/**' 'scripts/**' '*.json' '*.md' || true)
+          bad=$(git grep -Il $'\r' -- 'plugins/**' 'scripts/**' 'archive/**' '*.json' '*.md' || true)
           if [ -n "$bad" ]; then
             echo "以下文件含 CRLF，请转成 LF："
             echo "$bad"

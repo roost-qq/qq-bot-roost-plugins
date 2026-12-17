@@ -34,6 +34,12 @@ const PLUGINS = path.join(ROOT, 'plugins');
 /** 外接依赖的备选下载源（见 deps/README.md）。没有这个目录就是「没配镜像」 */
 const DEPS = path.join(ROOT, 'deps');
 const TARGET = path.join(ROOT, 'index.json');
+/** 历史版本存档根：archive/<id>/<version>/（由 scripts/archive-version.mjs 生成） */
+const ARCHIVE = path.join(ROOT, 'archive');
+/** 每个扩展除顶层最新版外，索引最多收录最近 MAX_ARCHIVED 个归档版本（更旧的目录忽略，不报错） */
+const MAX_ARCHIVED = 3;
+/** 归档目录名/版本字面量允许的字符（不得含路径分隔符或 ..） */
+const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z._+-]*$/;
 
 /**
  * 索引结构版本。schema 变更意味着 sha256 算法/结构变了、全量哈希会合法重算；
@@ -44,6 +50,8 @@ const TARGET = path.join(ROOT, 'index.json');
  *     跳过跨版本的「已发布内容不可变」比对——全量 sha256 会合法重算。
  * 4 = 2026-11-23 扩展条目新增 `ui`（page / runtime），让市场卡片能算出和
  *     安装确认一致的权限等级。纯结构变更，不改哈希算法。
+ *     （2026-12-17 起扩展条目可选新增 `versions[]` 历史版本数组，仍保持 schema 4：
+ *      纯可选字段，旧宿主忽略未知字段，已发布内容哈希不受影响。）
  */
 const SCHEMA_VERSION = 4;
 
@@ -273,6 +281,189 @@ async function readCategories() {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* 历史版本存档（archive/<id>/<version>/）                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 版本比较：与宿主 ts-src/version.ts 同一套「按段数字比」语义
+ * （0.10.10 > 0.10.9，字符串比较会得出反的结论）。
+ * 数字段全相同时再按字符串字典序兜底，保证稳定排序（宿主对
+ * 1.0.0-beta / 1.0.0 返回 0，这里需要确定次序，否则索引顺序随 readdir 抖动）。
+ */
+function compareVersion(a, b) {
+  const pa = String(a).replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d > 0 ? 1 : -1;
+  }
+  const sa = String(a);
+  const sb = String(b);
+  if (sa === sb) return 0;
+  return sa < sb ? -1 : 1;
+}
+
+/** 读 archive/<id>/releases.json（可选元数据）；不存在返回 {}，非法只 warn 不抛 */
+async function readReleases(id) {
+  const file = path.join(ARCHIVE, id, 'releases.json');
+  let raw;
+  try {
+    raw = await fs.readFile(file, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return {};
+    console.warn(`  archive/${id}/releases.json 读不出（${e.message}），忽略`);
+    return {};
+  }
+  try {
+    const j = JSON.parse(raw);
+    if (!j || typeof j !== 'object' || Array.isArray(j)) {
+      console.warn(`  archive/${id}/releases.json 不是对象，忽略`);
+      return {};
+    }
+    return j;
+  } catch (e) {
+    console.warn(`  archive/${id}/releases.json 不是合法 JSON（${e.message}），忽略`);
+    return {};
+  }
+}
+
+/**
+ * 取某个版本的元数据。字段存在且类型合法才写入；非法字段忽略并 warn，不抛。
+ *   releasedAt  YYYY-MM-DD 字符串
+ *   minHost     版本字符串（与目录名同字符集）
+ *   revoked     boolean；只写 true（false/缺省都不落盘）
+ */
+function archiveMeta(id, releases, version) {
+  const raw = releases[version];
+  if (raw === undefined) return {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    console.warn(`  archive/${id}/releases.json 的 ${version} 不是对象，忽略`);
+    return {};
+  }
+  const out = {};
+  if (raw.releasedAt !== undefined) {
+    if (typeof raw.releasedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.releasedAt)) {
+      out.releasedAt = raw.releasedAt;
+    } else {
+      console.warn(`  archive/${id}/releases.json 的 ${version}.releasedAt 不合法（要 YYYY-MM-DD），忽略`);
+    }
+  }
+  if (raw.minHost !== undefined) {
+    if (typeof raw.minHost === 'string' && VERSION_RE.test(raw.minHost)) {
+      out.minHost = raw.minHost;
+    } else {
+      console.warn(`  archive/${id}/releases.json 的 ${version}.minHost 不合法，忽略`);
+    }
+  }
+  if (raw.revoked !== undefined) {
+    if (typeof raw.revoked === 'boolean') {
+      if (raw.revoked) out.revoked = true;
+    } else {
+      console.warn(`  archive/${id}/releases.json 的 ${version}.revoked 不合法（要 boolean），忽略`);
+    }
+  }
+  return out;
+}
+
+/**
+ * 扫描 archive/<id>/ 下所有归档版本。
+ * 目录名必须与归档内 plugin.json.version 字面量完全一致；两个目录声明同一
+ * version 视为重复（报错）。archive/<id> 不存在返回 null（无归档 = 零变化）。
+ * 只读工作树，不调用 git（check-index-submission 的临时目录没有 .git）。
+ */
+async function scanArchive(id) {
+  const dir = path.join(ARCHIVE, id);
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch (e) {
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null;
+    throw e;
+  }
+  const releases = await readReleases(id);
+  const candidates = [];
+  for (const d of entries) {
+    if (!d.isDirectory() || d.name.startsWith('.')) continue;
+    const verDir = path.join(dir, d.name);
+    let manifest;
+    try {
+      manifest = JSON.parse(await fs.readFile(path.join(verDir, 'plugin.json'), 'utf8'));
+    } catch (e) {
+      throw new Error(`archive/${id}/${d.name}: 读不出 plugin.json（${e.message}）`);
+    }
+    const raw = manifest?.version;
+    const ver = typeof raw === 'string' ? raw : raw == null ? '' : String(raw);
+    if (!ver) throw new Error(`archive/${id}/${d.name}: plugin.json 缺少 version`);
+    if (!VERSION_RE.test(ver)) throw new Error(`archive/${id}/${d.name}: version「${ver}」含非法字符`);
+    candidates.push({ dirName: d.name, ver, verDir });
+  }
+  const byVer = new Map();
+  for (const c of candidates) {
+    if (byVer.has(c.ver)) {
+      throw new Error(`archive/${id}: 版本 ${c.ver} 重复（目录 ${byVer.get(c.ver)} 与 ${c.dirName}）`);
+    }
+    byVer.set(c.ver, c.dirName);
+  }
+  const items = [];
+  for (const c of candidates) {
+    if (c.dirName !== c.ver) {
+      throw new Error(`archive/${id}/${c.dirName}: 目录名必须与 plugin.json.version「${c.ver}」完全一致`);
+    }
+    items.push({
+      version: c.ver,
+      path: `archive/${id}/${c.ver}`,
+      sha256: await hashDir(c.verDir, { algo: 1 }),
+      sha256_v2: await hashDir(c.verDir),
+      ...archiveMeta(id, releases, c.ver),
+    });
+  }
+  return { items, releases };
+}
+
+/**
+ * 产出一个扩展条目的 `versions[]`：
+ *   [顶层最新版（plugins/<id>）, ...最近 MAX_ARCHIVED 个归档版本（降序）]
+ * 没有任何有效归档版本时返回 undefined —— 不输出 `versions` 键，
+ * 保证无 archive/ 的仓库产出与旧 index.json 逐字节一致。
+ */
+async function buildVersions({ id, version, sha256, sha256_v2 }) {
+  const scan = await scanArchive(id);
+  if (!scan || !scan.items.length) return undefined;
+  const rest = [];
+  for (const it of scan.items) {
+    if (it.version === version) {
+      /** 归档里也有与顶层同版本：必须哈希一致，然后去重丢弃该项（顶层已代表它） */
+      if (it.sha256 !== sha256 || it.sha256_v2 !== sha256_v2) {
+        throw new Error(
+          `archive/${id}/${it.version}: 与顶层同版本（${version}）但内容哈希不一致` +
+            `（顶层 sha256=${sha256} / 归档 sha256=${it.sha256}）`,
+        );
+      }
+      continue;
+    }
+    rest.push(it);
+  }
+  if (!rest.length) return undefined;
+  rest.sort((a, b) => compareVersion(b.version, a.version));
+  if (rest.length > MAX_ARCHIVED) {
+    for (const dropped of rest.slice(MAX_ARCHIVED)) {
+      console.warn(
+        `  archive/${id}/${dropped.version}: 超过保留上限（最新 + ${MAX_ARCHIVED} 个归档），不入索引；目录可手动清理`,
+      );
+    }
+    rest.length = MAX_ARCHIVED;
+  }
+  const top = {
+    version,
+    path: `plugins/${id}`,
+    sha256,
+    sha256_v2,
+    ...archiveMeta(id, scan.releases, version),
+  };
+  return [top, ...rest];
+}
+
 async function build() {
   let dirs;
   try {
@@ -313,12 +504,23 @@ async function build() {
      * `sha256_v2` 是 algo2，新版安装器优先认。同一个目录算两遍，
      * 任一匹配即通过校验——过渡期无论客户端新旧都装得上。
      */
-    found.push({
+    const sha256 = await hashDir(sub, { algo: 1 });
+    const sha256_v2 = await hashDir(sub);
+    const entry = {
       ...meta,
       path: `plugins/${d.name}`,
-      sha256: await hashDir(sub, { algo: 1 }),
-      sha256_v2: await hashDir(sub),
-    });
+      sha256,
+      sha256_v2,
+    };
+    /**
+     * 多版本索引（087 §4.1）：仅扩展条目、且 archive/<id>/ 下至少有 1 个
+     * 合法归档版本时才输出 `versions`；普通插件与无归档仓库完全不产出该键。
+     */
+    if (meta.kind === 'dsh-extension') {
+      const versions = await buildVersions({ id: meta.id, version: meta.version, sha256, sha256_v2 });
+      if (versions) entry.versions = versions;
+    }
+    found.push(entry);
   }
   found.sort((a, b) => a.id.localeCompare(b.id));
 
@@ -366,6 +568,12 @@ async function build() {
       for (const k of ['scopes', 'overrides', 'form', 'ui']) {
         if (p[k] === undefined) delete out[k];
       }
+      /**
+       * `versions` 由 archive/ 计算，不在 STRUCT_FIELDS 里（diff 单独深比较）。
+       * 归档被删 / 无归档时必须清掉旧值，不能靠 `{...old}` 继承。
+       */
+      if (p.versions !== undefined) out.versions = p.versions;
+      else delete out.versions;
       return out;
     })
     .map((p) => {
@@ -533,6 +741,18 @@ function diff(prev, next) {
       const sa = typeof a === 'object' ? JSON.stringify(a) : String(a);
       const sb = typeof b === 'object' ? JSON.stringify(b) : String(b);
       if (sa !== sb) problems.push(`${p.id}: ${k} 索引里是 ${sa || '(空)'}，实际是 ${sb || '(空)'}`);
+    }
+    /**
+     * `versions` 单独深比较（JSON 字符串，数组顺序有意义）：
+     * 索引有、磁盘（archive/）算不出 → 报不一致；两边都没有 → 视为一致。
+     * 不一致时外层统一提示跑 `node scripts/build-index.mjs`。
+     */
+    const ov = old.versions ?? null;
+    const nv = p.versions ?? null;
+    if (JSON.stringify(ov) !== JSON.stringify(nv)) {
+      problems.push(
+        `${p.id}: versions 索引里是 ${ov ? JSON.stringify(ov) : '(空)'}，实际是 ${nv ? JSON.stringify(nv) : '(空)'}`,
+      );
     }
   }
   for (const id of byId.keys()) problems.push(`${id}: 索引里有，但 plugins/ 下已经没有这个目录`);

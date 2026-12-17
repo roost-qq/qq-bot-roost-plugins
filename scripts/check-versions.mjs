@@ -47,9 +47,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { hashDir } from './hashdir.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PLUGINS = path.join(ROOT, 'plugins');
+/** 历史版本存档根（archive/<id>/<version>/）；没有该目录时跳过 */
+const ARCHIVE_DIR = path.join(ROOT, 'archive');
 
 const args = process.argv.slice(2);
 const baseArg = args.indexOf('--base');
@@ -144,9 +147,57 @@ function indexTriples(raw) {
      */
     m.set(`${p.id}@${p.version}`, String(p.sha256_v2 || p.sha256).toLowerCase());
   }
+  /**
+   * 多版本扩展（087 §4.1）：只对**带 `versions[]`** 的扩展行收集
+   * `id@version → sha256_v2 || sha256`。没有 `versions` 的扩展仍按原逻辑跳过；
+   * 顶层字段不改，非扩展条目的既有闸门行为保持不变。
+   */
+  for (const p of j?.plugins ?? []) {
+    if (!p?.id || p.kind !== 'dsh-extension' || !Array.isArray(p.versions)) continue;
+    for (const v of p.versions) {
+      if (!v?.version || !v.sha256) continue;
+      const key = `${p.id}@${v.version}`;
+      if (!m.has(key)) m.set(key, String(v.sha256_v2 || v.sha256).toLowerCase());
+    }
+  }
   // schema 变了意味着哈希算法/索引结构变了（如 1→2 排除文档与 LICENSE），
   // 全量 sha256 会合法地重算，跨 schema 比「已发布内容不可变」没有意义。
   return { triples: m, schema: j?.schema };
+}
+
+/**
+ * 扫描工作区 `archive/<id>/<version>/` 并算出 algo2 哈希，作为当前侧的
+ * 归档指纹（与索引 `versions[]` 里的 `sha256_v2` 同口径）。归档目录被改内容
+ * 但索引没重建时，这里也会让「已发布版本被换掉」闸门报错。
+ * 没有 archive/（或目录不可读）时返回空映射。
+ */
+async function archiveTriples() {
+  const m = new Map();
+  let ids;
+  try {
+    ids = await fs.promises.readdir(ARCHIVE_DIR, { withFileTypes: true });
+  } catch {
+    return m;
+  }
+  for (const idDir of ids) {
+    if (!idDir.isDirectory() || idDir.name.startsWith('.')) continue;
+    let vers;
+    try {
+      vers = await fs.promises.readdir(path.join(ARCHIVE_DIR, idDir.name), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const vDir of vers) {
+      if (!vDir.isDirectory() || vDir.name.startsWith('.')) continue;
+      try {
+        const digest = await hashDir(path.join(ARCHIVE_DIR, idDir.name, vDir.name));
+        m.set(`${idDir.name}@${vDir.name}`, String(digest).toLowerCase());
+      } catch {
+        /* 读不了的归档目录忽略；索引一致性由 build-index --check 兜底 */
+      }
+    }
+  }
+  return m;
 }
 
 /** 基准那一版 `index.json`。基准取不到（新分支、根本身没有这个文件）返回 null。 */
@@ -154,13 +205,18 @@ function publishedTriples(ref) {
   return indexTriples(git('show', `${ref}:index.json`));
 }
 
-/** 当前工作区的 `index.json`。 */
-function currentTriples() {
+/** 当前工作区的 `index.json`（并入 archive/ 目录的当前指纹）。 */
+async function currentTriples() {
+  let cur;
   try {
-    return indexTriples(fs.readFileSync(path.join(ROOT, 'index.json'), 'utf8'));
+    cur = indexTriples(fs.readFileSync(path.join(ROOT, 'index.json'), 'utf8'));
   } catch {
     return null;
   }
+  if (!cur) return null;
+  /** 归档目录当前内容优先入表：归档被改内容时即使索引没重建也能抓到 */
+  for (const [key, digest] of await archiveTriples()) cur.triples.set(key, digest);
+  return cur;
 }
 
 const problems = [];
@@ -246,7 +302,7 @@ for (const id of ids) {
  * （索引与磁盘不一致就红），CI 里那一步排在前面。
  */
 const published = publishedTriples(BASE);
-const current = currentTriples();
+const current = await currentTriples();
 let schemaSkipped = false;
 if (published && current) {
   if (published.schema !== current.schema) {
