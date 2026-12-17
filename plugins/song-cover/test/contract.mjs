@@ -114,7 +114,7 @@ const importFresh = async (file) => import(pathToFileURL(file).href + `?t=${Date
 /* ------------------------------------------------------------------ */
 /* T1 清单合法                                                          */
 /* ------------------------------------------------------------------ */
-test('T1 plugin.json 清单合法：scopes 恰两项 / secret 无 default / label ≤12 / usage ≤200', () => {
+test('T1 plugin.json 清单合法：scopes 恰四项 / secret 无 default / label ≤12 / usage ≤200', () => {
   assert.ok(fs.existsSync(MANIFEST), 'plugins/song-cover/plugin.json 不存在');
   const m = readJson(MANIFEST);
 
@@ -124,7 +124,7 @@ test('T1 plugin.json 清单合法：scopes 恰两项 / secret 无 default / labe
   assert.equal(m.transport, 'stdio', 'transport 应为 stdio');
   assert.equal(m.command, 'node', 'command 应为 node');
   assert.deepEqual(m.args, ['server.mjs'], "args 应为 ['server.mjs']");
-  assert.deepEqual(m.scopes, ['state:read', 'message:write'], "scopes 必须恰为 ['state:read','message:write']");
+  assert.deepEqual(m.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], "scopes 必须恰为 ['state:read','message:write','mood:write','agent:write']");
 
   // config：secret 不许写 default，且不许嵌 object
   const cfg = m.config ?? {};

@@ -154,7 +154,7 @@ function pipelineDeps(extra = {}) {
 /* ------------------------------------------------------------------ */
 /* T1 清单：ui.commands 恰 1 条 + config.enabled 默认 true               */
 /* ------------------------------------------------------------------ */
-test('T1 清单：ui.commands 恰 1 条 sing→test(ownerOnly)、九动作不变、scopes 不变、config.enabled 默认 true', () => {
+test('T1 清单：ui.commands 恰 1 条 sing→test(ownerOnly)、九动作不变、scopes 扩为四项、config.enabled 默认 true', () => {
   const ui = MANIFEST.ui || {};
   const cmds = ui.commands;
   assert.ok(Array.isArray(cmds), 'plugin.json 应有 ui.commands 数组');
@@ -175,7 +175,7 @@ test('T1 清单：ui.commands 恰 1 条 sing→test(ownerOnly)、九动作不变
 
   assert.equal(actionIds.length, 9, 'ui.actions 仍应恰 9 个');
   assert.deepEqual(actionIds, ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'], '九动作 id 与顺序不动');
-  assert.deepEqual(MANIFEST.scopes, ['state:read', 'message:write'], 'scopes 不变');
+  assert.deepEqual(MANIFEST.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 扩为四项');
   assert.equal(MANIFEST.version, '0.1.0', 'version 不 bump');
 
   const en = MANIFEST.config && MANIFEST.config.enabled;
