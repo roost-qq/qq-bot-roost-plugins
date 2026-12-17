@@ -6,9 +6,10 @@
 <meta name="color-scheme" content="light dark">
 <title>翻唱</title>
 <style>
-:root{font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color-scheme:light dark;--ink:#24262c;--surface:#fff;--edge:#d6dae2;--muted:#626976;--accent:#365bcc;--error:#b52d39;--success:#187747;color:var(--dsw-alias-label-primary,var(--ink));background:transparent}
-@media(prefers-color-scheme:dark){:root{--ink:#e8eaf0;--surface:#252830;--edge:#484e5a;--muted:#adb5c4;--accent:#a7baff;--error:#ff9caa;--success:#8ed8b1}}
-*{box-sizing:border-box}body{margin:0;padding:20px;max-width:1060px;background:transparent}h1{font-size:22px;margin:0 0 6px}h2{font-size:16px;margin:0 0 12px}h3{font-size:14px;margin:14px 0 6px}p{margin:6px 0}.muted,.hint{color:var(--dsw-alias-label-secondary,var(--muted))}.eyebrow{font-size:12px;margin-bottom:6px}.panel{border:1px solid var(--edge);border-radius:10px;padding:16px;margin-top:18px}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}.field{min-width:0}.wide{grid-column:1/-1}label{display:block;font-weight:500;margin-bottom:5px}.hint{font-size:12px;margin:5px 0 0}.check{display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0}input,textarea,select,button{font:inherit;color:inherit}input:not([type=checkbox]),select,textarea{width:100%;border:1px solid var(--edge);border-radius:6px;padding:8px 10px;background:var(--dsw-alias-background-secondary,var(--surface))}input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}button{border:1px solid var(--edge);border-radius:6px;padding:7px 13px;background:var(--dsw-alias-background-secondary,var(--surface));cursor:pointer}button.primary{color:var(--accent);border-color:var(--accent)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.message{min-height:22px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}.error{color:var(--error)}.success{color:var(--success)}code{font:12px ui-monospace,monospace}progress{width:100%;height:14px;accent-color:var(--accent)}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{text-align:left;border-bottom:1px solid var(--edge);padding:5px 6px;font-size:13px;vertical-align:top}th{color:var(--muted);font-weight:500}.lamps{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.lamp{border:1px solid var(--edge);border-radius:999px;padding:2px 10px;font-size:12px}.lamp.on{color:var(--success);border-color:var(--success)}.lamp.off{color:var(--error);border-color:var(--error)}details{margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:var(--dsw-alias-background-secondary,var(--surface));border:1px solid var(--edge);border-radius:6px;padding:10px}@media(max-width:640px){body{padding:14px}.panel{padding:13px}.grid{grid-template-columns:1fr}}
+:root{font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color-scheme:light dark;--sc-own-ink:#24262c;--sc-own-muted:#626976;--sc-own-edge:#d6dae2;--sc-own-surface:#fff;--sc-own-accent:#365bcc;--sc-own-error:#b52d39;--sc-own-success:#187747;--sc-own-primary-fg:#fff;--sc-ink:var(--sc-own-ink);--sc-muted:var(--sc-own-muted);--sc-tertiary:var(--sc-own-muted);--sc-edge:var(--sc-own-edge);--sc-surface:var(--sc-own-surface);--sc-base-bg:transparent;--sc-field-bg:var(--sc-own-surface);--sc-accent:var(--sc-own-accent);--sc-error:var(--sc-own-error);--sc-success:var(--sc-own-success);--sc-code-bg:var(--sc-own-surface);--sc-primary-fg:var(--sc-own-primary-fg);--sc-hover-bg:var(--sc-own-surface);color:var(--sc-ink);background:transparent}
+@media(prefers-color-scheme:dark){:root{--sc-own-ink:#e8eaf0;--sc-own-surface:#252830;--sc-own-edge:#484e5a;--sc-own-muted:#adb5c4;--sc-own-accent:#a7baff;--sc-own-error:#ff9caa;--sc-own-success:#8ed8b1}}
+html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-own-ink));--sc-muted:var(--dsw-alias-label-secondary,var(--sc-own-muted));--sc-tertiary:var(--dsw-alias-label-tertiary,var(--sc-own-muted));--sc-edge:var(--dsw-alias-border-secondary,var(--sc-own-edge));--sc-surface:var(--dsw-alias-bg-layer-2,var(--sc-own-surface));--sc-base-bg:var(--dsw-alias-bg-base,transparent);--sc-field-bg:var(--dsw-alias-fill-secondary,var(--sc-surface));--sc-accent:var(--accent,var(--dsw-alias-brand-primary,var(--sc-own-accent)));--sc-error:var(--dsw-alias-state-danger,var(--sc-own-error));--sc-success:var(--dsw-alias-state-success,var(--sc-own-success));--sc-code-bg:var(--dsw-alias-markdown-code-block,var(--dsw-alias-bg-l1,var(--sc-own-surface)));--sc-primary-fg:var(--dsw-alias-label-primary-foreground,#fff);--sc-primary-fill:var(--dsw-alias-button-primary-fill,transparent);--sc-hover-bg:var(--dsw-alias-interactive-bg-hover,var(--sc-surface))}
+*{box-sizing:border-box}body{margin:0;padding:20px;max-width:1060px;background:var(--sc-base-bg,transparent)}h1{font-size:22px;margin:0 0 6px}h2{font-size:16px;margin:0 0 12px}h3{font-size:14px;margin:14px 0 6px}p{margin:6px 0}.muted,.hint{color:var(--sc-muted)}.eyebrow{font-size:12px;margin-bottom:6px;color:var(--sc-tertiary)}.panel{border:1px solid var(--sc-edge);border-radius:10px;padding:16px;margin-top:18px}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.appearance label{display:inline;margin:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}.field{min-width:0}.wide{grid-column:1/-1}label{display:block;font-weight:500;margin-bottom:5px}.hint{font-size:12px;margin:5px 0 0}.check{display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0}input,textarea,select,button{font:inherit;color:inherit}input:not([type=checkbox]),select,textarea{width:100%;border:1px solid var(--sc-edge);border-radius:6px;padding:8px 10px;background:var(--sc-field-bg)}input[type=checkbox]{width:16px;height:16px;accent-color:var(--sc-accent)}button{border:1px solid var(--sc-edge);border-radius:6px;padding:7px 13px;background:var(--sc-field-bg);cursor:pointer}button:hover:not(:disabled){background:var(--sc-hover-bg)}button.primary{color:var(--sc-accent);border-color:var(--sc-accent)}html[data-appearance="follow"] button.primary{background:var(--sc-primary-fill,transparent);color:var(--dsw-alias-label-primary-foreground,var(--sc-accent));border-color:var(--sc-accent)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--sc-accent);outline-offset:2px}.message{min-height:22px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}.error{color:var(--sc-error)}.success{color:var(--sc-success)}code{font:12px ui-monospace,monospace}progress{width:100%;height:14px;accent-color:var(--sc-accent)}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{text-align:left;border-bottom:1px solid var(--sc-edge);padding:5px 6px;font-size:13px;vertical-align:top}th{color:var(--sc-muted);font-weight:500}.lamps{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.lamp{border:1px solid var(--sc-edge);border-radius:999px;padding:2px 10px;font-size:12px}.lamp.on{color:var(--sc-success);border-color:var(--sc-success)}.lamp.off{color:var(--sc-error);border-color:var(--sc-error)}details{margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:var(--sc-code-bg);border:1px solid var(--sc-edge);border-radius:6px;padding:10px}@media(max-width:640px){body{padding:14px}.panel{padding:13px}.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -16,6 +17,14 @@
 <p class="eyebrow muted">表达 · 翻唱</p>
 <h1>翻唱</h1>
 <p class="hint">本机装好环境后，可点歌、选音色、把片段换成目标声音并回传语音条。首次使用点「一键安装」，音色请只导入你有权使用的模型。</p>
+<div class="row appearance">
+<label for="appearance-pick">外观</label>
+<select id="appearance-pick" data-role="appearance">
+<option value="follow">跟随面板</option>
+<option value="self">自定义（自带配色）</option>
+</select>
+<span id="appearanceHint" class="hint"></span>
+</div>
 </header>
 
 <section class="panel" data-panel="engine" aria-labelledby="engineTitle">
@@ -63,6 +72,7 @@
 <section class="panel" data-panel="sound" aria-labelledby="soundTitle">
 <h2 id="soundTitle">声音</h2>
 <div class="grid">
+<div class="field check wide"><input id="cfg-enabled" type="checkbox" data-cfg="enabled"><label for="cfg-enabled">开放点歌（关闭后 /sing、试唱与 MCP 点歌都不接）</label></div>
 <div class="field"><label for="cfg-rvcVoice">默认 RVC 音色 id</label><input id="cfg-rvcVoice" type="text" data-cfg="rvcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
 <div class="field"><label for="cfg-svcVoice">默认 SVC 音色 id</label><input id="cfg-svcVoice" type="text" data-cfg="svcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
 <div class="field check"><input id="cfg-autoPitch" type="checkbox" data-cfg="autoPitch"><label for="cfg-autoPitch">自动变调（听原唱定调）</label></div>
@@ -99,7 +109,8 @@
 <div class="grid" style="margin-top:10px">
 <div class="field"><label for="clip-start">片段起点（秒，可留空）</label><input id="clip-start" type="number" data-role="clip-start" min="0" step="1" placeholder="留空自动定位副歌"></div>
 <div class="field"><label for="clip-duration">片段长度（秒，可留空）</label><input id="clip-duration" type="number" data-role="clip-duration" min="5" step="1" placeholder="留空用最长秒数"></div>
-<div class="field"><label for="chat-id">回传会话 chatId</label><input id="chat-id" type="text" data-role="chat-id" value="owner" placeholder="owner / group:ID / c2c:openid"></div>
+<div class="field wide"><label for="target-pick">回传目标（宿主提供）</label><select id="target-pick" data-role="target-pick" aria-label="回传目标"></select><p id="targetHint" class="hint"></p></div>
+<div class="field"><label for="chat-id">回传会话 chatId</label><input id="chat-id" type="text" data-role="chat-id" placeholder="owner / group:ID / c2c:openid"></div>
 <div class="field check"><input id="acapella" type="checkbox" data-role="acapella"><label for="acapella">只要人声（不混伴奏）</label></div>
 </div>
 <div class="row" style="margin-top:10px"><button id="btn-test" type="button" class="primary" data-act="test">试唱</button><button id="btn-refresh-job" type="button" data-act="job">刷新任务进度</button></div>
@@ -121,8 +132,11 @@
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie'];
-  const ROLES = ['refresh-status', 'copy-error', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'save', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'chat-id', 'acapella', 'resend-task'];
+  const ROLES = ['refresh-status', 'copy-error', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'save', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'chat-id', 'acapella', 'resend-task', 'target-pick', 'appearance'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
+  const APPEARANCE_KEY = 'song-cover.appearance';
+  const APPEARANCES = ['follow', 'self'];
+  const ENABLED_KEY = 'enabled';
 
   let active = !document.hidden;
   let statusReady = false;
@@ -134,6 +148,8 @@
   let jobTimer = null;
   let searchRows = [];
   let lastError = '';
+  let hostThemeSeen = false;
+  let currentAppearance = 'follow';
 
   function message(id, text, kind = '') {
     const el = $(id);
@@ -188,8 +204,43 @@
 
   /* ---------- 五块渲染 ---------- */
   const LAMP_LABELS = { python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器' };
+  /* ---------- 外观两档（跟随面板 / 自定义）与目标下拉 ---------- */
+  function applyAppearance(mode) {
+    const m = APPEARANCES.includes(mode) ? mode : 'follow';
+    currentAppearance = m;
+    document.documentElement.setAttribute('data-appearance', m);
+    const sel = $('appearance-pick');
+    if (sel && sel.value !== m) sel.value = m;
+    try { localStorage.setItem(APPEARANCE_KEY, m); } catch { /* 存不了就只在本页生效 */ }
+    const hint = $('appearanceHint');
+    if (hint) {
+      hint.textContent = m === 'self'
+        ? '自定义：始终使用自带配色'
+        : hostThemeSeen
+          ? '正在跟随面板主题'
+          : '跟随面板：宿主下发主题后自动生效，否则用自带配色';
+    }
+  }
+  function renderTargets(list) {
+    const rows = Array.isArray(list) ? list : [];
+    const sel = $('target-pick');
+    sel.replaceChildren();
+    for (const t of rows) {
+      const opt = document.createElement('option');
+      opt.value = t.target;
+      opt.textContent = String(t.label || t.target) + '（' + t.target + '）';
+      sel.appendChild(opt);
+    }
+    sel.disabled = rows.length === 0;
+    const input = $('chat-id');
+    if (rows.length && input && !input.value.trim()) input.value = rows[0].target;
+    const hint = $('targetHint');
+    if (hint) hint.textContent = rows.length ? '选一个宿主认的目标，或手填 chatId' : '宿主未提供可选目标，可手填 group:群号 或 openid';
+  }
   function renderEngine(st) {
-    message('engineMsg', [st.engine || '—', st.message || ''].filter(Boolean).join(' · '), st.ready ? 'success' : '');
+    const head = [st.engine || '—', st.message || ''].filter(Boolean);
+    if (st[ENABLED_KEY] === false) head.push('点歌已关闭（可在「声音」里打开「开放点歌」）');
+    message('engineMsg', head.join(' · '), st.ready ? 'success' : '');
     const lamps = $('readyLamps');
     lamps.replaceChildren();
     const parts = plain(st.parts) ? st.parts : {};
@@ -369,6 +420,7 @@
       statusReady = true;
       renderEngine(st);
       renderVoices(Array.isArray(st.voices) ? st.voices : []);
+      renderTargets(Array.isArray(st.targets) ? st.targets : []);
       renderJob({ current: st.current, queue: st.queue, history: st.history }, true);
     } catch (error) {
       fail('engineMsg', error);
@@ -525,6 +577,19 @@
       .catch((e) => fail('voicesMsg', e));
   });
   $('voice-pick').addEventListener('change', () => { currentVoice = $('voice-pick').value; });
+  $('target-pick').addEventListener('change', () => {
+    const v = $('target-pick').value;
+    if (v) $('chat-id').value = v;
+  });
+  $('appearance-pick').addEventListener('change', () => applyAppearance($('appearance-pick').value));
+  window.addEventListener('message', (e) => {
+    if (e.source && e.source !== parent) return;
+    const d = e.data;
+    if (d && d.type === 'roost:theme') {
+      hostThemeSeen = true;
+      applyAppearance(currentAppearance);
+    }
+  });
 
   document.addEventListener('visibilitychange', () => {
     active = !document.hidden;
@@ -533,7 +598,14 @@
     else { pollJobs(false); if (installTimer) { clearInterval(installTimer); installTimer = null; } }
   });
 
+  function initAppearance() {
+    try { hostThemeSeen = document.documentElement.classList.contains('roost-themed'); } catch { hostThemeSeen = false; }
+    let saved = 'follow';
+    try { saved = localStorage.getItem(APPEARANCE_KEY) || 'follow'; } catch { saved = 'follow'; }
+    applyAppearance(saved);
+  }
   async function boot() {
+    initAppearance();
     await Promise.all([loadStatus(), loadConfig()]);
     void doJob(true);
   }

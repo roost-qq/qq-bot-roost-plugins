@@ -566,6 +566,7 @@ export function createPipeline(deps = {}) {
     else message = '可以点歌了';
     return {
       ready,
+      enabled: c.enabled !== false,
       engine: eng.id || c.engine,
       parts,
       rootCheck: checkRoot(String(c.envRoot || '').trim()),
@@ -632,6 +633,7 @@ export function createPipeline(deps = {}) {
       const chatId = String(input.chatId || '').trim();
       if (!chatId) return { ok: false, message: '缺少 chatId：翻唱做好后要发回这个会话，请从当前聊天重新点歌' };
       const c = cfg();
+      if (c.enabled === false) return { ok: false, message: '点歌已关闭（可在面板打开「开放点歌」）' };
       const eng = pickEngine(c);
       let probe;
       try { probe = eng.probe(rootOf(c)); } catch (e) { probe = { ready: false, message: (e && e.message) || String(e) }; }

@@ -12,6 +12,7 @@
   "args": ["server.mjs"],
   "scopes": ["state:read", "message:write"],
   "config": {
+    "enabled": { "type": "boolean", "label": "开放点歌", "default": true },
     "engine": { "type": "select", "label": "使用引擎", "default": "rvc", "options": ["rvc", "svc"] },
     "rvcBackend": { "type": "select", "label": "RVC 后端", "default": "applio", "options": ["applio", "rvc-webui"] },
     "svcBackend": { "type": "select", "label": "SVC 后端", "default": "ddsp", "options": ["ddsp", "sovits"] },
@@ -47,6 +48,9 @@
       { "id": "test", "label": "试唱" },
       { "id": "job", "label": "任务进度" },
       { "id": "resend", "label": "重新发送" }
+    ],
+    "commands": [
+      { "name": "sing", "aliases": ["点歌", "唱"], "desc": "点歌：/sing 歌名 [±变调] [开始=秒 时长=秒]", "action": "test", "ownerOnly": true }
     ]
   }
 }

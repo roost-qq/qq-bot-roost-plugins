@@ -219,3 +219,28 @@ createQueue(opts) -> {
   - `lib/envcheck.mjs`：`ffmpegOk(env?, platform?)`、`separatorOk(root, env?, platform?)`、`separatorModelOk(dir, model?)`、`checkRoot(p, platform?)`、`listDrives(platform?)`。
 - `plugin.json` 新增配置键 `separatorModel`（select，默认 `model_bs_roformer_ep_317_sdr_12.9755.ckpt`）。
 - `server.mjs` 的 `voice_convert` 真接 `pipeline.convertVoice`（不再返回「S04 实现中」）；缺 `input` 返回 `isError:true` 中文提示。
+
+## S08 追加（2026-12-18）
+
+> 以下为 S08 新增的指令 / 总开关 / 试唱目标 / 面板外观约定，既有段落与签名文字不变（只增不改）。
+
+- `plugin.json` 的 `ui` 新增 `commands`（不改 `ui.actions` 9 项、不改 `version`、不改 `scopes`）：
+  - 恰 1 条：`{ name: "sing", aliases: ["点歌", "唱"], desc: "点歌：/sing 歌名 [±变调] [开始=秒 时长=秒]", action: "test", ownerOnly: true }`。
+  - `action` 复用既有 `test`；`ownerOnly: true` 由框架按 `cfg.owners` 判；触发时宿主调 `runInProcessAction({ action: "test", payload: { command: { name, args, content }, msg } })`，**只读 `run.result?.reply`**。
+  - `actions-v5.mjs` 的 `test` 在 `payload.command` 为对象时走 `runSingCommand(payload)`，**返回顶层 `{ reply: string }`**（不包 `{ ok, data }`，也不抛错）；无 `command` 时保持原试唱 `wrap` 语义（`{ ok:false, message }` / `{ ok:true, data }`）。
+- 新增 `lib/sing-command.mjs`（纯函数、零依赖，行为迁移自 aurabot v2 `parseSingRequest`）：
+  - `parseSingCommand(input)`：`input` 可为字符串或 `command.args` 字符串数组（按单个空格 join）。从右往左吃 `开始=<整数>` / `时长=<整数>`（`/^\d+$/` 且安全整数，映射 `startSec`/`durationSec`，重复或非法报「片段参数每项只写一次，用整数秒数…」）与 `[+-]\d{1,2}`（变调，重复报「变调只写一次，例如 +12」，超 `-24..24` 报「变调范围是 -24 到 +24（半音）」）；剩余词里仍含 `开始=`/`时长=` 开头报「把片段参数放在歌名后面…」。返回 `{ song, pitch?, startSec?, durationSec?, error? }`，空输入回 `{ song:  }`。
+  - `chatIdFromMsg(msg)`：读 `msg.chat`。`kind === group` → `group:<groupId||chatId>`；`kind === c2c` → `String(chatId).trim()`（openid）；其它（guild/dm/未知/空）→ ``，调用方回「目前只支持在群聊或私聊里点歌。」。
+  - 导出 `SING_USAGE`：空歌名时的用法文案。
+- `enabled` 总开关：
+  - `plugin.json` config 新增 `enabled`（boolean，label「开放点歌」，默认 `true`；缺省视为放行）。
+  - `lib/pipeline.mjs` `request()` 在 `chatId` 校验之后、引擎 probe 之前：`c.enabled === false` → `{ ok:false, message: 点歌已关闭（可在面板打开「开放点歌」） }`；`permitted` 回调判定仍排最前。
+  - `status()` 返回对象新增 `enabled: c.enabled !== false`（布尔）；`ready`/`message`/`parts` 语义不变（`ready` 仍只由环境决定）。
+- 试唱目标：
+  - 新增 `lib/hoststate.mjs`：`fetchTargets({ apiUrl, token, fetchImpl, timeoutMs = 3000 })` → `{ ok, targets: [{ label, target }], why? }`，绝不抛错。`apiUrl`/`token` 任一为空直接返回 `{ ok:false, targets:[], why:没有宿主凭据 }` 且不发请求；`GET ${base}/state`（`ROOST_API_URL` 已含 `/v1`，去掉末尾斜杠），`authorization: Bearer <token>`，`AbortSignal.timeout(timeoutMs)`；仅 `status === 200 && body.ok === true && Array.isArray(body.targets)` 算成功，条目要求字符串 `label`（≤60 字）与非空 `target`（≤256 字），非法项丢弃；其它情况 `{ ok:false, targets:[], why }`。
+  - `actions-v5.mjs` 的 `status({ bootstrap: true })` 返回值新增 `targets`（`fetchTargets` 结果数组，失败/无凭据时 `[]`）；非 bootstrap 分支与 `must(current || queue.length, …)` 不变。
+  - `createActions({ config, secrets, env, root, log, deps })` 新增可选 `deps`（仅测试注入）：`deps.pipelineDeps` 展开进 `createPipeline(...)`，`deps.fetch` 供 `fetchTargets` 使用；不传时行为不变。
+- 面板外观（`page.html`）：
+  - `html[data-appearance="follow"|"self"]` 两档；默认（无属性或 `self`）用自带 `--sc-own-*` → `--sc-*` 配色；`follow` 把宿主 15 个 `--dsw-alias-*` 令牌与 `--accent` 映射进 `--sc-*` 并带自带兜底；页面不再直接使用 `--accent`/`--card-fill` 作自身变量，也不再引用不存在的 `--dsw-alias-background-secondary`。
+  - 选择存本机 `localStorage` 键 `song-cover.appearance`（默认 `follow`）；监听 `message` 的 `roost:theme`（`hostThemeSeen = true` 后刷新提示「正在跟随面板主题」），并用 `roost-themed` 类兜底。
+  - 试唱区新增 `<select id="target-pick" data-role="target-pick">` 与 `#targetHint`，`chat-id` 不再写死 `value="owner"`；「声音」块新增 `<input id="cfg-enabled" type="checkbox" data-cfg="enabled">`，`renderEngine` 在 `status.enabled === false` 时于 `engineMsg` 追加「点歌已关闭」提示（不改 `ready` 样式判定）。

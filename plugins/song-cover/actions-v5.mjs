@@ -18,6 +18,8 @@ import { atomicJson, ensureDir } from './lib/store.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
 import { currentConfig, dataDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
+import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
+import { fetchTargets } from './lib/hoststate.mjs';
 import applio from './lib/engines/rvc-applio.mjs';
 import webui from './lib/engines/rvc-webui.mjs';
 import ddsp from './lib/engines/svc-ddsp.mjs';
@@ -32,12 +34,15 @@ const wrap = (fn) => async (payload = {}, invocation = null) => {
 };
 const must = (cond, msg) => { if (!cond) throw new Error(msg); };
 
-export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT, log = () => {} } = {}) {
+export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT, log = () => {}, deps = {} } = {}) {
   const getConfig = () => currentConfig({ config, secrets, env, root });
   const dir = dataDir(env);
   const paths = pathsOf(dir);
   const stateFile = join(paths.jobsDir, 'state.json');
-  const pipeline = createPipeline({ getConfig, dir, log, apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '' });
+  const pipeline = createPipeline({
+    ...(deps.pipelineDeps || {}),
+    getConfig, dir, log, apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '',
+  });
 
   const engineOf = (c) => {
     if (c.engine === 'svc') return c.svcBackend === 'sovits' ? sovits : ddsp;
@@ -69,15 +74,59 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
     return out;
   };
 
+  /**
+   * 聊天命令分支（S08）：宿主触发 ui.commands 时 payload 带 `command` + `msg`，
+   * 宿主只读 `run.result?.reply` 代发，所以这里必须返回顶层 `{ reply }`，不能走 wrap。
+   * 不抛错，任何情况都 resolve 成 { reply: string }。
+   */
+  const runSingCommand = async (payload) => {
+    try {
+      const cmd = payload && payload.command && typeof payload.command === 'object' ? payload.command : {};
+      const parsed = parseSingCommand(cmd.args ?? cmd.content ?? '');
+      if (parsed.error) return { reply: parsed.error };
+      if (!parsed.song) return { reply: SING_USAGE };
+      const chatId = chatIdFromMsg(payload && payload.msg);
+      if (!chatId) return { reply: '目前只支持在群聊或私聊里点歌。' };
+      const r = await pipeline.request({
+        song: parsed.song, chatId,
+        pitch: parsed.pitch, startSec: parsed.startSec, durationSec: parsed.durationSec,
+      }, true);
+      return { reply: String((r && r.message) || (r && r.ok ? '已接下，稍等' : '没接下')) };
+    } catch (e) {
+      return { reply: String((e && e.message) || '点歌没接下') };
+    }
+  };
+
+  /** 面板试唱（非命令）：保持 S05 起的 wrap 形状与提示语义一字不变。 */
+  const testTry = wrap(async (payload) => {
+    const song = String((payload && payload.song) || '').trim();
+    const chatId = String((payload && payload.chatId) || '').trim();
+    must(song, '试唱要给歌名');
+    must(chatId, '试唱要给 chatId（做好后发回的会话）');
+    const r = await pipeline.request({
+      song, chatId,
+      songId: payload.songId, voice: payload.voice, pitch: payload.pitch,
+      acapella: payload.acapella, startSec: payload.startSec, durationSec: payload.durationSec,
+    }, true);
+    must(r && r.ok !== false, (r && r.message) || '试唱没接下');
+    return r;
+  });
+
   return {
-    status: wrap((payload) => {
+    status: wrap(async (payload) => {
       const st = pipeline.status();
       const disk = diskState();
       const current = (disk && disk.current) || st.current || null;
       const queue = (disk && disk.queue) || st.queue || [];
       const merged = { ...st, current, queue };
       // bootstrap 是面板进页预拉：即使没有任务也要把 ready/parts/voices/history 一次拉齐。
-      if (payload && payload.bootstrap === true) return merged;
+      if (payload && payload.bootstrap === true) {
+        // S08：顺带读宿主可选回传目标（无凭据 / 失败时给 []，不报错）。
+        const ht = await fetchTargets({
+          apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '', fetchImpl: deps.fetch,
+        });
+        return { ...merged, targets: Array.isArray(ht.targets) ? ht.targets : [] };
+      }
       must(current || queue.length, '还没有任务；点歌后会在这里显示进度');
       return merged;
     }),
@@ -153,19 +202,12 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       return r;
     }),
 
-    test: wrap(async (payload) => {
-      const song = String((payload && payload.song) || '').trim();
-      const chatId = String((payload && payload.chatId) || '').trim();
-      must(song, '试唱要给歌名');
-      must(chatId, '试唱要给 chatId（做好后发回的会话）');
-      const r = await pipeline.request({
-        song, chatId,
-        songId: payload.songId, voice: payload.voice, pitch: payload.pitch,
-        acapella: payload.acapella, startSec: payload.startSec, durationSec: payload.durationSec,
-      }, true);
-      must(r && r.ok !== false, (r && r.message) || '试唱没接下');
-      return r;
-    }),
+    test: async (payload = {}, invocation = null) => {
+      if (payload && typeof payload === 'object' && payload.command && typeof payload.command === 'object') {
+        return runSingCommand(payload);
+      }
+      return testTry(payload, invocation);
+    },
 
     job: wrap((payload) => {
       const disk = diskState();
