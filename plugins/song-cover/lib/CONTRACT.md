@@ -244,3 +244,19 @@ createQueue(opts) -> {
   - `html[data-appearance="follow"|"self"]` 两档；默认（无属性或 `self`）用自带 `--sc-own-*` → `--sc-*` 配色；`follow` 把宿主 15 个 `--dsw-alias-*` 令牌与 `--accent` 映射进 `--sc-*` 并带自带兜底；页面不再直接使用 `--accent`/`--card-fill` 作自身变量，也不再引用不存在的 `--dsw-alias-background-secondary`。
   - 选择存本机 `localStorage` 键 `song-cover.appearance`（默认 `follow`）；监听 `message` 的 `roost:theme`（`hostThemeSeen = true` 后刷新提示「正在跟随面板主题」），并用 `roost-themed` 类兜底。
   - 试唱区新增 `<select id="target-pick" data-role="target-pick">` 与 `#targetHint`，`chat-id` 不再写死 `value="owner"`；「声音」块新增 `<input id="cfg-enabled" type="checkbox" data-cfg="enabled">`，`renderEngine` 在 `status.enabled === false` 时于 `engineMsg` 追加「点歌已关闭」提示（不改 `ready` 样式判定）。
+
+## S09 追加（2026-12-18）
+
+> 以下为 S09 新增的「唱完调心情 / 失败话术」约定，既有段落与签名文字不变（只增不改）。
+
+- `plugin.json`：`scopes` 扩为四项且顺序固定 `["state:read", "message:write", "mood:write", "agent:write"]`（`mood:write` 用于 `POST /v1/mood/nudge`，`agent:write` 用于 `POST /v1/llm.text`）；`version` 仍 `0.1.0`、`ui.actions` 仍 9 项、`ui.commands` 不变、不新增配置键。
+- 新增 `lib/feedback.mjs`（纯函数、零依赖，行为迁移自 aurabot v2 `packages/modules/song/feedback.ts`，MIT）：
+  - `failPrompt(title, why) -> string`：多行 prompt，含 `《title》`、内部原因 `why`（空则「没说清」）、口语一句话要求与 `[沉默]` 约定。
+  - `cleanFailLine(text) -> string`：去 ```` ```…``` ```` 代码块、按行取首条非空（先去前导 `[\s>*#-]+`）；空或 `SILENT`（`[沉默]` / `【沉默】` / `(沉默)` / `（沉默）`）返回 `''`；清洗昵称前缀（`大肥鱼`/`小鲸鱼`/`鲸鱼娘`/`我` + 冒号）、首尾引号 `「"'“”『』`、`**`、折叠空白；为空/`SILENT`/`LEAK`（`error|enoent|traceback|http://|https://|api[ _-]?key|token|额度|字节|\d+\s*(?:mb|gb)\b`，大小写不敏感）/路径（`[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|\/[^\s/]+\//`）返回 `''`；≤60 字原样，否则在首个 `[。！？!?~～]` 且位置 ≥4 处含标点截断，否则截 60 字。
+- `lib/hoststate.mjs`（既有 `fetchTargets` 一字不动，仅追加两个函数；均绝不抛错、可注入 `fetchImpl`、`AbortSignal.timeout`、缺 `apiUrl`/`token` 任一为空直接返回且不发请求；`ROOST_API_URL` 已含 `/v1`，只去尾斜杠后拼路径）：
+  - `nudgeMood({ apiUrl, token, delta, reason = '', fetchImpl, timeoutMs = 5000 }) -> Promise<{ ok, applied, why? }>`：`delta` 须为非零有限数字（否则 `{ ok:false, applied:false, why:'delta 必须是非零有限数字' }` 且不发请求）；`POST ${base}/mood/nudge`，body `{ delta, reason? }`（`reason` trim 后 ≤60 字，空则不带），头 `content-type: application/json` + `authorization: Bearer <token>`；仅 `status === 200 && body.ok === true` 返回 `{ ok:true, applied: body.applied !== false }`，否则 `{ ok:false, applied:false, why }`。
+  - `llmText({ apiUrl, token, prompt, system = '', maxTokens?, temperature?, fetchImpl, timeoutMs = 30000 }) -> Promise<{ ok, text?, model?, ms?, why? }>`：`prompt` trim 后 ≤2000 字且非空（否则 `{ ok:false, why:'缺 prompt' }` 且不发请求）；`POST ${base}/llm.text`，body `{ prompt, system?, maxTokens?, temperature? }`（`system` 非空才带且 ≤1000 字；`maxTokens` 仅有限数字才带并夹 `16..400`；`temperature` 仅有限数字才带并夹 `0..1`；**不带 `extId`/`sel`**，`extId` 由宿主从令牌注入）；仅 `status === 200 && body.ok !== false && typeof body.text === 'string'` 返回 `{ ok:true, text, model, ms }`，否则 `{ ok:false, why }`。
+- `lib/pipeline.mjs`：
+  - 常量：`MOOD_NUDGE_DELTA = 0.2`（宿主 -1..1 尺度；aurabot +8 是 5..100 尺度）、`NUDGE_TIMEOUT_MS = 5000`、`FAIL_LINE_TIMEOUT_MS = 30000`。
+  - 成功路径：`makeRun` 在 `delivery.sendVoice` 返回 `ok:true`、写 `jobs/<taskId>.json`、`pushHistory({ ok:true … })` 之后、`return { ok:true, taskId }` 之前 `await nudgeAfterSong(job)` → `nudgeMood({ apiUrl, token, delta: 0.2, reason: '唱完了「' + title + '」'.slice(0,60), … })`，`title = job.title || job.song || '这首歌'`；宿主失败/超时/无凭据/未配置只写日志，不影响出歌结果。**dryRun 与发送失败不调**。
+  - 失败路径：`noticeFail(job, why)` 保持同 `chatId` 60 秒限频（`FAIL_NOTICE_GAP`）且**先做限频判定并占位，再异步调模型**；有凭据时 `llmText({ prompt: failPrompt(title, why), maxTokens: 120, temperature: 0.7, timeoutMs: 30000 })` → `cleanFailLine(text)`；清洗出非空一句则 `onNotice(job.chatId, 这一句)` 替换默认文案，清洗为空/无凭据/非 200/超时/异常回退 `「title」：why` 照常 `onNotice`。

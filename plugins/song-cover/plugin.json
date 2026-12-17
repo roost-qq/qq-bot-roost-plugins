@@ -10,7 +10,7 @@
   "transport": "stdio",
   "command": "node",
   "args": ["server.mjs"],
-  "scopes": ["state:read", "message:write"],
+  "scopes": ["state:read", "message:write", "mood:write", "agent:write"],
   "config": {
     "enabled": { "type": "boolean", "label": "开放点歌", "default": true },
     "engine": { "type": "select", "label": "使用引擎", "default": "rvc", "options": ["rvc", "svc"] },

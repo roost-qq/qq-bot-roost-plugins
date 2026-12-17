@@ -37,6 +37,13 @@
 - `timeoutMin`：单步制作超时分钟数（默认 20）。
 - 其余制作参数（默认变调、自动变调、声线、最长秒数、截取位置、人声音量、伴奏音量、保留工作目录、网易云 Cookie）都在面板「声音」「音源」里改。
 
+## 心情与失败提示
+
+- **唱完歌调心情**：一首歌真实送达后（非试运行、非发送失败；缓存命中复唱也算），扩展会调宿主 `POST /v1/mood/nudge`（`mood:write`），让心情 `valence` 加 `0.2`（宿主心情范围 `-1..1`，单次上限 `±0.5`），`reason` 为 `唱完了「歌名」`（≤60 字）。宿主没配置、没授予权限或请求失败时只写本机日志，不影响出歌结果。
+- **翻唱失败话术**：翻唱失败时的提示优先调宿主 `POST /v1/llm.text`（`agent:write`，单轮、不挂工具、30 秒超时），让模型把内部原因转成一句口语；拿回文本后经 `cleanFailLine` 清洗（去代码块、引号、昵称前缀；过滤报错、路径、链接、额度等泄露；`[沉默]` 或清洗为空即回退）。无凭据、宿主未配置、非 200、超时或清洗为空时，一律回退默认提示 `「歌名」：原因`，不静默也不报错。
+- **限频**：同一会话 60 秒内只提示一次失败；限频判定在调用模型之前，不会重复消耗额度。
+- **权限**：`scopes` 四项——`state:read`（读状态与试唱目标）、`message:write`（发语音与提示）、`mood:write`（唱完调心情）、`agent:write`（失败话术单轮文本生成）；宿主没授予或没配置时自动降级。
+
 ## 面板外观
 
 头部「外观」下拉有两种模式，选择只存在本机浏览器（`localStorage` 键 `song-cover.appearance`，默认「跟随面板」）：
@@ -53,16 +60,17 @@
 ## 目录
 
 ```
-plugin.json              # 清单：scopes ['state:read','message:write']、config（含 enabled）、ui（nav/page/runtime/entry/actions/commands）
+plugin.json              # 清单：scopes ['state:read','message:write','mood:write','agent:write']、config（含 enabled）、ui（nav/page/runtime/entry/actions/commands）
 server.mjs               # stdio MCP：song_cover / song_status / voice_convert
 actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支
 page.html                # 五块面板 + 外观两档 + 试唱目标下拉 + 开放点歌开关
-lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S08 追加）
+lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07/S08/S09 追加）
 lib/sing-command.mjs     # /sing 参数解析 parseSingCommand、会话目标 chatIdFromMsg
-lib/hoststate.mjs        # 读宿主 GET /v1/state 的可选回传目标 fetchTargets
+lib/hoststate.mjs        # 宿主状态与接口：读 /v1/state 的 fetchTargets、调心情 nudgeMood、文本生成 llmText
+lib/feedback.mjs         # 失败提示 prompt 与清洗 failPrompt / cleanFailLine
 lib/config.mjs           # normalizeConfig / currentConfig / dataDir / launcherDir
 lib/store.mjs            # 数据目录路径 + JSON 原子读写
-lib/pipeline.mjs         # 流水线编排：搜歌/下载/截段/分离/定调/换声/混音/编码/回传/缓存 + enabled 门
+lib/pipeline.mjs         # 流水线编排：搜歌/下载/截段/分离/定调/换声/混音/编码/回传/缓存 + enabled 门 + 唱完调心情 / 失败话术回退
 lib/queue.mjs            # 串行队列（最多 5 首）与状态落盘
 lib/delivery.mjs         # 语音条回传与 scene/target 规范化
 lib/netease.mjs          # 网易云 weapi 搜歌/取链/登录检查
@@ -82,6 +90,7 @@ test/pipeline.mjs        # 流水线/队列/回传测试
 test/panel.mjs           # 面板结构与动作协议测试
 test/align.mjs           # 对齐 aurabot v2 的 S07 测试
 test/commands.mjs        # S08：/sing 指令、enabled 开关、试唱目标、外观与文档分类测试
+test/feedback.mjs        # S09：心情与失败话术测试
 ```
 
 ## 许可

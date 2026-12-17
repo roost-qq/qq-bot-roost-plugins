@@ -25,6 +25,8 @@ import { createQueue } from './queue.mjs';
 import { createDelivery, normalizeTarget } from './delivery.mjs';
 import { rankCandidates } from './rank.mjs';
 import { checkRoot, listDrives, ffmpegOk, separatorOk, separatorModelOk } from './envcheck.mjs';
+import { nudgeMood, llmText } from './hoststate.mjs';
+import { failPrompt, cleanFailLine } from './feedback.mjs';
 
 // S03 六模块 + S04 四引擎（真实实现；deps 可覆盖用于离线测试）
 import * as neteaseMod from './netease.mjs';
@@ -38,6 +40,10 @@ import sovits from './engines/sovits.mjs';
 
 const VOCAL_MIN_DB = -50;
 const FAIL_NOTICE_GAP = 60_000;
+// S09：宿主心情是 -1..1 尺度（aurabot 的 +8 是 5..100 尺度，折算约 0.17，取 0.2；宿主单次上限 ±0.5）
+const MOOD_NUDGE_DELTA = 0.2;
+const NUDGE_TIMEOUT_MS = 5000;
+const FAIL_LINE_TIMEOUT_MS = 30_000;
 const MAX_DOWNLOAD_BYTES = 60 * 1024 * 1024;
 const NO_VOCALS_MAX = 500;
 const CACHE_MAX = 40;
@@ -260,6 +266,20 @@ export function createPipeline(deps = {}) {
   const delivery = deps.delivery || createDelivery({ apiUrl, token, dataDir: dir });
   const separator = deps.separator || makeSeparator({ run, cfgOf: getConfig, dir });
   const onNotice = deps.onNotice || makeNotice({ apiUrl, token, fetchImpl, log });
+
+  async function nudgeAfterSong(job) {
+    try {
+      const title = String(job.title || job.song || '这首歌');
+      const reason = `唱完了「${title}」`.slice(0, 60);
+      const r = await nudgeMood({
+        apiUrl, token, delta: MOOD_NUDGE_DELTA, reason,
+        fetchImpl, timeoutMs: NUDGE_TIMEOUT_MS,
+      });
+      if (!r.ok) log(`唱完没调成心情：${r.why || '未知原因'}`);
+    } catch (e) {
+      log(`唱完没调成心情：${(e && e.message) || String(e)}`);
+    }
+  }
 
   let history = readJson(p.historyFile, []) || [];
   if (!Array.isArray(history)) history = [];
@@ -499,7 +519,26 @@ export function createPipeline(deps = {}) {
     const last = failNoticed.get(key);
     if (last && t - last.at < FAIL_NOTICE_GAP) return;
     failNoticed.set(key, { at: t, why });
-    Promise.resolve(onNotice(job.chatId, `「${job.title || job.song || '这首歌'}」：${why}`)).catch(() => {});
+    const title = String(job.title || job.song || '这首歌');
+    const fallback = `「${title}」：${why}`;
+    Promise.resolve()
+      .then(async () => {
+        let text = fallback;
+        try {
+          const r = await llmText({
+            apiUrl, token, prompt: failPrompt(title, why),
+            maxTokens: 120, temperature: 0.7,
+            fetchImpl, timeoutMs: FAIL_LINE_TIMEOUT_MS,
+          });
+          if (r && r.ok) {
+            const line = cleanFailLine(r.text);
+            if (line) text = line;
+            else log(`翻唱失败话术被清洗掉，回退默认提示（${title}）`);
+          }
+        } catch { /* 回退默认提示 */ }
+        await onNotice(job.chatId, text);
+      })
+      .catch(() => {});
   }
 
   function explain(e) {
@@ -531,6 +570,7 @@ export function createPipeline(deps = {}) {
           taskId: job.taskId, title: job.title, voice: result.voice, pitch: result.pitch,
           ok: true, cached: Boolean(result.cached), message: result.cached ? '用了缓存，已发语音' : '做好了，已发语音',
         });
+        await nudgeAfterSong(job);
         return { ok: true, taskId: job.taskId };
       } catch (e) {
         const why = explain(e);
