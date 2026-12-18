@@ -587,31 +587,22 @@ test('T7 actions.status(bootstrap) 带 targets：有凭据读 mock、无凭据 [
 });
 
 /* ------------------------------------------------------------------ */
-/* T8 page.html 外观静态检查                                            */
+/* T8 page.html 只跟随宿主主题                                          */
 /* ------------------------------------------------------------------ */
-test('T8 page.html 两种外观：下拉/存储/消息监听/跟随块/15 个宿主 token/无失效 token', () => {
+test('T8 page.html 只跟随宿主主题：无外观切换 / 15 个宿主 token / 无失效 token', () => {
   const html = page();
   const js = SCRIPTS_OF(html);
-  const tags = tagsOf(html);
-  const pick = tags.find((t) => attr(t, 'id') === 'appearance-pick');
-  assert.ok(pick, '应有 id="appearance-pick" 的控件');
-  assert.ok(/^<select\b/i.test(pick), 'appearance-pick 应是 <select>');
-  assert.equal(attr(pick, 'data-role'), 'appearance', 'appearance-pick 应有 data-role="appearance"');
-  assert.match(html, /<option\s+value="follow"\s*>\s*跟随面板/, '应有 value="follow" 的 option');
-  assert.match(html, /<option\s+value="self"\s*>\s*自定义/, '应有 value="self" 的 option');
-
-  assert.ok(html.includes('song-cover.appearance'), "脚本应含 'song-cover.appearance'");
-  assert.ok(js.includes('localStorage'), '脚本应使用 localStorage');
-  assert.ok(js.includes('data-appearance') || js.includes('dataset.appearance'), '脚本应设置 data-appearance');
-  assert.match(js, /addEventListener\(\s*['"]message['"]/, '脚本应监听 message 事件');
-  assert.ok(html.includes('roost:theme'), "应处理 'roost:theme'");
-  assert.ok(html.includes('roost-themed'), '应兜底检查 roost-themed 类');
-  assert.ok(html.includes('html[data-appearance="follow"]'), 'CSS 应含 html[data-appearance="follow"] 块');
+  for (const gone of ['appearance-pick', 'data-appearance', 'dataset.appearance', 'song-cover.appearance', 'value="self"', 'localStorage']) {
+    assert.ok(!html.includes(gone), `page.html 不应再含外观切换相关「${gone}」`);
+  }
+  assert.ok(!/html\[data-appearance/.test(html), 'CSS 不应再有 html[data-appearance] 选择器');
+  assert.ok(!/addEventListener\(\s*['"]message['"]/.test(js), '脚本不应再监听 message 主题事件');
 
   for (const token of HOST_THEME_TOKENS) {
     assert.ok(html.includes(token), `page.html 应引用宿主主题 token ${token}`);
   }
   assert.ok(!html.includes('--dsw-alias-background-secondary'), '不应再出现不存在的 --dsw-alias-background-secondary');
+  assert.match(html, /--sc-ink\s*:\s*var\(\s*--dsw-alias-label-primary/, 'CSS 应直接把 --dsw-alias-label-primary 映射到 --sc-ink');
 });
 
 /* ------------------------------------------------------------------ */
