@@ -41,6 +41,9 @@ export const PREREQS = [
   ['rvc/models/predictors/rmvpe.pt', 'predictors/rmvpe.pt', '6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193'],
   ['rvc/models/embedders/contentvec/config.json', 'embedders/contentvec/config.json', '2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b'],
   ['rvc/models/embedders/contentvec/pytorch_model.bin', 'embedders/contentvec/pytorch_model.bin', 'd8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e'],
+  // S12：训练预训练（40k 采样率固定；Applio ensure_pretrained 要求 hifi-gan/f0G40k.pth + f0D40k.pth）
+  ['rvc/models/pretraineds/hifi-gan/f0G40k.pth', 'pretrained_v2/f0G40k.pth', '3b2c44035e782c4b14ddc0bede9e2f4a724d025cd073f736d4f43708453adfcb'],
+  ['rvc/models/pretraineds/hifi-gan/f0D40k.pth', 'pretrained_v2/f0D40k.pth', '6b6ab091e70801b28e3f41f335f2fc5f3f35c75b39ae2628d419644ec2b0fa09'],
 ];
 const HF_HOSTS = ['https://hf-mirror.com', 'https://huggingface.co'];
 
@@ -122,9 +125,9 @@ function uvSources(platform = process.platform, arch = process.arch) {
 export const INSTALL_STEPS = [
   '创建 Python 环境',
   '下载 Applio（RVC 推理引擎）',
-  '安装 PyTorch、RVC 和人声分离（最大的一步）',
+  '安装 PyTorch、RVC 和人声分离与训练依赖（最大的一步）',
   '准备 ffmpeg',
-  '下载 RVC 需要的预训练文件（音高、音色特征）',
+  '下载 RVC 需要的预训练文件（音高、音色特征、训练预训练）',
   '下载人声分离模型',
 ];
 
@@ -161,7 +164,8 @@ export function pipInstallArgs({
     ? (cn ? ['--find-links', CN_TORCH] : ['--extra-index-url', TORCH_INDEX])
     : ['--extra-index-url', TORCH_CPU_INDEX];
   const mirror = cn ? (useUv ? ['--default-index', CN_PYPI] : ['-i', CN_PYPI]) : [];
-  const pkgs = ['-r', String(requirementsPath), separator, 'imageio-ffmpeg'];
+  // S12：训练建索引需要 scikit-learn（requirements-engine.txt 未含），随一键安装幂等补齐
+  const pkgs = ['-r', String(requirementsPath), separator, 'imageio-ffmpeg', 'scikit-learn>=1.5'];
   if (useUv) {
     return ['pip', 'install', '--python', String(python), ...pkgs, ...mirror, ...torch, '--index-strategy', 'unsafe-best-match'];
   }
@@ -169,8 +173,9 @@ export function pipInstallArgs({
 }
 
 /** Python 解释器：允许 SONG_COVER_PYTHON 覆盖（同 downloader.mjs 约定）；否则按平台默认。 */
-function pythonOf(root) {
-  if (process.env.SONG_COVER_PYTHON) return process.env.SONG_COVER_PYTHON;
+export function pythonOf(root, env = process.env) {
+  const override = env && env.SONG_COVER_PYTHON;
+  if (override) return override;
   return process.platform === 'win32' ? join(root, 'env', 'Scripts', 'python.exe') : join(root, 'env', 'bin', 'python');
 }
 
@@ -209,7 +214,7 @@ function run(cmd, args, { cwd, log, env, timeoutMs = 20 * 60_000 } = {}) {
 }
 
 /** 像不像 RVC 模型：>1MB 且 PK（新 torch zip）或 0x80（老 pickle）开头。 */
-function looksLikePth(buf) {
+export function looksLikePth(buf) {
   const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || '');
   return b.length > 1024 * 1024 && ((b[0] === 0x50 && b[1] === 0x4b) || b[0] === 0x80);
 }
@@ -576,6 +581,7 @@ export default {
           const elapsed = Math.max(0.1, (Date.now() - started) / 1000);
           note(`下载依赖：已下载 ${(total / (1024 * 1024)).toFixed(1)} MB（${(total / elapsed / (1024 * 1024)).toFixed(1)} MB/s）`);
         }
+        note('推理与训练依赖（含 scikit-learn）已就位');
       } catch (e) {
         return { ok: false, message: `安装依赖失败：${explainInstallError(e && e.message)}（详见面板日志）` };
       }
@@ -604,6 +610,7 @@ export default {
           return { ok: false, message: `预训练文件 ${basename(rel)} 下载失败：${explainInstallError(e && e.message)}` };
         }
       }
+      note('推理预训练与训练预训练（f0G40k/f0D40k）一并就位');
 
       /* 第 6 步：人声分离模型（ckpt + yaml + download_checks.json） */
       step(INSTALL_STEPS[5]);

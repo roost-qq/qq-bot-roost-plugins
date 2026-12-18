@@ -40,6 +40,21 @@ import sovits from './engines/sovits.mjs';
 
 const VOCAL_MIN_DB = -50;
 const FAIL_NOTICE_GAP = 60_000;
+
+/**
+ * 该引擎实际读取音色的目录（与 lib/engines/*.mjs 的 voices(root) 一致，S11）。
+ * S12：提为命名导出，供 lib/train.mjs 训练产物落位复用同一份映射。
+ * fallback 传 pathsOf(dir)，未知引擎按 engine 回退 voices/{rvc,svc}。
+ */
+export function voiceDirOf(eng, root, fallback) {
+  const id = eng && eng.id;
+  if (id === 'rvc-applio') return join(root, 'models');
+  if (id === 'rvc-webui') return join(root, 'webui', 'assets', 'weights');
+  if (id === 'svc-ddsp') return join(root, 'ddsp', 'voices');
+  if (id === 'sovits') return join(root, 'sovits', 'logs', '44k');
+  const fb = fallback || {};
+  return eng && eng.engine === 'svc' ? fb.svcVoicesDir : fb.rvcVoicesDir;
+}
 // S09：宿主心情是 -1..1 尺度（aurabot 的 +8 是 5..100 尺度，折算约 0.17，取 0.2；宿主单次上限 ±0.5）
 const MOOD_NUDGE_DELTA = 0.2;
 const NUDGE_TIMEOUT_MS = 5000;
@@ -298,13 +313,9 @@ export function createPipeline(deps = {}) {
     if (c.engine === 'svc') return c.svcBackend === 'sovits' ? engines.sovits : engines['svc-ddsp'];
     return c.rvcBackend === 'rvc-webui' ? engines['rvc-webui'] : engines['rvc-applio'];
   }
-  /** 该引擎实际读取音色的目录（与 lib/engines/*.mjs 的 voices(root) 一致，S11）。 */
-  function voiceDirOf(eng, root) {
-    if (eng.id === 'rvc-applio') return join(root, 'models');
-    if (eng.id === 'rvc-webui') return join(root, 'webui', 'assets', 'weights');
-    if (eng.id === 'svc-ddsp') return join(root, 'ddsp', 'voices');
-    if (eng.id === 'sovits') return join(root, 'sovits', 'logs', '44k');
-    return eng.engine === 'svc' ? p.svcVoicesDir : p.rvcVoicesDir;
+  /** 该引擎实际读取音色的目录（S11；S12 起复用模块级导出 voiceDirOf，行为不变）。 */
+  function voiceDirOfLocal(eng, root) {
+    return voiceDirOf(eng, root, p);
   }
   /** RVC-WebUI 的索引目录；其它引擎返回空串。 */
   function indexDirOf(eng, root) {
@@ -755,7 +766,7 @@ export function createPipeline(deps = {}) {
         }
         const name = raw;
         const root = rootOf(c);
-        const targetDir = voiceDirOf(eng, root);
+        const targetDir = voiceDirOfLocal(eng, root);
         ensureDir(targetDir);
         const r = eng.importVoice(targetDir, name, buf);
         // RVC-WebUI 从 webui/assets/indices 读索引：把刚写进 weights 的 .index 挪过去
@@ -785,7 +796,7 @@ export function createPipeline(deps = {}) {
         const safe = basename(String(id || ''));
         if (!safe || safe === '.' || safe === '..') return { ok: false, message: '音色 id 不合法' };
         const root = rootOf(c);
-        const dirs = [voiceDirOf(eng, root)];
+        const dirs = [voiceDirOfLocal(eng, root)];
         if (eng.id === 'rvc-webui') {
           const idxDir = indexDirOf(eng, root);
           if (idxDir) dirs.push(idxDir);

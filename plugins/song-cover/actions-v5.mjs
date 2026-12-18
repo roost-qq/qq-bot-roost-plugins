@@ -20,6 +20,7 @@ import { currentConfig, dataDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
+import { createTrainer } from './lib/train.mjs';
 import applio from './lib/engines/rvc-applio.mjs';
 import webui from './lib/engines/rvc-webui.mjs';
 import ddsp from './lib/engines/svc-ddsp.mjs';
@@ -43,6 +44,8 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
     ...(deps.pipelineDeps || {}),
     getConfig, dir, log, env, apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '',
   });
+  // S12：训练音色（路线 B′：复用 voices 动作的 train-* op；deps.trainDeps 仅测试注入）
+  const trainer = createTrainer({ getConfig, dir, env, root, log, deps: deps.trainDeps || {} });
 
   const engineOf = (c) => {
     if (c.engine === 'svc') return c.svcBackend === 'sovits' ? sovits : ddsp;
@@ -125,7 +128,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         const ht = await fetchTargets({
           apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '', fetchImpl: deps.fetch,
         });
-        return { ...merged, targets: Array.isArray(ht.targets) ? ht.targets : [] };
+        return { ...merged, targets: Array.isArray(ht.targets) ? ht.targets : [], train: trainer.status() };
       }
       must(current || queue.length, '还没有任务；点歌后会在这里显示进度');
       return merged;
@@ -161,8 +164,24 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       return { started: true, message: '安装已开始，进度每 2 秒自动刷新' };
     }),
 
-    voices: wrap((payload) => {
+    voices: wrap(async (payload) => {
       const op = payload && payload.op ? String(payload.op) : '';
+      if (op === 'train-preflight') {
+        const r = await trainer.preflight(payload);
+        must(r && r.ok !== false, (r && r.message) || '训练环境还没准备好，请先点「一键安装」补齐训练依赖');
+        return r;
+      }
+      if (op === 'train-start') {
+        return trainer.start(payload);
+      }
+      if (op === 'train-poll') {
+        return trainer.status();
+      }
+      if (op === 'train-cancel') {
+        const r = await trainer.cancel();
+        must(r && r.ok !== false, (r && r.message) || '当前没有进行中的训练');
+        return r;
+      }
       if (op === 'import') {
         must(payload && payload.filename, '要先选一个音色文件');
         const raw = payload.data;

@@ -213,6 +213,34 @@ ul{margin:6px 0 0;padding-left:20px}
 </div>
 </section>
 
+<section class="card" id="trainCard" data-panel="train" aria-labelledby="trainTitle">
+<h2 id="trainTitle">训练音色</h2>
+<p class="desc">用本机 RVC · Applio 训练自己的音色：准备 10–30 分钟干净人声，全程在本机进行，不上传音频。只支持 RVC · Applio（DDSP-SVC / RVC-WebUI 请用各自官方训练页或脚本训练后再导入）。</p>
+<p class="hint" style="color:var(--sc-error);font-weight:600">只训练你有权使用的声音（自己或已获明确授权）；不得用于冒充他人或违法用途。</p>
+<p id="trainHint" class="hint">本机约 8 GB 显存可跑 10–30 分钟数据；预计 1–6 小时（视数据量）。训练期间请勿关机/睡眠（不要关机/睡眠），同一时间只跑一个训练任务；只支持 RVC · Applio。</p>
+<div class="grid" style="margin-top:10px">
+<div class="field"><label for="train-preset">训练引擎</label><select id="train-preset" data-role="train-preset"><option value="rvc-applio" selected>RVC · Applio（支持面板训练）</option><option value="rvc-webui" disabled>RVC · RVC-WebUI（暂不支持面板训练）</option><option value="ddsp" disabled>DDSP-SVC 6.3（暂不支持面板训练）</option><option value="sovits" disabled>so-vits-svc（暂不支持面板训练）</option></select><p id="trainEngineHint" class="hint"></p></div>
+<div class="field"><label for="train-name">新音色名</label><input id="train-name" type="text" data-role="train-name" maxlength="40" placeholder="my-voice"><p class="hint">中文/字母/数字/下划线/短横线，1–40 字；不要与已有音色同名（同名会被拒绝，不覆盖）。</p></div>
+<div class="field wide"><label for="train-dataset">本机人声目录（绝对路径）</label><input id="train-dataset" type="text" data-role="train-dataset" placeholder="D:/voices/my（本机人声目录绝对路径）"><p class="hint">推荐方式：目录里放 .wav / .mp3 / .flac / .ogg 干净人声（无伴奏、无混响、无背景音乐），10–30 分钟；会扁平复制到任务沙箱，不直接交给引擎。</p></div>
+<div class="field wide"><label for="train-zip">或上传 zip（可选）</label><input id="train-zip" type="file" data-role="train-zip" accept=".zip"><p class="hint">选 zip 会覆盖上面的目录；zip ≤100 MB、条目 ≤500、解压后 ≤1 GB，只取 .wav/.mp3/.flac/.ogg；面板请求 20 秒超时，建议优先用本机目录。</p></div>
+<div class="field"><label for="train-sr">采样率</label><select id="train-sr" data-role="train-sr"><option value="40000" selected>40000 Hz（40k，推荐）</option><option value="32000" disabled>32000 Hz（暂不支持）</option><option value="48000" disabled>48000 Hz（暂不支持）</option></select><p class="hint">固定 40000 Hz（只用 40k 训练预训练）。</p></div>
+<div class="field"><label for="train-epochs">训练轮数（epochs）</label><input id="train-epochs" type="number" data-role="train-epochs" min="20" max="1000" step="10" value="200"><p class="hint">默认 200（20..1000）；10–30 分钟数据通常够用，越大越慢。</p></div>
+<div class="field"><label for="train-batch">批大小（batch size）</label><input id="train-batch" type="number" data-role="train-batch" min="1" max="16" step="1" value="4"><p class="hint">8 GB 显存建议 4；显存不足改 2 并勾选省显存模式。</p></div>
+<div class="field check"><input id="train-lowvram" type="checkbox" data-role="train-lowvram"><label for="train-lowvram">省显存模式（传 --checkpointing，速度会慢一些）</label></div>
+<div class="field check"><input id="train-consent" type="checkbox" data-role="train-consent"><label for="train-consent">我确认已获得该声音的授权（或这是我自己/已获授权的声音）</label></div>
+</div>
+<div class="row" style="margin-top:12px">
+<button id="btn-train-start" type="button" class="primary" data-role="train-start">开始训练</button>
+<button id="btn-train-cancel" type="button" data-role="train-cancel" hidden disabled>取消训练</button>
+<button id="btn-train-copy-error" type="button" data-role="train-copy-error">复制报错</button>
+</div>
+<label for="trainBar" style="margin-top:12px">训练进度</label>
+<progress id="trainBar" max="100" value="0"></progress>
+<ol id="trainSteps" class="parts" style="list-style:none;padding-left:0"></ol>
+<p id="trainMsg" class="message" role="status" aria-live="polite">尚未开始训练。</p>
+<details id="trainLogs"><summary>训练日志</summary><pre id="trainLogTail"></pre></details>
+</section>
+
 <section class="card" data-panel="sound" aria-labelledby="soundTitle">
 <h2 id="soundTitle">声音</h2>
 <p class="desc">点歌权限由宿主按会话决定；本页只保存制作参数，不绕过任何点歌限制。</p>
@@ -288,7 +316,7 @@ ul{margin:6px 0 0;padding-left:20px}
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie'];
-  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'train-preset', 'train-name', 'train-dataset', 'train-zip', 'train-sr', 'train-epochs', 'train-batch', 'train-lowvram', 'train-consent', 'train-start', 'train-cancel', 'train-copy-error'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
   const ENABLED_KEY = 'enabled';
 
@@ -299,6 +327,9 @@ ul{margin:6px 0 0;padding-left:20px}
   let lastStatus = null;
   let currentVoice = '';
   let installTimer = null;
+  let trainTimer = null;
+  let trainBusy = false;
+  let lastTrainStatus = '';
   let jobTimer = null;
   let searchRows = [];
   let lastError = '';
@@ -438,6 +469,17 @@ ul{margin:6px 0 0;padding-left:20px}
     if (fileInput) fileInput.accept = mode.accept;
     const importBtn = $('btn-import-voice');
     if (importBtn) importBtn.disabled = mode.disabled;
+    syncTrainUi();
+  }
+  function trainEngineOk() {
+    return !engineIsSvc() && engineModeKey() === 'rvc-applio';
+  }
+  function syncTrainUi() {
+    const ok = trainEngineOk();
+    const hint = $('trainEngineHint');
+    if (hint) hint.textContent = ok ? '当前引擎 RVC · Applio：支持面板训练。' : '当前引擎/后端不是 RVC · Applio，训练固定使用 RVC · Applio（请先在引擎区切换并保存）';
+    const btn = $('btn-train-start');
+    if (btn) btn.disabled = !ok || trainBusy || lastTrainStatus === 'running';
   }
   function renderTargets(list) {
     const rows = Array.isArray(list) ? list : [];
@@ -794,6 +836,125 @@ ul{margin:6px 0 0;padding-left:20px}
     catch (error) { fail('testMsg', error); }
   }
 
+  /* ---------- 训练音色（S12 · 只支持 RVC · Applio） ---------- */
+  function renderTrainSteps(steps) {
+    const box = $('trainSteps');
+    if (!box) return;
+    box.replaceChildren();
+    const list = Array.isArray(steps) ? steps : [];
+    for (const s of list) {
+      const li = document.createElement('li');
+      li.className = 'part';
+      const name = document.createElement('span');
+      name.className = 'part-name';
+      name.textContent = s.label || s.key || '';
+      const state = document.createElement('span');
+      const stt = s.status || 'pending';
+      state.className = 'part-state ' + (stt === 'done' ? 'ok' : 'todo');
+      state.textContent = stt === 'done' ? '✓ 完成' : stt === 'running' ? '进行中' : stt === 'error' ? '失败' : stt === 'skipped' ? '已跳过' : '待开始';
+      li.appendChild(name);
+      li.appendChild(state);
+      box.appendChild(li);
+    }
+  }
+  function renderTrain(st) {
+    const s = plain(st) ? st : {};
+    const status = String(s.status || 'idle');
+    renderTrainSteps(s.steps);
+    const pct = s.progress && Number.isFinite(Number(s.progress.percent)) ? Math.max(0, Math.min(100, Number(s.progress.percent))) : 0;
+    const bar = $('trainBar');
+    if (bar) bar.value = status === 'done' ? 100 : pct;
+    const logEl = $('trainLogTail');
+    if (logEl) logEl.textContent = Array.isArray(s.logTail) ? s.logTail.join('\n') : '';
+    if (status !== 'idle') {
+      const kind = status === 'error' ? 'error' : status === 'done' ? 'success' : '';
+      const fallback = status === 'running' ? '训练中…' : status === 'done' ? '训练完成' : status === 'cancelled' ? '训练已取消，未生成音色' : '训练失败，请看日志';
+      message('trainMsg', s.message || fallback, kind);
+    }
+    const running = status === 'running';
+    const cancelBtn = $('btn-train-cancel');
+    if (cancelBtn) { cancelBtn.hidden = !running; cancelBtn.disabled = !running; }
+    const startBtn = $('btn-train-start');
+    if (startBtn) startBtn.disabled = running || !trainEngineOk() || trainBusy;
+    if (running) {
+      if (!trainTimer) trainTimer = setInterval(() => { if (active) void pollTrain(); }, 2000);
+    } else if (trainTimer) {
+      clearInterval(trainTimer);
+      trainTimer = null;
+    }
+    if (status === 'done' && lastTrainStatus !== 'done') void loadStatus();
+    if (status !== 'idle') lastTrainStatus = status;
+  }
+  async function pollTrain(quiet = false) {
+    try {
+      const st = await action('voices', { op: 'train-poll' });
+      renderTrain(st);
+      return st;
+    } catch (error) {
+      if (trainTimer) { clearInterval(trainTimer); trainTimer = null; }
+      if (!quiet) fail('trainMsg', error);
+      return null;
+    }
+  }
+  function readFileBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const buf = String(reader.result || '');
+        resolve(buf.indexOf(',') >= 0 ? buf.slice(buf.indexOf(',') + 1) : buf);
+      };
+      reader.onerror = () => reject(new Error('读取压缩包失败，请重新选择文件。'));
+      reader.readAsDataURL(file);
+    });
+  }
+  async function doTrainStart() {
+    if (!trainEngineOk()) { message('trainMsg', '当前引擎/后端不是 RVC · Applio，训练固定使用 RVC · Applio（请先在引擎区切换并保存）。', 'error'); return; }
+    const voiceName = ($('train-name').value || '').trim();
+    const datasetDir = ($('train-dataset').value || '').trim();
+    const zipFile = $('train-zip').files && $('train-zip').files[0];
+    const consent = Boolean($('train-consent').checked);
+    if (!voiceName) { message('trainMsg', '要给新音色起个名字。', 'error'); return; }
+    if (!datasetDir && !zipFile) { message('trainMsg', '要填本机人声目录（绝对路径），或选一个 zip 压缩包。', 'error'); return; }
+    if (!consent) { message('trainMsg', '训练前请先确认：只训练你有权使用的声音（自己或已获明确授权）。', 'error'); return; }
+    if (!window.confirm('训练会占用显卡约 1–6 小时，期间请勿关机/睡眠；确认开始？')) return;
+    const sampleRate = Number($('train-sr').value) || 40000;
+    const epochs = Number($('train-epochs').value) || 200;
+    const batchSize = Number($('train-batch').value) || 4;
+    const lowVram = Boolean($('train-lowvram').checked);
+    const payload = { op: 'train-start', consent: true, voiceName, datasetDir, sampleRate, epochs, batchSize, lowVram };
+    trainBusy = true;
+    syncTrainUi();
+    message('trainMsg', '正在检查训练环境…');
+    try {
+      const pre = await action('voices', { op: 'train-preflight', voiceName, datasetDir, sampleRate, epochs, batchSize, lowVram });
+      if (pre && pre.ok === false) throw new Error(pre.message || '训练环境还没准备好');
+      if (zipFile) {
+        message('trainMsg', '正在读取压缩包…');
+        payload.zipData = await readFileBase64(zipFile);
+      }
+      message('trainMsg', '正在提交训练任务…');
+      const started = await action('voices', payload);
+      lastTrainStatus = 'running';
+      message('trainMsg', (started && started.message) || '训练已开始', 'success');
+      renderTrain({ status: 'running', steps: [], logTail: [], progress: { percent: 0 }, message: (started && started.message) || '训练已开始' });
+      void pollTrain();
+    } catch (error) {
+      lastTrainStatus = '';
+      fail('trainMsg', error);
+    } finally {
+      trainBusy = false;
+      syncTrainUi();
+    }
+  }
+  async function doTrainCancel() {
+    if (!window.confirm('确定取消当前训练？未完成的进度会被清理，不会生成音色。')) return;
+    try {
+      const r = await action('voices', { op: 'train-cancel' });
+      message('trainMsg', (r && r.message) || '训练已取消，未生成音色', 'success');
+      await pollTrain();
+    } catch (error) { fail('trainMsg', error); }
+  }
+
   /* ---------- 统一绑定：每个可见控件都绑到动作或配置键 ---------- */
   for (const el of document.querySelectorAll('[data-cfg]')) {
     el.addEventListener('input', () => { if (el.type !== 'checkbox' && el.type !== 'number') return; });
@@ -875,12 +1036,34 @@ ul{margin:6px 0 0;padding-left:20px}
     const v = $('target-pick').value;
     if (v) $('chat-id').value = v;
   });
+  $('btn-train-start').addEventListener('click', () => void doTrainStart());
+  $('btn-train-cancel').addEventListener('click', () => void doTrainCancel());
+  $('btn-train-copy-error').addEventListener('click', () => {
+    const msgEl = $('trainMsg');
+    const logEl = $('trainLogTail');
+    const text = [
+      msgEl && msgEl.textContent ? msgEl.textContent : '',
+      logEl && logEl.textContent ? logEl.textContent : '',
+    ].filter(Boolean).join('\n') || '（暂无训练报错）';
+    const failCopy = () => message('trainMsg', '复制失败：请手动选中训练日志复制。', 'error');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      void navigator.clipboard.writeText(text)
+        .then(() => message('trainMsg', '训练报错已复制到剪贴板。', 'success'))
+        .catch(failCopy);
+    } else {
+      failCopy();
+    }
+  });
 
   document.addEventListener('visibilitychange', () => {
     active = !document.hidden;
     syncSaveButton();
-    if (active) { void loadStatus(); }
-    else { pollJobs(false); if (installTimer) { clearInterval(installTimer); installTimer = null; } }
+    if (active) { void loadStatus(); void pollTrain(true); }
+    else {
+      pollJobs(false);
+      if (installTimer) { clearInterval(installTimer); installTimer = null; }
+      if (trainTimer) { clearInterval(trainTimer); trainTimer = null; }
+    }
   });
 
   async function boot() {
@@ -888,6 +1071,7 @@ ul{margin:6px 0 0;padding-left:20px}
     await Promise.all([loadStatus(), loadConfig()]);
     syncEngineUi();
     void doJob(true);
+    void pollTrain(true);
   }
   void boot();
 })();

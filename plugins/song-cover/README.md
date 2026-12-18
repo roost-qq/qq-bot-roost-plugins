@@ -69,7 +69,7 @@
 本扩展**不内置任何音色权重**：模型体积大，声音还涉及授权，所以只提供获取指引与导入入口，不随包分发任何音色模型。
 
 - **自己训练（推荐，最稳）**：
-  - RVC：用 Applio 或 RVC-WebUI 自带的训练页，准备 10–30 分钟干净人声（自己或已获授权的声音），产出 `.pth` + 可选 `.index`，再回到面板导入；本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集）。
+  - RVC：可在面板「训练音色」卡片用 RVC · Applio 直接训练（见下节「训练自己的音色」），也可用 Applio 或 RVC-WebUI 自带的训练页，准备 10–30 分钟干净人声（自己或已获授权的声音），产出 `.pth` + 可选 `.index`，再回到面板导入；本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集）。
   - DDSP-SVC 6.3：用官方训练脚本产出 `.pt` + `.yaml`（建议打成一个 zip 导入）。
   - so-vits-svc 已归档，仅兼容自有模型。
 - **社区共享模型**：可在 Hugging Face 搜索（`https://huggingface.co/models?search=rvc`、`https://huggingface.co/models?search=so-vits-svc`、`https://huggingface.co/models?search=ddsp-svc`），或到 GitHub 官方仓库/发布页（Applio、RVC-WebUI、DDSP-SVC、so-vits-svc）查看；**只下载许可证允许且你已获得授权的声音模型**。
@@ -89,6 +89,21 @@
 - `<环境根>` 是配置 `envRoot`，留空时用 `<dataDir>/env`。
 - `pipeline.importModels` 按当前引擎的上述目录落位（RVC-WebUI 的 `.index` 移到 `indices/`），`pipeline.voices()` / `status().voices` 随即列出；`pipeline.deleteVoice(id, backend?)` 第二参可为后端 id 或旧的 `'svc'`/`'rvc'`，删除该 id 对应文件（RVC-WebUI 连同 `indices/` 里的 `.index`；DDSP-SVC 清掉该 id 目录；so-vits 只删 `G_*.pth` 不碰 `config.json`）。
 - 面板删除任意分组的音色时，`actions-v5` 先在全部引擎音色里按 id 找到对应后端再删，不依赖当前配置的引擎。
+
+## 训练自己的音色（RVC · Applio）
+
+面板「训练音色」卡片（`#trainCard`，`data-panel="train"`）支持用本机已一键安装的 **RVC · Applio**（固定 commit `c817f1f8…`）训练新音色；全程在本机进行，不上传音频。**只支持 RVC · Applio**：DDSP-SVC 6.3 与 RVC-WebUI 暂不支持面板训练，请用它们自带的训练页/官方脚本训练后，把 `.pt/.yaml` 或 `.pth/.index` 导入本面板（so-vits-svc 已归档不支持训练）。
+
+- **入口与流程**：先在引擎区把引擎切到「RVC · Applio」并保存设置 → 在「训练音色」卡片填新音色名、本机人声目录（或选 zip）、采样率/轮数/批大小/省显存 → 勾选授权确认 → 点「开始训练」（会先跑 `train-preflight` 检查环境，再二次确认）。训练在后台执行，面板每 2 秒轮询进度（五步：准备数据集 → 切片预处理 → 提取音高与特征 → 训练模型 → 生成索引并入音色库）；完成后音色自动出现在「RVC 音色」列表，可直接试唱/点歌。
+- **合规硬门**：只训练你有权使用的声音（自己或已获明确授权）；不得用于冒充他人或违法用途。面板有醒目提示与勾选框，服务端也强制要求 `consent: true` 才会开始训练。
+- **数据集要求**：推荐本机绝对目录（也支持可选 zip：≤100 MB、条目 ≤500、解压后 ≤1 GB，只取 `.wav/.mp3/.flac/.ogg`，拒绝路径穿越与 `__MACOSX`）。支持 `.wav/.mp3/.flac/.ogg`，10–30 分钟干净人声（无伴奏、无混响、无背景音乐）；有效总时长少于 1 分钟会被拒绝，不足 10 分钟会给出警告。无论目录还是 zip，都会扁平复制到任务沙箱（不把用户目录直接交给 Applio，避免非整数子目录被静默跳过），不跟随符号链接；文件数 ≤1000、单文件 ≤500 MB、总大小 ≤2 GB。
+- **参数与耗时/显存**：采样率 v1 固定 **40000 Hz**；`epochs` 20..1000（默认 200）；`batchSize` 1..16（默认 4）；`lowVram` 勾选后传 `--checkpointing`；其余固定为 Applio 推荐值（rmvpe / contentvec / Automatic 切片 3.0/0.3 / post 归一化 / HiFi-GAN / include-mutes 2 / index Auto）。RTX 4060 Laptop 8GB 约 5.6 GB 可用显存：10 分钟数据约 1–2 小时，30 分钟数据约 3–6 小时；显存不够时把批大小降到 2 并勾选省显存模式。训练期间请勿关机/睡眠，同一时间只跑一个训练任务。磁盘可用空间至少留 5 GB（不足 5 GB 会拒绝；不足 10 GB 会给出警告）。
+- **依赖补齐（幂等）**：一键安装已随包补齐训练所需的 `scikit-learn>=1.5` 与 40k 训练预训练 `f0G40k.pth`、`f0D40k.pth`（sha256 校验，安装步骤仍为 6 步）。老环境只需重跑一次「一键安装」，已装好的文件/包会跳过；preflight 发现缺件会提示「请先点『一键安装』补齐训练依赖（已装好的会跳过）」。
+- **取消 / 清理 / 崩溃恢复**：训练中可点「取消训练」，会杀掉整棵进程树（Windows `taskkill /PID <pid> /T /F`，POSIX 进程组 kill），不向音色目录写半成品。成功、失败、取消默认清理任务 work 目录（保留 `<dataDir>/train/<jobId>.log` 与 `train.json` 的最近 80 行 `logTail`）；既有配置 `keepWork === true` 时保留 work 便于排错。宿主重启后 `status()` 会读取 `train.json`：进程已不在则标为失败并清理 work，进程仍在则保持运行中并可取消。
+- **同名保护**：目标 `<环境根>/models/<id>.pth` 或 `<id>.index` 已存在时拒绝开始并提示换名或先删除，不覆盖已有音色。
+- **产物与失败判定**：Applio 的 `core.py` 失败时仍可能退出码 0，所以成功判定为「退出码 0 + 无失败标记 + 磁盘产物」三合一；产物 `<id>_<epoch>e_<step>s.pth`（>1 MB 且 PK/0x80 头）与 `<id>.index` 原子复制为 `<环境根>/models/<id>.pth` + `<id>.index`。索引缺失会先兜底跑 `core.py index`，仍缺失时仍交付 `.pth` 并给出「索引未生成」警告。常见报错会翻成中文人话（显存不够、缺 scikit-learn、预训练未下齐、数据太少、权限/杀毒、超时等）。
+- **接口**：复用 `voices` 动作的 `op` 分支：`train-preflight` / `train-start` / `train-poll` / `train-cancel`（不新增第 10 个 action，`plugin.json` 9 actions / 19 config 键不变）；`status({ bootstrap: true })` 追加 `train` 字段。状态落盘 `<dataDir>/train.json`，日志 `<dataDir>/train/<jobId>.log`，任务沙箱 `<dataDir>/train/work/<jobId>/`。
+- **代码与测试**：`lib/train.mjs`（校验/命令/状态机/取消/产物落位）与 `test/train.mjs`（T1–T11 离线 mock，不跑真实 GPU 训练、不联网）。
 
 ## 语音模型复用说明
 
@@ -113,8 +128,8 @@
 plugin.json              # 清单：scopes ['state:read','message:write','mood:write','agent:write']、config（含 enabled）、ui（nav/page/runtime/entry/actions/commands）
 server.mjs               # stdio MCP：song_cover / song_status / voice_convert
 actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支；把宿主 env 传进 pipeline 与 install；删除音色按 voicesOf() 后端定位
-page.html                # 浅色卡片五块面板（只跟随宿主主题 / SVC 双引擎字段显隐 / 引擎预设 / 音色模型指引与复制来源 / 动态导入格式 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关）
-lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07/S08/S09/S10/S11 追加）
+page.html                # 浅色卡片面板（只跟随宿主主题 / SVC 双引擎字段显隐 / 引擎预设 / 音色模型指引与复制来源 / 动态导入格式 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关 / 训练音色卡片）
+lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07/S08/S09/S10/S11/S12 追加）
 lib/sing-command.mjs     # /sing 参数解析 parseSingCommand、会话目标 chatIdFromMsg
 lib/hoststate.mjs        # 宿主状态与接口：读 /v1/state 的 fetchTargets、调心情 nudgeMood、文本生成 llmText
 lib/feedback.mjs         # 失败提示 prompt 与清洗 failPrompt / cleanFailLine
@@ -128,6 +143,7 @@ lib/audio.mjs            # ffmpeg 探测/读取/混音参数/SILK 编码（可�
 lib/pitch.mjs            # YIN 基频与自动变调
 lib/segment.mjs          # 片段校验与截取窗口
 lib/zip.mjs              # zip 读取
+lib/train.mjs            # S12：RVC·Applio 面板训练（数据集校验/扁平复制、参数夹取、buildCommands、preflight、后台状态机/日志/取消、产物原子落位）
 lib/downloader.mjs       # 断点续传下载（vendor/fetch_file.py）
 lib/rank.mjs             # 挑歌排序（伴奏/纯音乐排后）
 lib/envcheck.mjs         # ffmpeg/分离器/模型/目录检查；resolveFfmpeg / sharedFfmpegPath 解析宿主共享功能包 FFmpeg
@@ -143,6 +159,7 @@ test/commands.mjs        # S08：/sing 指令、enabled 开关、试唱目标、
 test/feedback.mjs        # S09：心情与失败话术测试
 test/ui-s10.mjs          # S10：只跟随宿主 / 面板新布局 / SVC 双引擎 / 共享 FFmpeg 解析与接入测试
 test/model-guide.mjs     # S11：音色模型获取指引 / 引擎预设 / 动态导入格式 / 四引擎导入-列表-删除目录一致性测试（T1–T10）
+test/train.mjs           # S12：RVC·Applio 面板训练测试（T1–T11，离线 mock）
 ```
 
 ## 许可

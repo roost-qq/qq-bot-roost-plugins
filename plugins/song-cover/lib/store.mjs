@@ -56,5 +56,7 @@ export function pathsOf(dir) {
     jobsDir: join(dir, 'jobs'),
     historyFile: join(dir, 'history.json'),
     installFile: join(dir, 'install.json'),
+    trainFile: join(dir, 'train.json'),
+    trainDir: join(dir, 'train'),
   };
 }
