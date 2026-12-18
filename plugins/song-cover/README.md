@@ -61,6 +61,34 @@
 - **DDSP-SVC 6.3**：SVC 引擎，音色格式 `.pt` + `.yaml`（建议打成一个 zip 一起导入）；要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤。
 - **so-vits-svc**：SVC 引擎，已归档，仅兼容自有模型；把 `G_*.pth` 与 `config.json` 手动放到 `<环境根>/sovits/logs/44k/`。
 - 选 RVC 时只显示 RVC 后端与默认 RVC 音色，按钮为「一键安装」；选 SVC 时只显示 SVC 后端与默认 SVC 音色，按钮为「准备 SVC 环境」，就绪项与提示随当前引擎切换。
+- **引擎预设**：面板引擎区提供「引擎预设」下拉（`RVC · Applio（一键安装，推荐）`、`RVC · RVC-WebUI（手动部署）`、`SVC · DDSP-SVC 6.3（自带 .pt + .yaml）`、`SVC · so-vits-svc（归档兼容）`），选中会同步 `#cfg-engine` 与对应后端下拉并刷新引擎区；它只改草稿，仍需点「保存设置」。
+- **导入格式随引擎变化**：切到 RVC 时音色文件选择框只收 `.pth,.index,.zip`，切到 DDSP-SVC 时只收 `.pt,.yaml,.yml,.zip`；切到 so-vits-svc（已归档）时提示手动放到 `sovits/logs/44k/` 并禁用「导入所选文件」按钮。
+
+## 音色模型从哪来（获取 / 预设 / 训练）
+
+本扩展**不内置任何音色权重**：模型体积大，声音还涉及授权，所以只提供获取指引与导入入口，不随包分发任何音色模型。
+
+- **自己训练（推荐，最稳）**：
+  - RVC：用 Applio 或 RVC-WebUI 自带的训练页，准备 10–30 分钟干净人声（自己或已获授权的声音），产出 `.pth` + 可选 `.index`，再回到面板导入；本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集）。
+  - DDSP-SVC 6.3：用官方训练脚本产出 `.pt` + `.yaml`（建议打成一个 zip 导入）。
+  - so-vits-svc 已归档，仅兼容自有模型。
+- **社区共享模型**：可在 Hugging Face 搜索（`https://huggingface.co/models?search=rvc`、`https://huggingface.co/models?search=so-vits-svc`、`https://huggingface.co/models?search=ddsp-svc`），或到 GitHub 官方仓库/发布页（Applio、RVC-WebUI、DDSP-SVC、so-vits-svc）查看；**只下载许可证允许且你已获得授权的声音模型**。
+- **面板指引**：音色区顶部「音色模型从哪来？」（`#modelGuide`）列出上述来源、目录与格式，外链均新窗口打开并附纯文本 URL；底部「复制来源清单」按钮把训练入口、社区链接、目录、格式与合规提示复制到剪贴板。
+- **合规红线**：不得使用未经授权的声音（明星、他人、未授权角色等），只导入你有权使用的模型；因滥用产生的责任由使用者自负。
+- **语音模块不兼容**：语音模块（GPT-SoVITS）的 SoVITS / GPT 权重是 TTS 模型，不能直接当翻唱音色。
+
+### 各引擎实际音色目录（导入 / 手动放置 / 删除一致）
+
+| 引擎 | 读取/写入目录 | 格式 |
+|---|---|---|
+| RVC · Applio（`rvc-applio`） | `<环境根>/models/` | `.pth`（可带同名 `.index`）或 zip |
+| RVC · RVC-WebUI（`rvc-webui`） | `<环境根>/webui/assets/weights/`（`.pth`）与 `<环境根>/webui/assets/indices/`（`.index`） | `.pth` + `.index` 或 zip（导入时 `.index` 自动移到 `indices/`） |
+| DDSP-SVC（`svc-ddsp`） | `<环境根>/ddsp/voices/<id>/model.pt` + `config.yaml` | `.pt` + `.yaml`（建议 zip；裸 `.yaml` 会被当分离模型收走） |
+| so-vits-svc（`sovits`） | `<环境根>/sovits/logs/44k/G_*.pth` + `config.json` | 已归档，面板不导入，手动放置 |
+
+- `<环境根>` 是配置 `envRoot`，留空时用 `<dataDir>/env`。
+- `pipeline.importModels` 按当前引擎的上述目录落位（RVC-WebUI 的 `.index` 移到 `indices/`），`pipeline.voices()` / `status().voices` 随即列出；`pipeline.deleteVoice(id, backend?)` 第二参可为后端 id 或旧的 `'svc'`/`'rvc'`，删除该 id 对应文件（RVC-WebUI 连同 `indices/` 里的 `.index`；DDSP-SVC 清掉该 id 目录；so-vits 只删 `G_*.pth` 不碰 `config.json`）。
+- 面板删除任意分组的音色时，`actions-v5` 先在全部引擎音色里按 id 找到对应后端再删，不依赖当前配置的引擎。
 
 ## 语音模型复用说明
 
@@ -84,15 +112,15 @@
 ```
 plugin.json              # 清单：scopes ['state:read','message:write','mood:write','agent:write']、config（含 enabled）、ui（nav/page/runtime/entry/actions/commands）
 server.mjs               # stdio MCP：song_cover / song_status / voice_convert
-actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支；把宿主 env 传进 pipeline 与 install
-page.html                # 浅色卡片五块面板（只跟随宿主主题 / SVC 双引擎字段显隐 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关）
-lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07/S08/S09/S10 追加）
+actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支；把宿主 env 传进 pipeline 与 install；删除音色按 voicesOf() 后端定位
+page.html                # 浅色卡片五块面板（只跟随宿主主题 / SVC 双引擎字段显隐 / 引擎预设 / 音色模型指引与复制来源 / 动态导入格式 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关）
+lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07/S08/S09/S10/S11 追加）
 lib/sing-command.mjs     # /sing 参数解析 parseSingCommand、会话目标 chatIdFromMsg
 lib/hoststate.mjs        # 宿主状态与接口：读 /v1/state 的 fetchTargets、调心情 nudgeMood、文本生成 llmText
 lib/feedback.mjs         # 失败提示 prompt 与清洗 failPrompt / cleanFailLine
 lib/config.mjs           # normalizeConfig / currentConfig / dataDir / launcherDir
 lib/store.mjs            # 数据目录路径 + JSON 原子读写
-lib/pipeline.mjs         # 流水线编排：搜歌/下载/截段/分离/定调/换声/混音/编码/回传/缓存 + enabled 门 + 唱完调心情 / 失败话术回退；使用共享 FFmpeg 并在 status 上报来源
+lib/pipeline.mjs         # 流水线编排：搜歌/下载/截段/分离/定调/换声/混音/编码/回传/缓存 + enabled 门 + 唱完调心情 / 失败话术回退；使用共享 FFmpeg 并在 status 上报来源；音色导入/删除按引擎实际目录落位（voiceDirOf/indexDirOf）
 lib/queue.mjs            # 串行队列（最多 5 首）与状态落盘
 lib/delivery.mjs         # 语音条回传与 scene/target 规范化
 lib/netease.mjs          # 网易云 weapi 搜歌/取链/登录检查
@@ -114,6 +142,7 @@ test/align.mjs           # 对齐 aurabot v2 的 S07 测试
 test/commands.mjs        # S08：/sing 指令、enabled 开关、试唱目标、只跟随宿主主题与文档分类测试
 test/feedback.mjs        # S09：心情与失败话术测试
 test/ui-s10.mjs          # S10：只跟随宿主 / 面板新布局 / SVC 双引擎 / 共享 FFmpeg 解析与接入测试
+test/model-guide.mjs     # S11：音色模型获取指引 / 引擎预设 / 动态导入格式 / 四引擎导入-列表-删除目录一致性测试（T1–T10）
 ```
 
 ## 许可

@@ -277,3 +277,25 @@ createQueue(opts) -> {
 - `lib/pipeline.mjs`：`createPipeline(deps)` 新增 `const env = deps.env || process.env;`；`ffmpegBin()` 闭包内 `resolveFfmpeg(env).path || 'ffmpeg'`；`audio.probeDuration/readPcm/meanVolume` 调用传 `ffmpegBin()`；`status()` 用 `resolveFfmpeg(env)` 得 `parts.ffmpeg`，返回对象新增 `ffmpegSource`（`'explicit'|'shared'|'path'|''`）与 `ffmpegPath`（无则 `''`），既有字段与 `ready` 判定不变。
 - `lib/engines/rvc-applio.mjs`：安装第 4 步用 `resolveFfmpeg(opts?.env || process.env)`，可用时日志写 `ffmpeg 可用（宿主功能包 / 系统 PATH / 自定义路径）`。
 - `actions-v5.mjs`：`createPipeline({ ...(deps.pipelineDeps || {}), getConfig, dir, log, env, apiUrl, token })` 把 inprocess 的 `env` 传入（供 `ROOST_DEPS_DIR` 解析，放在 `pipelineDeps` 展开之后）；`install` 动作调用 `engine.install(..., { separatorModelsDir, env })` 把 `env` 传进 opts 第 4 参。扩展只读 `ROOST_DEPS_DIR`，绝不写入。
+
+## S11 追加（2026-12-19）
+
+> 以下为 S11 新增的「音色模型获取指引 / 引擎预设 / 音色目录一致性修复」约定，既有段落与签名文字不变（只增不改）。
+
+- `lib/pipeline.mjs` 内部新增 `voiceDirOf(eng, root)` / `indexDirOf(eng, root)`（与四个引擎适配器 `voices(root)` 读取目录完全一致）：
+  - `rvc-applio` → `<root>/models`；`rvc-webui` → `<root>/webui/assets/weights`（索引目录 `indexDirOf` = `<root>/webui/assets/indices`）；`svc-ddsp` → `<root>/ddsp/voices`；`sovits` → `<root>/sovits/logs/44k`；未知引擎回退 `eng.engine === 'svc' ? p.svcVoicesDir : p.rvcVoicesDir`。
+  - `root = rootOf(c) = c.envRoot || <dataDir>/env`；`pathsOf` 的 `rvcVoicesDir` / `svcVoicesDir` 字段保留不动（不再用于音色落位/删除）。
+- `pipeline.importModels(filename, buf)`：
+  - 分离模型分支（`.ckpt/.onnx/.yaml` → `<dataDir>/separator-models`）不变；`.yml` 仍走引擎导入。
+  - 音色分支改为 `ensureDir(voiceDirOf(eng, root))` 后 `eng.importVoice(targetDir, name, buf)`；返回值形状 `{ ok, added, message }` 不变。
+  - `eng.id === 'rvc-webui'` 且导入成功时，把 `weights` 里写入的 `*.index` 移到 `webui/assets/indices/`（`renameSync`，失败写 log 不改变 `ok`），使 `rvc-webui.voices(root)` 的 `hasIndex` 为 true。
+- `pipeline.deleteVoice(id, engId)`：
+  - 第二参兼容后端 id（`rvc-applio`/`rvc-webui`/`svc-ddsp`/`sovits`）与旧口径 `'svc'|'rvc'`：先按 `Object.values(engines)` 的 `e.id === engId` 找，再按 `engId === 'svc' ? engines['svc-ddsp'] : engines['rvc-applio']`，`engId` 为空用 `pickEngine(c)`。
+  - 删除 `voiceDirOf(eng, root)` 中 `f === safe || f.startsWith(safe + '.')` 的条目（普通文件直接删；DDSP-SVC 的 `<id>` 子目录递归清掉）；`rvc-webui` 同时清 `indexDirOf` 里匹配条目；`sovits` 的 `config.json` 不以 `G_` id 开头不会被误删。
+  - 目录不存在或没有匹配条目返回 `{ ok:false, message:'没找到这个音色' }`，不抛错；成功返回 `{ ok:true, message }` 形状不变。
+- `actions-v5.mjs` 的 `voices` 动作 `op === 'delete'`：先 `voicesOf().find((v) => v.id === id)` 找到该 id 对应项，把 `hit.backend` 作为第二参传给 `pipeline.deleteVoice`（找不到再传 `payload.engine`）；`import`/`list` 分支不变。
+- 面板 `page.html`：
+  - 引擎区新增 `<select id="engine-preset" data-role="engine-preset">`：选项 `rvc-applio`（RVC · Applio，一键安装，推荐）、`rvc-webui`（RVC · RVC-WebUI，手动部署）、`ddsp`（SVC · DDSP-SVC 6.3）、`sovits`（SVC · so-vits-svc，归档兼容）；选中同步 `#cfg-engine` 与 `#cfg-rvcBackend`/`#cfg-svcBackend` 并调 `syncEngineUi()`，只改草稿不写配置；`syncEngineUi()` 按当前引擎+后端反查同步预设值。
+  - 音色区顶部新增 `<details id="modelGuide">`（`<summary>` 含「音色模型从哪来」）：不内置权重原因、自己训练（推荐，RVC Applio/RVC-WebUI、DDSP-SVC、so-vits-svc 已归档、6–8 GB 显存 / RTX 4060 8GB）、社区模型（Hugging Face `models?search=rvc|so-vits-svc|ddsp-svc` 与 GitHub 官方仓库 Applio/RVC-WebUI/DDSP-SVC/so-vits-svc，外链均 `target="_blank" rel="noopener noreferrer"` 并附纯文本 URL）、GPT-SoVITS 不能直接复用、合规红线（不得使用未经授权的声音）、各引擎格式与目录；底部 `<button id="btn-copy-sources" data-role="copy-sources">复制来源清单</button>` 用 `navigator.clipboard.writeText` 复制含 `huggingface.co`/`github.com`/`ddsp/voices`/`sovits/logs/44k`/`GPT-SoVITS`/`授权` 的纯文本清单。
+  - 音色导入行上方新增 `<p id="voiceImportHint">`；`#voice-file` 静态 `accept` 保持并集 `.pth,.index,.pt,.yaml,.yml,.zip,.ckpt,.onnx`，`syncEngineUi()` 按当前引擎动态设置 `accept`、提示与 `#btn-import-voice.disabled`：RVC → `.pth,.index,.zip`；DDSP-SVC → `.pt,.yaml,.yml,.zip`；so-vits-svc → 提示手动放 `sovits/logs/44k/` 并禁用导入按钮。
+  - 脚本 `ROLES` 新增 `engine-preset`、`copy-sources`；`#cfg-rvcBackend`/`#cfg-svcBackend` 的 `change` 也调用 `syncEngineUi()`。

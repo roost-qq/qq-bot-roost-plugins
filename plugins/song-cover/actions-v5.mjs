@@ -175,7 +175,8 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       if (op === 'delete') {
         const id = String((payload && payload.id) || '').trim();
         must(id, '要给要删除的音色 id');
-        const r = pipeline.deleteVoice(id, payload.engine);
+        const hit = voicesOf().find((v) => v.id === id);
+        const r = pipeline.deleteVoice(id, hit ? hit.backend : payload.engine);
         must(r && r.ok !== false, (r && r.message) || '音色删除失败');
         return r;
       }

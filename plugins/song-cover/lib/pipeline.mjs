@@ -17,7 +17,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
@@ -297,6 +297,18 @@ export function createPipeline(deps = {}) {
   function pickEngine(c) {
     if (c.engine === 'svc') return c.svcBackend === 'sovits' ? engines.sovits : engines['svc-ddsp'];
     return c.rvcBackend === 'rvc-webui' ? engines['rvc-webui'] : engines['rvc-applio'];
+  }
+  /** 该引擎实际读取音色的目录（与 lib/engines/*.mjs 的 voices(root) 一致，S11）。 */
+  function voiceDirOf(eng, root) {
+    if (eng.id === 'rvc-applio') return join(root, 'models');
+    if (eng.id === 'rvc-webui') return join(root, 'webui', 'assets', 'weights');
+    if (eng.id === 'svc-ddsp') return join(root, 'ddsp', 'voices');
+    if (eng.id === 'sovits') return join(root, 'sovits', 'logs', '44k');
+    return eng.engine === 'svc' ? p.svcVoicesDir : p.rvcVoicesDir;
+  }
+  /** RVC-WebUI 的索引目录；其它引擎返回空串。 */
+  function indexDirOf(eng, root) {
+    return eng.id === 'rvc-webui' ? join(root, 'webui', 'assets', 'indices') : '';
   }
   function currentVoice(c, eng) {
     const list = eng.voices(rootOf(c)) || [];
@@ -742,9 +754,23 @@ export function createPipeline(deps = {}) {
           return { ok: true, added: [clean], message: `人声分离模型导入好了（${clean}）` };
         }
         const name = raw;
-        const targetDir = eng.engine === 'svc' ? p.svcVoicesDir : p.rvcVoicesDir;
+        const root = rootOf(c);
+        const targetDir = voiceDirOf(eng, root);
         ensureDir(targetDir);
-        return eng.importVoice(targetDir, name, buf);
+        const r = eng.importVoice(targetDir, name, buf);
+        // RVC-WebUI 从 webui/assets/indices 读索引：把刚写进 weights 的 .index 挪过去
+        if (r && r.ok && eng.id === 'rvc-webui') {
+          const idxDir = indexDirOf(eng, root);
+          try {
+            ensureDir(idxDir);
+            for (const f of readdirSync(targetDir)) {
+              if (!f.toLowerCase().endsWith('.index')) continue;
+              try { renameSync(join(targetDir, f), join(idxDir, f)); }
+              catch (e) { log(`索引移动失败：${(e && e.message) || String(e)}`); }
+            }
+          } catch (e) { log(`索引目录处理失败：${(e && e.message) || String(e)}`); }
+        }
+        return r;
       } catch (e) {
         return { ok: false, added: [], message: `音色导入失败：${(e && e.message) || String(e)}` };
       }
@@ -752,13 +778,32 @@ export function createPipeline(deps = {}) {
     deleteVoice(id, engId) {
       try {
         const c = cfg();
-        const eng = engId ? (engId === 'svc' ? engines['svc-ddsp'] : engines['rvc-applio']) : pickEngine(c);
-        const targetDir = eng.engine === 'svc' ? p.svcVoicesDir : p.rvcVoicesDir;
+        const all = Object.values(engines).filter(Boolean);
+        const byBackend = engId ? all.find((e) => e.id === engId) : null;
+        const eng = byBackend
+          || (engId ? (engId === 'svc' ? engines['svc-ddsp'] : engines['rvc-applio']) : pickEngine(c));
         const safe = basename(String(id || ''));
         if (!safe || safe === '.' || safe === '..') return { ok: false, message: '音色 id 不合法' };
+        const root = rootOf(c);
+        const dirs = [voiceDirOf(eng, root)];
+        if (eng.id === 'rvc-webui') {
+          const idxDir = indexDirOf(eng, root);
+          if (idxDir) dirs.push(idxDir);
+        }
         let removed = 0;
-        for (const f of readdirSync(targetDir)) {
-          if (f === safe || f.startsWith(`${safe}.`)) { rmSync(join(targetDir, f)); removed++; }
+        for (const d of dirs) {
+          let names = [];
+          try { names = readdirSync(d); } catch { names = []; }
+          for (const f of names) {
+            if (f !== safe && !f.startsWith(`${safe}.`)) continue;
+            const p2 = join(d, f);
+            try {
+              let isDir = false;
+              try { isDir = statSync(p2).isDirectory(); } catch { isDir = false; }
+              rmSync(p2, isDir ? { recursive: true, force: true } : { force: true });
+              removed++;
+            } catch { /* 单个文件删不掉继续 */ }
+          }
         }
         return removed ? { ok: true, message: `删掉了 ${removed} 个音色文件` } : { ok: false, message: '没找到这个音色' };
       } catch (e) {

@@ -90,6 +90,12 @@ th,td{text-align:left;border-bottom:1px solid var(--sc-edge);padding:7px 8px;fon
 th{color:var(--sc-muted);font-weight:500}
 ul{margin:6px 0 0;padding-left:20px}
 #voiceGroups h3{margin:12px 0 4px;color:var(--sc-ink)}
+.guide{border:1px solid var(--sc-edge);border-radius:10px;padding:10px 12px;background:var(--sc-field-bg);margin:8px 0 10px}
+.guide summary{cursor:pointer;font-weight:600}
+.guide-body{font-size:13px;color:var(--sc-muted);margin-top:8px}
+.guide-body p{margin:6px 0}
+.guide-body ul{margin:4px 0;padding-left:18px}
+.guide-body a{color:var(--sc-accent)}
 @media(max-width:720px){.grid,.engine-cards{grid-template-columns:1fr}.page{padding:16px 12px 36px}}
 </style>
 </head>
@@ -121,6 +127,16 @@ ul{margin:6px 0 0;padding-left:20px}
 <div class="field" id="row-rvcBackend"><label for="cfg-rvcBackend">RVC 后端</label><select id="cfg-rvcBackend" data-cfg="rvcBackend"><option value="applio">Applio</option><option value="rvc-webui">RVC-WebUI</option></select></div>
 <div class="field" id="row-svcBackend"><label for="cfg-svcBackend">SVC 后端</label><select id="cfg-svcBackend" data-cfg="svcBackend"><option value="ddsp">DDSP-SVC 6.3</option><option value="sovits">so-vits-svc</option></select></div>
 </div>
+<div class="field" style="margin-top:10px">
+<label for="engine-preset">引擎预设（一键选好引擎与后端，仍需点「保存设置」）</label>
+<select id="engine-preset" data-role="engine-preset">
+<option value="">自定义 / 手动选择</option>
+<option value="rvc-applio">RVC · Applio（一键安装，推荐）</option>
+<option value="rvc-webui">RVC · RVC-WebUI（手动部署）</option>
+<option value="ddsp">SVC · DDSP-SVC 6.3（自带 .pt + .yaml）</option>
+<option value="sovits">SVC · so-vits-svc（归档兼容）</option>
+</select>
+</div>
 <p id="engineDesc" class="hint" style="margin-top:10px"></p>
 <div class="engine-cards">
 <div class="engine-card" id="engineCardRvc">
@@ -151,11 +167,42 @@ ul{margin:6px 0 0;padding-left:20px}
 <section class="card" data-panel="voices" aria-labelledby="voicesTitle">
 <h2 id="voicesTitle">音色</h2>
 <p class="desc">按 RVC / DDSP-SVC / so-vits-svc 分组列出已导入的音色；删除只移除本机模型文件，不碰原文件。</p>
+<details id="modelGuide" class="guide">
+<summary>音色模型从哪来？（自训练 / 社区模型 / 目录与格式）</summary>
+<div class="guide-body">
+<p>本扩展不随包分发任何音色权重：模型体积大，而且声音涉及授权。下面三条路里，<strong>自己训练（推荐，最稳）</strong>最不容易踩授权坑。</p>
+<p><strong>① 自己训练（推荐）</strong></p>
+<ul>
+<li>RVC：用 Applio 或 RVC-WebUI 自带的训练页，准备 10–30 分钟干净人声（自己或已获授权的声音），产出 <code>.pth</code> + 可选 <code>.index</code>，再回到本页导入；本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集）。</li>
+<li>DDSP-SVC 6.3：用官方训练脚本产出 <code>.pt</code> + <code>.yaml</code>（建议打成一个 zip 导入）。</li>
+<li>so-vits-svc 已归档，仅兼容自有模型。</li>
+</ul>
+<p><strong>② 社区共享模型</strong>（只下载许可证允许且你已获得授权的声音模型）：</p>
+<ul>
+<li>Hugging Face 搜索 RVC：<a href="https://huggingface.co/models?search=rvc" target="_blank" rel="noopener noreferrer">huggingface.co/models?search=rvc</a>（纯文本：<code>https://huggingface.co/models?search=rvc</code>）</li>
+<li>Hugging Face 搜索 so-vits-svc：<a href="https://huggingface.co/models?search=so-vits-svc" target="_blank" rel="noopener noreferrer">huggingface.co/models?search=so-vits-svc</a>（纯文本：<code>https://huggingface.co/models?search=so-vits-svc</code>）</li>
+<li>Hugging Face 搜索 DDSP-SVC：<a href="https://huggingface.co/models?search=ddsp-svc" target="_blank" rel="noopener noreferrer">huggingface.co/models?search=ddsp-svc</a>（纯文本：<code>https://huggingface.co/models?search=ddsp-svc</code>）</li>
+<li>GitHub 官方仓库 / 发布页：<a href="https://github.com/IAHispano/Applio" target="_blank" rel="noopener noreferrer">Applio</a>（<code>https://github.com/IAHispano/Applio</code>）、<a href="https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI" target="_blank" rel="noopener noreferrer">RVC-WebUI</a>（<code>https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI</code>）、<a href="https://github.com/yxlllc/DDSP-SVC" target="_blank" rel="noopener noreferrer">DDSP-SVC</a>（<code>https://github.com/yxlllc/DDSP-SVC</code>）、<a href="https://github.com/svc-develop-team/so-vits-svc" target="_blank" rel="noopener noreferrer">so-vits-svc</a>（<code>https://github.com/svc-develop-team/so-vits-svc</code>）。</li>
+<li>链接在 iframe 里打不开时，直接复制旁边的纯文本 URL 到浏览器。</li>
+</ul>
+<p><strong>③ 语音模块权重不能直接复用</strong>：语音模块（GPT-SoVITS）的 SoVITS / GPT 权重是 TTS 模型，不能直接当 RVC / DDSP-SVC / so-vits-svc 翻唱音色。</p>
+<p><strong>④ 合规红线</strong>：不得使用未经授权的声音（明星、他人、未授权角色等），只导入你有权使用的模型；因滥用产生的责任由使用者自负。</p>
+<p><strong>⑤ 格式与目录</strong>（与各引擎实际读取位置一致）：</p>
+<ul>
+<li>RVC-Applio：导入 <code>.pth</code>（可带 <code>.index</code>）或 zip；手动放置到 <code>&lt;环境根&gt;/models/</code>。</li>
+<li>RVC-WebUI：<code>&lt;环境根&gt;/webui/assets/weights/</code>（<code>.pth</code>）与 <code>&lt;环境根&gt;/webui/assets/indices/</code>（<code>.index</code>）。</li>
+<li>DDSP-SVC：导入 <code>.pt</code> + <code>.yaml</code>（建议 zip）；手动放置 <code>&lt;环境根&gt;/ddsp/voices/&lt;id&gt;/model.pt</code> + <code>config.yaml</code>。</li>
+<li>so-vits-svc：手动放置 <code>&lt;环境根&gt;/sovits/logs/44k/G_*.pth</code> + <code>config.json</code>。</li>
+</ul>
+<div class="row" style="margin-top:8px"><button id="btn-copy-sources" type="button" data-role="copy-sources">复制来源清单</button></div>
+</div>
+</details>
 <p class="hint">RVC：导入 .pth（可带 .index）或含它们的 zip；DDSP-SVC：导入 .pt + .yaml（建议打成一个 zip 一起导入）；so-vits-svc（已归档）：把 G_*.pth 与 config.json 手动放到 &lt;环境根&gt;/sovits/logs/44k/。</p>
 <p class="hint">语音模块（GPT-SoVITS）的 SoVITS / GPT 权重是 TTS 模型，不能直接当 RVC / DDSP-SVC / so-vits-svc 音色使用；翻唱音色请用对应引擎的换声模型。</p>
 <div class="row" style="margin-top:10px"><button id="btn-refresh-voices" type="button" data-act="voices">刷新音色列表</button></div>
 <div id="voiceGroups"></div>
 <p id="voicesMsg" class="message" role="status" aria-live="polite">尚未读取音色。</p>
+<p id="voiceImportHint" class="hint"></p>
 <div class="row" style="margin-top:10px">
 <input id="voice-file" type="file" data-role="voice-file" accept=".pth,.index,.pt,.yaml,.yml,.zip,.ckpt,.onnx">
 <button id="btn-import-voice" type="button" data-role="import-voice">导入所选文件</button>
@@ -241,7 +288,7 @@ ul{margin:6px 0 0;padding-left:20px}
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie'];
-  const ROLES = ['refresh-status', 'save', 'copy-error', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
   const ENABLED_KEY = 'enabled';
 
@@ -316,13 +363,56 @@ ul{margin:6px 0 0;padding-left:20px}
     svc: 'SVC 歌声转换：需自带模型（DDSP-SVC 用 .pt + .yaml；so-vits-svc 用 G_*.pth + config.json）。DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。',
   };
   const VOICE_GROUPS = { rvc: 'RVC 音色', ddsp: 'DDSP-SVC 音色', sovits: 'so-vits-svc 音色' };
+  const VOICE_IMPORT = {
+    'rvc-applio': { accept: '.pth,.index,.zip', hint: '当前引擎 RVC：导入 .pth（可带 .index）或 zip；也可以把文件放到 <环境根>/models/（Applio）或 webui/assets/weights/（RVC-WebUI）', disabled: false },
+    'rvc-webui': { accept: '.pth,.index,.zip', hint: '当前引擎 RVC：导入 .pth（可带 .index）或 zip；也可以把文件放到 <环境根>/models/（Applio）或 webui/assets/weights/（RVC-WebUI）', disabled: false },
+    ddsp: { accept: '.pt,.yaml,.yml,.zip', hint: '当前引擎 DDSP-SVC：导入 .pt + .yaml（建议打成一个 zip 一起导入）；也可放到 <环境根>/ddsp/voices/<id>/', disabled: false },
+    sovits: { accept: '.pth,.json', hint: '当前引擎 so-vits-svc（已归档）：面板不导入，请手动把 G_*.pth 与 config.json 放到 <环境根>/sovits/logs/44k/', disabled: true },
+  };
+  const SOURCES_TEXT = [
+    '翻唱音色模型来源清单（本扩展不内置任何音色权重；只导入你有权使用的模型）',
+    '',
+    '一、自己训练（推荐，最稳）',
+    '- RVC：Applio / RVC-WebUI 自带训练页，准备 10–30 分钟干净人声（自己或已获授权），产出 .pth + 可选 .index；本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集）。',
+    '- DDSP-SVC 6.3：官方训练脚本产出 .pt + .yaml（打 zip 导入）。',
+    '- so-vits-svc 已归档，仅兼容自有模型。',
+    '',
+    '二、社区共享模型（只下载许可证允许且你已获授权的声音）',
+    '- Hugging Face 搜索 RVC：https://huggingface.co/models?search=rvc',
+    '- Hugging Face 搜索 so-vits-svc：https://huggingface.co/models?search=so-vits-svc',
+    '- Hugging Face 搜索 DDSP-SVC：https://huggingface.co/models?search=ddsp-svc',
+    '- GitHub 官方仓库/发布页：',
+    '  Applio：https://github.com/IAHispano/Applio',
+    '  RVC-WebUI：https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI',
+    '  DDSP-SVC：https://github.com/yxlllc/DDSP-SVC',
+    '  so-vits-svc：https://github.com/svc-develop-team/so-vits-svc',
+    '',
+    '三、格式与目录（各引擎实际读取位置）',
+    '- RVC-Applio：.pth（可带 .index）或 zip；手动放置 <环境根>/models/',
+    '- RVC-WebUI：.pth 放 <环境根>/webui/assets/weights/，.index 放 <环境根>/webui/assets/indices/',
+    '- DDSP-SVC：.pt + .yaml（建议 zip）；手动放置 <环境根>/ddsp/voices/<id>/model.pt + config.yaml',
+    '- so-vits-svc：手动放置 <环境根>/sovits/logs/44k/G_*.pth + config.json',
+    '',
+    '四、注意',
+    '- 语音模块（GPT-SoVITS）的 SoVITS / GPT 权重是 TTS 模型，不能直接当翻唱音色。',
+    '- 合规红线：不得使用未经授权的声音（明星、他人、未授权角色等）；因滥用产生的责任由使用者自负。',
+  ].join('\n');
 
   function engineIsSvc() {
     const sel = $('cfg-engine');
     return Boolean(sel && sel.value === 'svc');
   }
+  function engineModeKey() {
+    if (engineIsSvc()) {
+      const b = $('cfg-svcBackend');
+      return b && b.value === 'sovits' ? 'sovits' : 'ddsp';
+    }
+    const b = $('cfg-rvcBackend');
+    return b && b.value === 'rvc-webui' ? 'rvc-webui' : 'rvc-applio';
+  }
   function syncEngineUi() {
     const svc = engineIsSvc();
+    const modeKey = engineModeKey();
     const cardRvc = $('engineCardRvc');
     const cardSvc = $('engineCardSvc');
     if (cardRvc) cardRvc.classList.toggle('on', !svc);
@@ -339,6 +429,15 @@ ul{margin:6px 0 0;padding-left:20px}
     if (desc) desc.textContent = svc ? ENGINE_DESC.svc : ENGINE_DESC.rvc;
     const btn = $('btn-install');
     if (btn) btn.textContent = svc ? '准备 SVC 环境' : '一键安装';
+    const preset = $('engine-preset');
+    if (preset) preset.value = modeKey;
+    const mode = VOICE_IMPORT[modeKey] || VOICE_IMPORT['rvc-applio'];
+    const importHint = $('voiceImportHint');
+    if (importHint) importHint.textContent = mode.hint;
+    const fileInput = $('voice-file');
+    if (fileInput) fileInput.accept = mode.accept;
+    const importBtn = $('btn-import-voice');
+    if (importBtn) importBtn.disabled = mode.disabled;
   }
   function renderTargets(list) {
     const rows = Array.isArray(list) ? list : [];
@@ -714,6 +813,35 @@ ul{margin:6px 0 0;padding-left:20px}
     });
   }
   $('cfg-engine').addEventListener('change', () => syncEngineUi());
+  const rvcBackendSel = $('cfg-rvcBackend');
+  if (rvcBackendSel) rvcBackendSel.addEventListener('change', () => syncEngineUi());
+  const svcBackendSel = $('cfg-svcBackend');
+  if (svcBackendSel) svcBackendSel.addEventListener('change', () => syncEngineUi());
+  $('engine-preset').addEventListener('change', () => {
+    const v = $('engine-preset').value;
+    if (!v) return;
+    const engineSel = $('cfg-engine');
+    const rvcSel = $('cfg-rvcBackend');
+    const svcSel = $('cfg-svcBackend');
+    if (v === 'rvc-applio' || v === 'rvc-webui') {
+      if (engineSel) engineSel.value = 'rvc';
+      if (rvcSel) rvcSel.value = v === 'rvc-webui' ? 'rvc-webui' : 'applio';
+    } else if (v === 'ddsp' || v === 'sovits') {
+      if (engineSel) engineSel.value = 'svc';
+      if (svcSel) svcSel.value = v === 'sovits' ? 'sovits' : 'ddsp';
+    }
+    syncEngineUi();
+  });
+  $('btn-copy-sources').addEventListener('click', () => {
+    const failCopy = () => message('voicesMsg', '复制失败：请手动选中页面里的链接复制。', 'error');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      void navigator.clipboard.writeText(SOURCES_TEXT)
+        .then(() => message('voicesMsg', '来源清单已复制到剪贴板。', 'success'))
+        .catch(failCopy);
+    } else {
+      failCopy();
+    }
+  });
   $('btn-save').addEventListener('click', () => void saveConfig());
   $('btn-reload-config').addEventListener('click', () => void loadConfig());
   $('btn-refresh-status').addEventListener('click', () => void loadStatus());
