@@ -546,6 +546,13 @@ test('T5 core.py 吞错与失败回滚：失败标记/产物缺失判失败、OO
     }
     if (sub === 'train') {
       if (mode === 'failmark') { opts.onLine('Training failed for model v1'); return { code: 0 }; }
+      if (mode === 'failwithpth') {
+        // 真实场景：Applio 每 save_every_epoch 先导出 .pth/.index，训练中途失败时产物已在，只有失败标记能拦住
+        writeFile(path.join(exp, 'v1_200e_99s.pth'), fakePth());
+        writeFile(path.join(exp, 'v1.index'), 'IDX');
+        opts.onLine('Training failed for model v1');
+        return { code: 0 };
+      }
       if (mode === 'oom') { opts.onLine('RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB'); return { code: 0 }; }
       if (mode === 'nopth') return { code: 0 };
       writeFile(path.join(exp, 'v1_200e_99s.pth'), fakePth());
@@ -585,6 +592,19 @@ test('T5 core.py 吞错与失败回滚：失败标记/产物缺失判失败、OO
     const modelsDir = path.join(envRoot, 'models');
     assert.ok(!fs.existsSync(path.join(modelsDir, 'v1.pth')), '失败不应写 models/v1.pth');
     assert.ok(!fs.existsSync(path.join(modelsDir, 'v1.index')), '失败不应写 models/v1.index');
+    assert.equal(fs.existsSync(path.join(dataDir, 'train', 'work', st.id)), false, '失败应清 work');
+    assert.ok(fs.existsSync(path.join(dataDir, 'train', `${st.id}.log`)), '失败应保留日志');
+    trainer.dispose();
+  }
+
+  // a2) 退出码 0 + 输出 Training failed + 已有中途产物（.pth/.index）→ 仍判 error，不把中途产物当成品交付
+  {
+    const { trainer, st, envRoot, dataDir } = await startOne('failwithpth');
+    assert.equal(st.status, 'error');
+    assert.match(st.message, /[\u4e00-\u9fff]/);
+    const modelsDir = path.join(envRoot, 'models');
+    assert.ok(!fs.existsSync(path.join(modelsDir, 'v1.pth')), '失败不应交付中途产物 models/v1.pth');
+    assert.ok(!fs.existsSync(path.join(modelsDir, 'v1.index')), '失败不应交付中途产物 models/v1.index');
     assert.equal(fs.existsSync(path.join(dataDir, 'train', 'work', st.id)), false, '失败应清 work');
     assert.ok(fs.existsSync(path.join(dataDir, 'train', `${st.id}.log`)), '失败应保留日志');
     trainer.dispose();
