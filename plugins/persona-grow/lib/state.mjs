@@ -25,6 +25,11 @@ export const DEFAULTS = {
   maxChars: 1600,     // 写进人格文件的成长段上限
 };
 
+/** 单轮分析最多新增几条成长条目（提示词写 0~4，代码侧硬夹） */
+export const MAX_NEW_PER_ROUND = 4;
+/** 同一条成长单轮成熟度最多 +1（1 提议到 5 只会到 2） */
+export const MAX_MATURITY_STEP = 1;
+
 /**
  * 会话键。
  *
@@ -54,6 +59,7 @@ function blank() {
     samples: [],
     seen: [],
     log: [],
+    stepClamped: { newClamped: 0, maturityClamped: 0 },
   };
 }
 
@@ -219,36 +225,89 @@ export function status({ kind, chatId }) {
     entries: (rec.entries || []).map(({ category, text, maturity, evidence, at }) => ({
       category, text, maturity, evidence, at,
     })),
+    stepClamped: (() => {
+      const c = rec.stepClamped && typeof rec.stepClamped === 'object' ? rec.stepClamped : {};
+      const newClamped = Math.max(0, Number(c.newClamped) || 0);
+      const maturityClamped = Math.max(0, Number(c.maturityClamped) || 0);
+      return { newClamped, maturityClamped, total: newClamped + maturityClamped };
+    })(),
     log: (rec.log || []).slice(-8),
   };
 }
 
 /**
  * 合并一次分析的产出：按正文去重、超出条数丢掉最老的、成熟度取高的。
+ *
+ * 成长步长护栏（U43 批 C）：
+ *   · 单轮最多新增 MAX_NEW_PER_ROUND 条（incoming 中新 text 按顺序只收前 4 条），
+ *     其余丢弃并计数 newClamped；
+ *   · 同一条已在册条目，成熟度单轮最多 +1：进阶上限是
+ *     Math.min(5, Math.max(prev, prev + 1))，不会一次从 1 跳到 incoming 的 5；
+ *     被截的条目计数 maturityClamped。
+ * 计数字段只写状态（status.stepClamped）与本轮 out 参数，不记录条目正文。
+ *
+ * @param {{kind:string, chatId:string}} target
+ * @param {Array} incoming
+ * @param {{newClamped?:number, maturityClamped?:number, stepClamped?:number}|null} [out]
+ * @returns {Array} 合并后的条目列表（返回结构保持兼容）
  */
-export function mergeEntries({ kind, chatId }, incoming = []) {
+export function mergeEntries({ kind, chatId }, incoming = [], out = null) {
   const rec = recordOf({ kind, chatId }, { create: true });
   const s = settings();
-  const byText = new Map((rec.entries || []).map((e) => [String(e.text || ''), e]));
+  const baseline = new Map((rec.entries || []).map((e) => [String(e.text || ''), e]));
+  const byText = new Map(baseline);
+  let newCount = 0;
+  let newClamped = 0;
+  let maturityClamped = 0;
+  const maturityClampedTexts = new Set();
+
   for (const raw of incoming) {
     const text = String(raw?.text ?? '').trim().slice(0, 200);
     if (!text) continue;
+    const proposed = Math.min(5, Math.max(1, Number(raw?.maturity) || 1));
     const prev = byText.get(text);
-    const next = {
+    if (prev) {
+      if (baseline.has(text)) {
+        const prevM = Math.min(5, Math.max(1, Number(prev.maturity) || 1));
+        const ceiling = Math.min(5, Math.max(prevM, prevM + MAX_MATURITY_STEP));
+        const nextM = Math.min(ceiling, Math.max(prevM, proposed));
+        if (proposed > ceiling && !maturityClampedTexts.has(text)) {
+          maturityClamped += 1;
+          maturityClampedTexts.add(text);
+        }
+        byText.set(text, { ...prev, maturity: nextM, at: Date.now() });
+      } else {
+        // 本轮新建的条目：同轮重复出现不重复新增，沿用既有去重语义取高
+        const prevM = Math.min(5, Math.max(1, Number(prev.maturity) || 1));
+        byText.set(text, { ...prev, maturity: Math.max(prevM, proposed), at: Date.now() });
+      }
+      continue;
+    }
+    if (newCount >= MAX_NEW_PER_ROUND) {
+      newClamped += 1;
+      continue;
+    }
+    newCount += 1;
+    byText.set(text, {
       category: String(raw?.category ?? '习惯').slice(0, 20),
       text,
-      maturity: Math.min(5, Math.max(1, Number(raw?.maturity) || 1)),
+      maturity: proposed,
       evidence: String(raw?.evidence ?? '').slice(0, 120),
       at: Date.now(),
-    };
-    byText.set(text, prev ? { ...prev, maturity: Math.max(prev.maturity || 1, next.maturity), at: next.at } : next);
+    });
   }
   let list = [...byText.values()].sort((a, b) => (b.maturity || 0) - (a.maturity || 0));
   if (list.length > s.maxEntries) list = list.slice(0, s.maxEntries);
   rec.entries = list;
   rec.lastAnalysisAt = Date.now();
   rec.period = 0;
+  rec.stepClamped = { newClamped, maturityClamped };
   save();
+  if (out && typeof out === 'object') {
+    out.newClamped = newClamped;
+    out.maturityClamped = maturityClamped;
+    out.stepClamped = newClamped + maturityClamped;
+  }
   return list;
 }
 
