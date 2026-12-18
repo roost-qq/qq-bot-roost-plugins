@@ -6,41 +6,136 @@
 <meta name="color-scheme" content="light dark">
 <title>翻唱</title>
 <style>
-:root{font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color-scheme:light dark;--sc-own-ink:#24262c;--sc-own-muted:#626976;--sc-own-edge:#d6dae2;--sc-own-surface:#fff;--sc-own-accent:#365bcc;--sc-own-error:#b52d39;--sc-own-success:#187747;--sc-own-primary-fg:#fff;--sc-ink:var(--sc-own-ink);--sc-muted:var(--sc-own-muted);--sc-tertiary:var(--sc-own-muted);--sc-edge:var(--sc-own-edge);--sc-surface:var(--sc-own-surface);--sc-base-bg:transparent;--sc-field-bg:var(--sc-own-surface);--sc-accent:var(--sc-own-accent);--sc-error:var(--sc-own-error);--sc-success:var(--sc-own-success);--sc-code-bg:var(--sc-own-surface);--sc-primary-fg:var(--sc-own-primary-fg);--sc-hover-bg:var(--sc-own-surface);color:var(--sc-ink);background:transparent}
+:root{
+  font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  color-scheme:light dark;
+  --sc-own-ink:#24262c;--sc-own-muted:#626976;--sc-own-edge:#d6dae2;--sc-own-surface:#fff;--sc-own-accent:#365bcc;--sc-own-error:#b52d39;--sc-own-success:#187747;--sc-own-primary-fg:#fff;
+  --sc-ink:var(--dsw-alias-label-primary,var(--sc-own-ink));
+  --sc-muted:var(--dsw-alias-label-secondary,var(--sc-own-muted));
+  --sc-tertiary:var(--dsw-alias-label-tertiary,var(--sc-own-muted));
+  --sc-edge:var(--dsw-alias-border-secondary,var(--sc-own-edge));
+  --sc-surface:var(--dsw-alias-bg-layer-2,var(--sc-own-surface));
+  --sc-base-bg:var(--dsw-alias-bg-base,transparent);
+  --sc-field-bg:var(--dsw-alias-fill-secondary,var(--sc-surface));
+  --sc-accent:var(--accent,var(--dsw-alias-brand-primary,var(--sc-own-accent)));
+  --sc-error:var(--dsw-alias-state-danger,var(--sc-own-error));
+  --sc-success:var(--dsw-alias-state-success,var(--sc-own-success));
+  --sc-code-bg:var(--dsw-alias-markdown-code-block,var(--dsw-alias-bg-l1,var(--sc-own-surface)));
+  --sc-primary-fg:var(--dsw-alias-label-primary-foreground,var(--sc-accent));
+  --sc-primary-fill:var(--dsw-alias-button-primary-fill,transparent);
+  --sc-hover-bg:var(--dsw-alias-interactive-bg-hover,var(--sc-surface));
+  color:var(--sc-ink);background:var(--sc-base-bg);
+}
 @media(prefers-color-scheme:dark){:root{--sc-own-ink:#e8eaf0;--sc-own-surface:#252830;--sc-own-edge:#484e5a;--sc-own-muted:#adb5c4;--sc-own-accent:#a7baff;--sc-own-error:#ff9caa;--sc-own-success:#8ed8b1}}
-html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-own-ink));--sc-muted:var(--dsw-alias-label-secondary,var(--sc-own-muted));--sc-tertiary:var(--dsw-alias-label-tertiary,var(--sc-own-muted));--sc-edge:var(--dsw-alias-border-secondary,var(--sc-own-edge));--sc-surface:var(--dsw-alias-bg-layer-2,var(--sc-own-surface));--sc-base-bg:var(--dsw-alias-bg-base,transparent);--sc-field-bg:var(--dsw-alias-fill-secondary,var(--sc-surface));--sc-accent:var(--accent,var(--dsw-alias-brand-primary,var(--sc-own-accent)));--sc-error:var(--dsw-alias-state-danger,var(--sc-own-error));--sc-success:var(--dsw-alias-state-success,var(--sc-own-success));--sc-code-bg:var(--dsw-alias-markdown-code-block,var(--dsw-alias-bg-l1,var(--sc-own-surface)));--sc-primary-fg:var(--dsw-alias-label-primary-foreground,#fff);--sc-primary-fill:var(--dsw-alias-button-primary-fill,transparent);--sc-hover-bg:var(--dsw-alias-interactive-bg-hover,var(--sc-surface))}
-*{box-sizing:border-box}body{margin:0;padding:20px;max-width:1060px;background:var(--sc-base-bg,transparent)}h1{font-size:22px;margin:0 0 6px}h2{font-size:16px;margin:0 0 12px}h3{font-size:14px;margin:14px 0 6px}p{margin:6px 0}.muted,.hint{color:var(--sc-muted)}.eyebrow{font-size:12px;margin-bottom:6px;color:var(--sc-tertiary)}.panel{border:1px solid var(--sc-edge);border-radius:10px;padding:16px;margin-top:18px}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.appearance label{display:inline;margin:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}.field{min-width:0}.wide{grid-column:1/-1}label{display:block;font-weight:500;margin-bottom:5px}.hint{font-size:12px;margin:5px 0 0}.check{display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0}input,textarea,select,button{font:inherit;color:inherit}input:not([type=checkbox]),select,textarea{width:100%;border:1px solid var(--sc-edge);border-radius:6px;padding:8px 10px;background:var(--sc-field-bg)}input[type=checkbox]{width:16px;height:16px;accent-color:var(--sc-accent)}button{border:1px solid var(--sc-edge);border-radius:6px;padding:7px 13px;background:var(--sc-field-bg);cursor:pointer}button:hover:not(:disabled){background:var(--sc-hover-bg)}button.primary{color:var(--sc-accent);border-color:var(--sc-accent)}html[data-appearance="follow"] button.primary{background:var(--sc-primary-fill,transparent);color:var(--dsw-alias-label-primary-foreground,var(--sc-accent));border-color:var(--sc-accent)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--sc-accent);outline-offset:2px}.message{min-height:22px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}.error{color:var(--sc-error)}.success{color:var(--sc-success)}code{font:12px ui-monospace,monospace}progress{width:100%;height:14px;accent-color:var(--sc-accent)}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{text-align:left;border-bottom:1px solid var(--sc-edge);padding:5px 6px;font-size:13px;vertical-align:top}th{color:var(--sc-muted);font-weight:500}.lamps{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.lamp{border:1px solid var(--sc-edge);border-radius:999px;padding:2px 10px;font-size:12px}.lamp.on{color:var(--sc-success);border-color:var(--sc-success)}.lamp.off{color:var(--sc-error);border-color:var(--sc-error)}details{margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:var(--sc-code-bg);border:1px solid var(--sc-edge);border-radius:6px;padding:10px}@media(max-width:640px){body{padding:14px}.panel{padding:13px}.grid{grid-template-columns:1fr}}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0}
+body{background:var(--sc-base-bg);color:var(--sc-ink);font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.page{max-width:1080px;margin:0 auto;padding:24px 20px 48px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.eyebrow{font-size:12px;margin:0 0 4px;color:var(--sc-tertiary);letter-spacing:.02em}
+h1{font-size:30px;line-height:1.25;margin:0 0 6px;font-weight:700}
+.sub{margin:0;max-width:640px;font-size:13px;color:var(--sc-muted)}
+.head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;border:1px solid var(--sc-edge);border-radius:999px;padding:4px 12px;font-size:12px;color:var(--sc-muted);background:var(--sc-surface)}
+.pill.ok{color:var(--sc-success);border-color:var(--sc-success)}
+.banner{display:flex;align-items:center;gap:10px;background:var(--sc-field-bg);border-left:4px solid var(--sc-accent);border-radius:10px;padding:12px 16px;margin:0 0 16px;color:var(--sc-muted);font-size:13px}
+.card{background:var(--sc-surface);border:1px solid var(--sc-edge);border-radius:14px;padding:20px;margin-top:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card h2{font-size:16px;line-height:1.4;margin:0 0 6px;font-weight:600}
+.card h3{font-size:13px;margin:16px 0 8px;font-weight:600;color:var(--sc-muted)}
+.desc{color:var(--sc-muted);font-size:13px;margin:0 0 12px}
+.muted,.hint{color:var(--sc-muted)}
+.hint{font-size:12px;margin:5px 0 0}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}
+.field{min-width:0}
+.wide{grid-column:1/-1}
+label{display:block;font-weight:500;margin-bottom:5px}
+.check{display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0}
+.check label{display:inline;margin:0;font-weight:400}
+input,textarea,select,button{font:inherit;color:inherit}
+input:not([type=checkbox]),select,textarea{width:100%;border:1px solid var(--sc-edge);border-radius:8px;padding:8px 10px;background:var(--sc-field-bg)}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--sc-accent)}
+button{border:1px solid var(--sc-edge);border-radius:8px;padding:7px 14px;background:var(--sc-surface);cursor:pointer}
+button:hover:not(:disabled){background:var(--sc-hover-bg)}
+button.primary{background:var(--sc-primary-fill);color:var(--sc-primary-fg);border-color:var(--sc-accent);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--sc-accent);outline-offset:2px}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--sc-edge);border-radius:12px;background:var(--sc-field-bg);margin-bottom:12px}
+.switch-row label{margin:0;font-weight:600}
+.switch-row .hint{margin:2px 0 0}
+input.switch{appearance:none;-webkit-appearance:none;flex:none;width:42px;height:24px;border-radius:999px;background:var(--sc-edge);position:relative;cursor:pointer;transition:background .15s;margin:0}
+input.switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--sc-surface);box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .15s}
+input.switch:checked{background:var(--sc-accent)}
+input.switch:checked::after{left:21px}
+.engine-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.engine-card{border:1px solid var(--sc-edge);border-radius:12px;padding:12px 14px;background:var(--sc-surface);opacity:.72}
+.engine-card.on{border-color:var(--sc-accent);box-shadow:0 0 0 1px var(--sc-accent);opacity:1}
+.engine-card-title{font-weight:600;margin-bottom:4px}
+.parts{display:flex;flex-direction:column;gap:8px;margin:14px 0 0}
+.part{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--sc-edge);border-radius:10px;background:var(--sc-field-bg)}
+.part-name{font-weight:500}
+.part-desc{font-size:12px;color:var(--sc-muted)}
+.part-state{font-size:12px;white-space:nowrap}
+.part-state.ok{color:var(--sc-success)}
+.part-state.todo{color:var(--sc-muted)}
+.message{min-height:22px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+.error{color:var(--sc-error)}
+.success{color:var(--sc-success)}
+code{font:12px ui-monospace,monospace;background:var(--sc-code-bg);border-radius:4px;padding:1px 4px}
+pre{font:12px ui-monospace,monospace;background:var(--sc-code-bg);border-radius:8px;padding:10px;overflow:auto;max-height:220px}
+progress{width:100%;height:14px;accent-color:var(--sc-accent)}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{text-align:left;border-bottom:1px solid var(--sc-edge);padding:7px 8px;font-size:13px;vertical-align:top}
+th{color:var(--sc-muted);font-weight:500}
+ul{margin:6px 0 0;padding-left:20px}
+#voiceGroups h3{margin:12px 0 4px;color:var(--sc-ink)}
+@media(max-width:720px){.grid,.engine-cards{grid-template-columns:1fr}.page{padding:16px 12px 36px}}
 </style>
 </head>
 <body>
-<header>
-<p class="eyebrow muted">表达 · 翻唱</p>
+<div class="page">
+<header class="page-head">
+<div>
+<p class="eyebrow">服务插件</p>
 <h1>翻唱</h1>
-<p class="hint">本机装好环境后，可点歌、选音色、把片段换成目标声音并回传语音条。首次使用点「一键安装」，音色请只导入你有权使用的模型。</p>
-<div class="row appearance">
-<label for="appearance-pick">外观</label>
-<select id="appearance-pick" data-role="appearance">
-<option value="follow">跟随面板</option>
-<option value="self">自定义（自带配色）</option>
-</select>
-<span id="appearanceHint" class="hint"></span>
+<p class="sub">把歌曲片段换成目标音色并回传语音条：先检查环境，再导入你有权使用的音色，之后点歌或试唱。</p>
+</div>
+<div class="head-actions">
+<span id="headStatus" class="pill">读取中</span>
+<button id="btn-refresh-status" type="button" data-role="refresh-status">刷新状态</button>
+<button id="btn-probe" type="button" data-act="probe">检查环境</button>
+<button id="btn-save" type="button" class="primary" data-role="save" disabled>保存设置</button>
 </div>
 </header>
 
-<section class="panel" data-panel="engine" aria-labelledby="engineTitle">
+<div id="disabledBanner" class="banner" hidden>点歌已停用。配置可以先保存，启用后生效。</div>
+
+<section class="card" data-panel="engine" aria-labelledby="engineTitle">
 <h2 id="engineTitle">引擎与就绪</h2>
+<p class="desc">选 RVC 或 SVC 引擎并检查本机环境；就绪项按当前引擎后端动态显示，全部亮起即可试唱。</p>
 <p id="engineMsg" class="message" role="status" aria-live="polite">正在读取引擎状态…</p>
 <div class="grid">
-<div class="field"><label for="cfg-engine">引擎</label><select id="cfg-engine" data-cfg="engine"><option value="rvc">RVC</option><option value="svc">SVC</option></select></div>
-<div class="field"><label for="cfg-rvcBackend">RVC 后端</label><select id="cfg-rvcBackend" data-cfg="rvcBackend"><option value="applio">Applio</option><option value="rvc-webui">RVC-WebUI</option></select></div>
-<div class="field"><label for="cfg-svcBackend">SVC 后端</label><select id="cfg-svcBackend" data-cfg="svcBackend"><option value="ddsp">DDSP-SVC</option><option value="sovits">so-vits-svc</option></select></div>
+<div class="field"><label for="cfg-engine">引擎</label><select id="cfg-engine" data-cfg="engine"><option value="rvc">RVC 换声（支持一键安装）</option><option value="svc">SVC 歌声转换（自带模型）</option></select></div>
 <div class="field"><label for="cfg-envRoot">环境根目录</label><input id="cfg-envRoot" type="text" data-cfg="envRoot" maxlength="1024" placeholder="留空用数据目录下的 env/"></div>
+<div class="field" id="row-rvcBackend"><label for="cfg-rvcBackend">RVC 后端</label><select id="cfg-rvcBackend" data-cfg="rvcBackend"><option value="applio">Applio</option><option value="rvc-webui">RVC-WebUI</option></select></div>
+<div class="field" id="row-svcBackend"><label for="cfg-svcBackend">SVC 后端</label><select id="cfg-svcBackend" data-cfg="svcBackend"><option value="ddsp">DDSP-SVC 6.3</option><option value="sovits">so-vits-svc</option></select></div>
 </div>
-<div id="readyLamps" class="lamps" aria-label="环境就绪项"></div>
+<p id="engineDesc" class="hint" style="margin-top:10px"></p>
+<div class="engine-cards">
+<div class="engine-card" id="engineCardRvc">
+<div class="engine-card-title">RVC 换声</div>
+<p class="hint">Applio 支持面板一键安装（约 8 GB 磁盘 + 预留显存）；RVC-WebUI 需按官方 README 手动部署。音色用 .pth（可带 .index）或含它们的 zip。</p>
+</div>
+<div class="engine-card" id="engineCardSvc">
+<div class="engine-card-title">SVC 歌声转换（自带模型）</div>
+<p class="hint">DDSP-SVC 6.3 用 .pt + .yaml（建议打成 zip 一起导入），要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署；so-vits-svc 已归档，仅兼容自有模型（G_*.pth + config.json 手动放到 sovits/logs/44k/）。</p>
+</div>
+</div>
+<div id="readyLamps" class="parts" aria-label="环境就绪项"></div>
 <p id="readyHint" class="hint">就绪项按当前引擎后端动态显示；全部亮起即可试唱。</p>
-<div class="row" style="margin-top:10px">
-<button id="btn-refresh-status" type="button" data-role="refresh-status">刷新状态</button>
-<button id="btn-probe" type="button" data-act="probe">检查环境</button>
+<p id="ffmpegHint" class="hint"></p>
+<div class="row" style="margin-top:12px">
 <button id="btn-install" type="button" class="primary" data-act="install">一键安装</button>
 </div>
 <div id="installWrap" hidden>
@@ -53,14 +148,16 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
 <p id="engineError" class="message error" role="status" aria-live="polite"></p>
 </section>
 
-<section class="panel" data-panel="voices" aria-labelledby="voicesTitle">
+<section class="card" data-panel="voices" aria-labelledby="voicesTitle">
 <h2 id="voicesTitle">音色</h2>
-<p class="hint">按引擎分组列出已导入的音色；删除只移除本机模型文件，不碰原文件。</p>
-<div class="row"><button id="btn-refresh-voices" type="button" data-act="voices">刷新音色列表</button></div>
+<p class="desc">按 RVC / DDSP-SVC / so-vits-svc 分组列出已导入的音色；删除只移除本机模型文件，不碰原文件。</p>
+<p class="hint">RVC：导入 .pth（可带 .index）或含它们的 zip；DDSP-SVC：导入 .pt + .yaml（建议打成一个 zip 一起导入）；so-vits-svc（已归档）：把 G_*.pth 与 config.json 手动放到 &lt;环境根&gt;/sovits/logs/44k/。</p>
+<p class="hint">语音模块（GPT-SoVITS）的 SoVITS / GPT 权重是 TTS 模型，不能直接当 RVC / DDSP-SVC / so-vits-svc 音色使用；翻唱音色请用对应引擎的换声模型。</p>
+<div class="row" style="margin-top:10px"><button id="btn-refresh-voices" type="button" data-act="voices">刷新音色列表</button></div>
 <div id="voiceGroups"></div>
 <p id="voicesMsg" class="message" role="status" aria-live="polite">尚未读取音色。</p>
 <div class="row" style="margin-top:10px">
-<input id="voice-file" type="file" data-role="voice-file" accept=".pth,.index,.pt,.yaml,.ckpt,.onnx">
+<input id="voice-file" type="file" data-role="voice-file" accept=".pth,.index,.pt,.yaml,.yml,.zip,.ckpt,.onnx">
 <button id="btn-import-voice" type="button" data-role="import-voice">导入所选文件</button>
 </div>
 <div class="row" style="margin-top:10px">
@@ -69,38 +166,49 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
 </div>
 </section>
 
-<section class="panel" data-panel="sound" aria-labelledby="soundTitle">
+<section class="card" data-panel="sound" aria-labelledby="soundTitle">
 <h2 id="soundTitle">声音</h2>
+<p class="desc">点歌权限由宿主按会话决定；本页只保存制作参数，不绕过任何点歌限制。</p>
+<div class="switch-row">
+<div><label for="cfg-enabled">开放点歌</label><p class="hint">关闭后 /sing、试唱与 MCP 点歌都不接。</p></div>
+<input id="cfg-enabled" type="checkbox" class="switch" data-cfg="enabled">
+</div>
+<h3>默认音色</h3>
 <div class="grid">
-<div class="field check wide"><input id="cfg-enabled" type="checkbox" data-cfg="enabled"><label for="cfg-enabled">开放点歌（关闭后 /sing、试唱与 MCP 点歌都不接）</label></div>
-<div class="field"><label for="cfg-rvcVoice">默认 RVC 音色 id</label><input id="cfg-rvcVoice" type="text" data-cfg="rvcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
-<div class="field"><label for="cfg-svcVoice">默认 SVC 音色 id</label><input id="cfg-svcVoice" type="text" data-cfg="svcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
+<div class="field" id="row-rvcVoice"><label for="cfg-rvcVoice">默认 RVC 音色 id</label><input id="cfg-rvcVoice" type="text" data-cfg="rvcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
+<div class="field" id="row-svcVoice"><label for="cfg-svcVoice">默认 SVC 音色 id</label><input id="cfg-svcVoice" type="text" data-cfg="svcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
+</div>
+<h3>变调与截取</h3>
+<div class="grid">
 <div class="field check"><input id="cfg-autoPitch" type="checkbox" data-cfg="autoPitch"><label for="cfg-autoPitch">自动变调（听原唱定调）</label></div>
 <div class="field"><label for="cfg-selfVoice">声线</label><select id="cfg-selfVoice" data-cfg="selfVoice"><option value="female">女声</option><option value="male">男声</option></select></div>
 <div class="field"><label for="cfg-pitch">默认变调（半音）</label><input id="cfg-pitch" type="number" data-cfg="pitch" min="-24" max="24" step="1"></div>
 <div class="field"><label for="cfg-maxVoiceSec">最长秒数</label><input id="cfg-maxVoiceSec" type="number" data-cfg="maxVoiceSec" min="30" max="300" step="1"></div>
 <div class="field"><label for="cfg-clipStart">截哪段</label><select id="cfg-clipStart" data-cfg="clipStart"><option value="auto">副歌</option><option value="head">开头</option></select></div>
+</div>
+<h3>音量与高级</h3>
+<div class="grid">
 <div class="field"><label for="cfg-vocalVolume">人声音量</label><input id="cfg-vocalVolume" type="number" data-cfg="vocalVolume" min="0.2" max="2" step="0.1"></div>
 <div class="field"><label for="cfg-instVolume">伴奏音量</label><input id="cfg-instVolume" type="number" data-cfg="instVolume" min="0.1" max="2" step="0.1"></div>
 <div class="field"><label for="cfg-timeoutMin">超时分钟</label><input id="cfg-timeoutMin" type="number" data-cfg="timeoutMin" min="5" max="60" step="1"></div>
-<div class="field check"><input id="cfg-keepWork" type="checkbox" data-cfg="keepWork"><label for="cfg-keepWork">保留工作目录（排错用）</label></div>
 <div class="field"><label for="cfg-pypiMirror">下载镜像</label><select id="cfg-pypiMirror" data-cfg="pypiMirror"><option value="auto">自动</option><option value="cn">国内</option><option value="off">关闭镜像加速</option></select></div>
+<div class="field check"><input id="cfg-keepWork" type="checkbox" data-cfg="keepWork"><label for="cfg-keepWork">保留工作目录（排错用）</label></div>
 </div>
-<p class="hint">点歌权限由宿主按会话决定；本页只保存制作参数，不绕过任何点歌限制。</p>
-<div class="row" style="margin-top:10px"><button id="btn-save" type="button" class="primary" data-role="save" disabled>保存声音设置</button><button id="btn-reload-config" type="button" data-role="reload-config">重新读取配置</button></div>
+<div class="row" style="margin-top:12px"><button id="btn-reload-config" type="button" data-role="reload-config">重新读取配置</button></div>
 <p id="configMsg" class="message" role="status" aria-live="polite">正在读取配置…</p>
 </section>
 
-<section class="panel" data-panel="source" aria-labelledby="sourceTitle">
+<section class="card" data-panel="source" aria-labelledby="sourceTitle">
 <h2 id="sourceTitle">音源</h2>
-<p class="hint">搜索网易云需要登录态。Cookie 只保存在本机，已设置时显示占位，留空保存即保留原值。</p>
+<p class="desc">搜索网易云需要登录态。Cookie 只保存在本机，已设置时显示占位，留空保存即保留原值。</p>
 <div class="field"><label for="cfg-neteaseCookie">网易云 Cookie（MUSIC_U）</label><input id="cfg-neteaseCookie" type="password" data-cfg="neteaseCookie" maxlength="4096" placeholder="未设置"></div>
 <div class="row" style="margin-top:10px"><button id="btn-account" type="button" data-act="account">检查登录</button></div>
 <p id="accountMsg" class="message" role="status" aria-live="polite">尚未检查登录。</p>
 </section>
 
-<section class="panel" data-panel="test" aria-labelledby="testTitle">
+<section class="card" data-panel="test" aria-labelledby="testTitle">
 <h2 id="testTitle">试唱与任务</h2>
+<p class="desc">搜一版歌、选好回传目标后试唱；做好会发语音条到目标会话。</p>
 <div class="row">
 <input id="song-query" type="text" data-role="song-query" maxlength="120" placeholder="歌名，可带歌手名">
 <button id="btn-search" type="button" data-act="search">搜索</button>
@@ -123,6 +231,7 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
 <table id="historyTable"><thead><tr><th>时间</th><th>歌曲</th><th>结果</th><th>操作</th></tr></thead><tbody id="historyBody"></tbody></table>
 <div class="row" style="margin-top:10px"><input id="resend-task" type="text" data-role="resend-task" placeholder="任务 id"><button id="btn-resend" type="button" data-act="resend">重发该任务</button></div>
 </section>
+</div>
 
 <script>
 'use strict';
@@ -132,10 +241,8 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie'];
-  const ROLES = ['refresh-status', 'copy-error', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'save', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'chat-id', 'acapella', 'resend-task', 'target-pick', 'appearance'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
-  const APPEARANCE_KEY = 'song-cover.appearance';
-  const APPEARANCES = ['follow', 'self'];
   const ENABLED_KEY = 'enabled';
 
   let active = !document.hidden;
@@ -148,11 +255,10 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
   let jobTimer = null;
   let searchRows = [];
   let lastError = '';
-  let hostThemeSeen = false;
-  let currentAppearance = 'follow';
 
   function message(id, text, kind = '') {
     const el = $(id);
+    if (!el) return;
     el.textContent = text;
     el.className = 'message' + (kind ? ' ' + kind : '');
   }
@@ -202,24 +308,37 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
     message(id, text, 'error');
   }
 
-  /* ---------- 五块渲染 ---------- */
-  const LAMP_LABELS = { python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器' };
-  /* ---------- 外观两档（跟随面板 / 自定义）与目标下拉 ---------- */
-  function applyAppearance(mode) {
-    const m = APPEARANCES.includes(mode) ? mode : 'follow';
-    currentAppearance = m;
-    document.documentElement.setAttribute('data-appearance', m);
-    const sel = $('appearance-pick');
-    if (sel && sel.value !== m) sel.value = m;
-    try { localStorage.setItem(APPEARANCE_KEY, m); } catch { /* 存不了就只在本页生效 */ }
-    const hint = $('appearanceHint');
-    if (hint) {
-      hint.textContent = m === 'self'
-        ? '自定义：始终使用自带配色'
-        : hostThemeSeen
-          ? '正在跟随面板主题'
-          : '跟随面板：宿主下发主题后自动生效，否则用自带配色';
+  /* ---------- 引擎 / 就绪 / 音色 / 任务渲染 ---------- */
+  const LAMP_LABELS = { python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
+  const PART_HINTS = { python: 'Python 运行环境', ffmpeg: '音频截取、混音与探测', separator: '人声分离工具', separatorModel: '人声分离模型权重', model: '引擎权重', voice: '已导入音色', engine: '引擎后端', applio: 'Applio 源码', rmvpe: '音高提取模型', contentvec: 'ContentVec 特征', main: '主程序入口', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
+  const ENGINE_DESC = {
+    rvc: 'RVC 把原唱人声换成目标音色：Applio 支持面板一键安装（约 8 GB 磁盘 + 预留显存），RVC-WebUI 需按官方 README 手动部署。',
+    svc: 'SVC 歌声转换：需自带模型（DDSP-SVC 用 .pt + .yaml；so-vits-svc 用 G_*.pth + config.json）。DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。',
+  };
+  const VOICE_GROUPS = { rvc: 'RVC 音色', ddsp: 'DDSP-SVC 音色', sovits: 'so-vits-svc 音色' };
+
+  function engineIsSvc() {
+    const sel = $('cfg-engine');
+    return Boolean(sel && sel.value === 'svc');
+  }
+  function syncEngineUi() {
+    const svc = engineIsSvc();
+    const cardRvc = $('engineCardRvc');
+    const cardSvc = $('engineCardSvc');
+    if (cardRvc) cardRvc.classList.toggle('on', !svc);
+    if (cardSvc) cardSvc.classList.toggle('on', svc);
+    for (const id of ['row-rvcBackend', 'row-rvcVoice']) {
+      const el = $(id);
+      if (el) el.hidden = svc;
     }
+    for (const id of ['row-svcBackend', 'row-svcVoice']) {
+      const el = $(id);
+      if (el) el.hidden = !svc;
+    }
+    const desc = $('engineDesc');
+    if (desc) desc.textContent = svc ? ENGINE_DESC.svc : ENGINE_DESC.rvc;
+    const btn = $('btn-install');
+    if (btn) btn.textContent = svc ? '准备 SVC 环境' : '一键安装';
   }
   function renderTargets(list) {
     const rows = Array.isArray(list) ? list : [];
@@ -238,22 +357,54 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
     if (hint) hint.textContent = rows.length ? '选一个宿主认的目标，或手填 chatId' : '宿主未提供可选目标，可手填 group:群号 或 openid';
   }
   function renderEngine(st) {
+    const svc = engineIsSvc();
     const head = [st.engine || '—', st.message || ''].filter(Boolean);
-    if (st[ENABLED_KEY] === false) head.push('点歌已关闭（可在「声音」里打开「开放点歌」）');
     message('engineMsg', head.join(' · '), st.ready ? 'success' : '');
+    const pill = $('headStatus');
+    if (pill) {
+      pill.textContent = st.ready ? '已就绪' : '待配置';
+      pill.className = 'pill' + (st.ready ? ' ok' : '');
+    }
+    const banner = $('disabledBanner');
+    if (banner) banner.hidden = st[ENABLED_KEY] !== false;
     const lamps = $('readyLamps');
     lamps.replaceChildren();
     const parts = plain(st.parts) ? st.parts : {};
     for (const key of Object.keys(parts)) {
       const on = Boolean(parts[key]);
-      const span = document.createElement('span');
-      span.className = 'lamp ' + (on ? 'on' : 'off');
-      span.textContent = (LAMP_LABELS[key] || key) + '：' + (on ? '就绪' : '缺');
-      lamps.appendChild(span);
+      const row = document.createElement('div');
+      row.className = 'part';
+      const left = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'part-name';
+      name.textContent = LAMP_LABELS[key] || key;
+      const desc = document.createElement('div');
+      desc.className = 'part-desc';
+      desc.textContent = PART_HINTS[key] || '环境组件';
+      left.appendChild(name);
+      left.appendChild(desc);
+      const state = document.createElement('span');
+      state.className = 'part-state ' + (on ? 'ok' : 'todo');
+      state.textContent = on ? '✓ 已就绪' : '待安装';
+      row.appendChild(left);
+      row.appendChild(state);
+      lamps.appendChild(row);
     }
-    $('readyHint').textContent = Object.keys(parts).length
-      ? (st.ready ? '全部就绪项已亮起，可以试唱。' : '有就绪项缺失，请先点「一键安装」或按引擎文档手动部署。')
-      : '当前环境没有回报就绪明细。';
+    const hint = $('readyHint');
+    if (hint) {
+      if (!Object.keys(parts).length) hint.textContent = '当前环境没有回报就绪明细。';
+      else if (st.ready) hint.textContent = '全部就绪项已亮起，可以试唱。';
+      else if (svc) hint.textContent = '按当前 SVC 后端手动部署后点『检查环境』；DDSP-SVC 可点『准备 SVC 环境』下载预训练。';
+      else hint.textContent = '有就绪项缺失，请先点「一键安装」或按引擎文档手动部署。';
+    }
+    const ff = $('ffmpegHint');
+    if (ff) {
+      const src = String(st.ffmpegSource || '');
+      ff.textContent = src === 'shared' ? 'FFmpeg：宿主功能包（共享依赖）'
+        : src === 'path' ? 'FFmpeg：系统 PATH'
+        : src === 'explicit' ? 'FFmpeg：自定义路径'
+        : 'FFmpeg：未找到（可在 DSH「功能包」页安装 FFmpeg，装好后自动生效）';
+    }
   }
   function fillVoiceSelect(list) {
     const sel = $('voice-pick');
@@ -267,18 +418,27 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
     if (currentVoice && list.some((v) => v.id === currentVoice)) sel.value = currentVoice;
     if (sel.value) currentVoice = sel.value;
   }
+  function voiceGroupOf(v) {
+    if (v.engine === 'rvc') return 'rvc';
+    const b = String(v.backend || '');
+    if (b === 'sovits' || /sovits/i.test(b)) return 'sovits';
+    return 'ddsp';
+  }
   function renderVoices(list) {
     const groups = $('voiceGroups');
     groups.replaceChildren();
-    const byEngine = new Map();
-    for (const v of Array.isArray(list) ? list : []) {
-      const key = v.engine || 'unknown';
-      if (!byEngine.has(key)) byEngine.set(key, []);
-      byEngine.get(key).push(v);
+    const rows = Array.isArray(list) ? list : [];
+    const byGroup = new Map();
+    for (const v of rows) {
+      const key = voiceGroupOf(v);
+      if (!byGroup.has(key)) byGroup.set(key, []);
+      byGroup.get(key).push(v);
     }
-    for (const [engine, items] of byEngine) {
+    for (const key of ['rvc', 'ddsp', 'sovits']) {
+      const items = byGroup.get(key);
+      if (!items || !items.length) continue;
       const h = document.createElement('h3');
-      h.textContent = engine === 'rvc' ? 'RVC 音色' : engine === 'svc' ? 'SVC 音色' : engine;
+      h.textContent = VOICE_GROUPS[key];
       groups.appendChild(h);
       const ul = document.createElement('ul');
       for (const v of items) {
@@ -288,8 +448,8 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
       }
       groups.appendChild(ul);
     }
-    fillVoiceSelect(Array.isArray(list) ? list : []);
-    message('voicesMsg', byEngine.size ? '已读取 ' + list.length + ' 个音色。' : '还没有音色；在下面导入你有权使用的模型。', byEngine.size ? 'success' : '');
+    fillVoiceSelect(rows);
+    message('voicesMsg', byGroup.size ? '已读取 ' + rows.length + ' 个音色。' : '还没有音色；在下面导入你有权使用的模型。', byGroup.size ? 'success' : '');
   }
   function renderHistory(history) {
     const body = $('historyBody');
@@ -369,9 +529,10 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
         }
         writeCfgValue(el, own(out.values, key) ? out.values[key] : el.value);
       }
+      syncEngineUi();
       canEdit = out.canEdit;
       configReady = true;
-      message('configMsg', canEdit ? '配置已读取，修改后请点「保存声音设置」。' : '此扩展由用户目录提供，宿主标记为只读，保存已禁用。', canEdit ? '' : 'error');
+      message('configMsg', canEdit ? '配置已读取，修改后请点「保存设置」。' : '此扩展由用户目录提供，宿主标记为只读，保存已禁用。', canEdit ? '' : 'error');
     } catch (error) {
       fail('configMsg', error);
     } finally {
@@ -434,7 +595,11 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
     catch (error) { fail('engineError', error); }
   }
   async function doInstall() {
-    if (!window.confirm('一键安装会下载好几个 GB 的依赖与模型，可能持续很久。确认现在开始？')) return;
+    const svc = engineIsSvc();
+    const ask = svc
+      ? '「准备 SVC 环境」只下载预训练并给出部署步骤（SVC 需自带模型，并手动部署 Python 3.11 + CUDA 13 + torch 2.9.1）。确认现在开始？'
+      : '一键安装会下载好几个 GB 的依赖与模型，可能持续很久。确认现在开始？';
+    if (!window.confirm(ask)) return;
     lastError = '';
     $('installWrap').hidden = false;
     $('installBar').value = 0;
@@ -548,6 +713,7 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
       if (act === 'resend') return void doResend();
     });
   }
+  $('cfg-engine').addEventListener('change', () => syncEngineUi());
   $('btn-save').addEventListener('click', () => void saveConfig());
   $('btn-reload-config').addEventListener('click', () => void loadConfig());
   $('btn-refresh-status').addEventListener('click', () => void loadStatus());
@@ -581,15 +747,6 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
     const v = $('target-pick').value;
     if (v) $('chat-id').value = v;
   });
-  $('appearance-pick').addEventListener('change', () => applyAppearance($('appearance-pick').value));
-  window.addEventListener('message', (e) => {
-    if (e.source && e.source !== parent) return;
-    const d = e.data;
-    if (d && d.type === 'roost:theme') {
-      hostThemeSeen = true;
-      applyAppearance(currentAppearance);
-    }
-  });
 
   document.addEventListener('visibilitychange', () => {
     active = !document.hidden;
@@ -598,15 +755,10 @@ html[data-appearance="follow"]{--sc-ink:var(--dsw-alias-label-primary,var(--sc-o
     else { pollJobs(false); if (installTimer) { clearInterval(installTimer); installTimer = null; } }
   });
 
-  function initAppearance() {
-    try { hostThemeSeen = document.documentElement.classList.contains('roost-themed'); } catch { hostThemeSeen = false; }
-    let saved = 'follow';
-    try { saved = localStorage.getItem(APPEARANCE_KEY) || 'follow'; } catch { saved = 'follow'; }
-    applyAppearance(saved);
-  }
   async function boot() {
-    initAppearance();
+    syncEngineUi();
     await Promise.all([loadStatus(), loadConfig()]);
+    syncEngineUi();
     void doJob(true);
   }
   void boot();

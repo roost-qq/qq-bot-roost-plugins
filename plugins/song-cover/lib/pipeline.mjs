@@ -24,7 +24,7 @@ import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
 import { createQueue } from './queue.mjs';
 import { createDelivery, normalizeTarget } from './delivery.mjs';
 import { rankCandidates } from './rank.mjs';
-import { checkRoot, listDrives, ffmpegOk, separatorOk, separatorModelOk } from './envcheck.mjs';
+import { checkRoot, listDrives, resolveFfmpeg, separatorOk, separatorModelOk } from './envcheck.mjs';
 import { nudgeMood, llmText } from './hoststate.mjs';
 import { failPrompt, cleanFailLine } from './feedback.mjs';
 
@@ -175,10 +175,6 @@ function estimateChorusStart(pcm, { sampleRate = 8000, maxSec = 120 } = {}) {
 
 /* ---------------- 进程 / 分离 / 编码（真实默认实现） ---------------- */
 
-function ffmpegBin() {
-  return process.env.SONG_COVER_FFMPEG || process.env.FFMPEG_PATH || 'ffmpeg';
-}
-
 /** 默认外部进程：参数数组、禁 shell、stdout/stderr 逐行喂日志，超时 kill。 */
 function defaultRun(cmd, args, { cwd, env, log, onLine, timeoutMs = 20 * 60_000 } = {}) {
   return new Promise((resolve, reject) => {
@@ -251,6 +247,10 @@ export function createPipeline(deps = {}) {
   const p = pathsOf(dir);
   const log = deps.log || (() => {});
   const now = deps.now || (() => Date.now());
+  const env = deps.env || process.env;
+  function ffmpegBin() {
+    return resolveFfmpeg(env).path || 'ffmpeg';
+  }
 
   const netease = deps.netease || neteaseMod;
   const audio = deps.audio || audioMod;
@@ -379,11 +379,11 @@ export function createPipeline(deps = {}) {
   }
 
   async function cutSong(file, work, c, ctx) {
-    const dur = Number(await audio.probeDuration(file)) || 0;
+    const dur = Number(await audio.probeDuration(file, ffmpegBin())) || 0;
     let chorusStart = null;
     if (dur > Number(c.maxVoiceSec || 120) && c.clipStart !== 'head') {
       try {
-        const pcm = await audio.readPcm(file, 8000);
+        const pcm = await audio.readPcm(file, 8000, ffmpegBin());
         if (pcm) chorusStart = estimateChorusStart(pcm, { sampleRate: 8000, maxSec: Number(c.maxVoiceSec || 120) });
       } catch { /* 分析失败回退 clipWindow 默认位置 */ }
     }
@@ -431,7 +431,7 @@ export function createPipeline(deps = {}) {
     const part = await cutSong(song.file, work, c, ctx);
     ctx?.setStage?.('分离人声和伴奏');
     const sep = await separator.separate(part.file, join(work, 'sep'), c);
-    const vol = Number(await audio.meanVolume(sep.vocals));
+    const vol = Number(await audio.meanVolume(sep.vocals, ffmpegBin()));
     if (vol < VOCAL_MIN_DB) {
       try { rmSync(work, { recursive: true, force: true }); } catch { /* 已清理 */ }
       return { noVocal: true, vol, songKey: song.songKey };
@@ -440,7 +440,7 @@ export function createPipeline(deps = {}) {
     if (auto) {
       ctx?.setStage?.('听原唱定变调');
       try {
-        const pcm = await audio.readPcm(sep.vocals, 8000);
+        const pcm = await audio.readPcm(sep.vocals, 8000, ffmpegBin());
         const f0 = audio.medianF0(pcm, 8000);
         const shift = pitch.autoShift(f0, c.selfVoice === 'male' ? 'male' : 'female');
         if (shift !== null && shift !== undefined) pitch = shift;
@@ -591,7 +591,8 @@ export function createPipeline(deps = {}) {
     try { voices = eng.voices(root) || []; } catch { /* 音色目录不存在当空 */ }
     const st = queue.status();
     const model = String(c.separatorModel || DEFAULT_SEPARATOR_MODEL);
-    const ffmpeg = ffmpegOk();
+    const ffInfo = resolveFfmpeg(env);
+    const ffmpeg = ffInfo.ok;
     const separator = separatorOk(root);
     const separatorModel = separatorModelOk(dir, model);
     const parts = { ...(probe.parts || {}), ffmpeg, separator, separatorModel };
@@ -609,6 +610,8 @@ export function createPipeline(deps = {}) {
       enabled: c.enabled !== false,
       engine: eng.id || c.engine,
       parts,
+      ffmpegSource: ffInfo.source,
+      ffmpegPath: ffInfo.path || '',
       rootCheck: checkRoot(String(c.envRoot || '').trim()),
       drives: listDrives(),
       voices: voices.map((v) => ({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) })),

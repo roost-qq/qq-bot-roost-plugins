@@ -10,10 +10,39 @@ import { join, posix, win32 } from 'node:path';
 
 export const DEFAULT_SEPARATOR_MODEL = 'model_bs_roformer_ep_317_sdr_12.9755.ckpt';
 
-/** ffmpeg 是否可用：显式 env 路径优先；否则在 PATH 里找（win 按 PATHEXT 含 ffmpeg.exe）。 */
-export function ffmpegOk(env = process.env, platform = process.platform) {
+/**
+ * 宿主共享功能包里的 FFmpeg 路径（S10）：<depsDir>/node_modules/@ffmpeg-installer/<platform>-<arch>/ffmpeg(.exe)。
+ * 只读探测，不创建目录；不存在或参数非法返回 ''，绝不抛错。
+ */
+export function sharedFfmpegPath(depsDir, platform = process.platform, arch = process.arch) {
+  const base = String(depsDir || '').trim();
+  if (!base) return '';
+  const plat = platform === 'win32' || platform === 'darwin' || platform === 'linux' ? platform : '';
+  if (!plat) return '';
+  const a = arch === 'arm64' ? 'arm64' : 'x64';
+  const name = plat === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  try {
+    const p = join(base, 'node_modules', '@ffmpeg-installer', `${plat}-${a}`, name);
+    return existsSync(p) ? p : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 解析 FFmpeg 来源（S10）：显式 env（设了但不存在不回退）→ 宿主共享功能包 → PATH → 无。
+ * 返回 { ok, path, source: 'explicit' | 'shared' | 'path' | '' }。
+ */
+export function resolveFfmpeg(env = process.env, platform = process.platform, arch = process.arch) {
   const explicit = String((env && (env.SONG_COVER_FFMPEG || env.FFMPEG_PATH)) || '').trim();
-  if (explicit) return existsSync(explicit);
+  if (explicit) {
+    try {
+      if (existsSync(explicit)) return { ok: true, path: explicit, source: 'explicit' };
+    } catch { /* 非法路径视为不可用 */ }
+    return { ok: false, path: '', source: '' };
+  }
+  const shared = sharedFfmpegPath(env && env.ROOST_DEPS_DIR, platform, arch);
+  if (shared) return { ok: true, path: shared, source: 'shared' };
   const pathVal = String((env && (env.PATH || env.Path || env.path)) || '');
   const dirs = pathVal.split(platform === 'win32' ? ';' : ':').map((s) => s.trim()).filter(Boolean);
   let names;
@@ -26,10 +55,18 @@ export function ffmpegOk(env = process.env, platform = process.platform) {
   }
   for (const d of dirs) {
     for (const n of names) {
-      try { if (existsSync(join(d, n))) return true; } catch { /* 非法路径跳过 */ }
+      try {
+        const p = join(d, n);
+        if (existsSync(p)) return { ok: true, path: p, source: 'path' };
+      } catch { /* 非法路径跳过 */ }
     }
   }
-  return false;
+  return { ok: false, path: '', source: '' };
+}
+
+/** ffmpeg 是否可用：显式 env 路径优先（不存在不回退）；否则宿主共享功能包，再否则 PATH。 */
+export function ffmpegOk(env = process.env, platform = process.platform) {
+  return resolveFfmpeg(env, platform).ok;
 }
 
 /** 人声分离是否可用：显式 env 路径优先；否则看 venv 里的 audio-separator / 包目录。 */

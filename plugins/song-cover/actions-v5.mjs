@@ -41,7 +41,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   const stateFile = join(paths.jobsDir, 'state.json');
   const pipeline = createPipeline({
     ...(deps.pipelineDeps || {}),
-    getConfig, dir, log, apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '',
+    getConfig, dir, log, env, apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '',
   });
 
   const engineOf = (c) => {
@@ -152,7 +152,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
           const cur = installState() || {};
           const steps = Array.isArray(cur.steps) ? cur.steps : [];
           writeInstall({ steps: [...steps, String(s)].slice(-80) });
-        }, { separatorModelsDir: join(dir, 'separator-models') }))
+        }, { separatorModelsDir: join(dir, 'separator-models'), env }))
         .then((r) => {
           if (r && r.ok !== false) writeInstall({ status: 'done', ok: true, finishedAt: Date.now(), message: (r && r.message) || '安装完成' });
           else writeInstall({ status: 'error', ok: false, finishedAt: Date.now(), message: (r && r.message) || '安装没完成，请看日志' });

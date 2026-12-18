@@ -260,3 +260,20 @@ createQueue(opts) -> {
   - 常量：`MOOD_NUDGE_DELTA = 0.2`（宿主 -1..1 尺度；aurabot +8 是 5..100 尺度）、`NUDGE_TIMEOUT_MS = 5000`、`FAIL_LINE_TIMEOUT_MS = 30000`。
   - 成功路径：`makeRun` 在 `delivery.sendVoice` 返回 `ok:true`、写 `jobs/<taskId>.json`、`pushHistory({ ok:true … })` 之后、`return { ok:true, taskId }` 之前 `await nudgeAfterSong(job)` → `nudgeMood({ apiUrl, token, delta: 0.2, reason: '唱完了「' + title + '」'.slice(0,60), … })`，`title = job.title || job.song || '这首歌'`；宿主失败/超时/无凭据/未配置只写日志，不影响出歌结果。**dryRun 与发送失败不调**。
   - 失败路径：`noticeFail(job, why)` 保持同 `chatId` 60 秒限频（`FAIL_NOTICE_GAP`）且**先做限频判定并占位，再异步调模型**；有凭据时 `llmText({ prompt: failPrompt(title, why), maxTokens: 120, temperature: 0.7, timeoutMs: 30000 })` → `cleanFailLine(text)`；清洗出非空一句则 `onNotice(job.chatId, 这一句)` 替换默认文案，清洗为空/无凭据/非 200/超时/异常回退 `「title」：why` 照常 `onNotice`。
+
+## S10 追加（2026-12-18）
+
+> 以下为 S10 新增的「面板只跟随宿主 / SVC 双引擎适配 / 接入宿主共享功能包 FFmpeg」约定，既有段落与签名文字不变（只增不改）。
+
+- 面板（`page.html`）只跟随宿主主题：取消 S08 的外观两档（删除 `#appearance-pick`、`APPEARANCE_KEY`/`APPEARANCES`、`applyAppearance`、`data-appearance`、`localStorage` 与 `message` 主题监听）；CSS 始终把宿主 15 个 `--dsw-alias-*` 令牌与 `--accent` 映射到 `--sc-*`（自带浅/深色 `--sc-own-*` 兜底），不出现 `--dsw-alias-background-secondary`，页面自身规则只消费 `--sc-*`。
+- 面板视觉与结构：页首 eyebrow「服务插件」+ 大标题「翻唱」+ 右侧 `#headStatus` / `#btn-refresh-status` / `#btn-probe` / `#btn-save`（`data-role="save"` 初始 `disabled`）；停用横幅 `#disabledBanner`（`status.enabled === false` 时显示）；五块 `data-panel="engine|voices|sound|source|test"` 保留为圆角卡片；就绪项以 `.part` 行显示「✓ 已就绪 / 待安装」，并新增 `#ffmpegHint` 显示 FFmpeg 来源。
+- SVC 双引擎面板约定：`#cfg-engine` 的 `rvc` / `svc` 切换由 `syncEngineUi()` 同步引擎卡片（`#engineCardRvc` / `#engineCardSvc`）、`#engineDesc` 文案、安装按钮文案（RVC「一键安装」/ SVC「准备 SVC 环境」）与字段显隐（RVC 显示 `#row-rvcBackend` / `#row-rvcVoice`，SVC 显示 `#row-svcBackend` / `#row-svcVoice`，控件仍保留在 DOM 与 `data-cfg` 中照常提交）。`LAMP_LABELS` 增加 `inference` / `checkpoint` / `main` / `contentvec` / `nsfHifigan` / `rmvpe`。
+- 音色面板约定：按 `RVC 音色` / `DDSP-SVC 音色` / `so-vits-svc 音色` 分组；`#voice-file` 的 `accept` 含 `.zip,.yml`；明确提示 DDSP-SVC 用 `.pt + .yaml`（建议打成 zip 一起导入，避免裸 `.yaml` 被 `importModels` 当分离模型收走）、so-vits-svc 已归档需手动放 `G_*.pth + config.json` 到 `sovits/logs/44k/`；提示语音模块（GPT-SoVITS）的 SoVITS / GPT 权重是 TTS 模型，不能直接当 RVC / DDSP-SVC / so-vits-svc 音色使用。
+- `lib/envcheck.mjs` 新增（保留既有导出与 `ffmpegOk` 语义）：
+  - `sharedFfmpegPath(depsDir, platform = process.platform, arch = process.arch) -> string`：`depsDir` 空返回 `''`；拼 `<depsDir>/node_modules/@ffmpeg-installer/<platform>-<arch>/ffmpeg(.exe)`（平台仅 win32/darwin/linux，arch 只认 `arm64` 否则 `x64`），存在返回路径，否则 `''`，全程不抛错。
+  - `resolveFfmpeg(env = process.env, platform = process.platform, arch = process.arch) -> { ok, path, source: 'explicit'|'shared'|'path'|'' }`：显式 `SONG_COVER_FFMPEG`/`FFMPEG_PATH` 非空时**只**判其是否存在（存在 `explicit`，不存在 `{ok:false,path:'',source:''}` 且**不回退**共享/PATH）；否则共享功能包（`shared`）；否则 PATH 扫描（`path`，返回实际命中路径）；全无 `{ok:false,path:'',source:''}`。
+  - `ffmpegOk(env?, platform?)` 改为 `return resolveFfmpeg(env, platform).ok;`（参数与语义不变，显式不存在仍 false）。
+- `lib/audio.mjs`：`ffmpegBin(env = process.env)` 改为 `resolveFfmpeg(env).path || 'ffmpeg'`；`probeDuration(file, ffmpeg?)`、`readPcm(file, rate, ffmpeg?)`、`meanVolume(file, ffmpeg?)` 新增可选最后参数 `ffmpeg`（有值用它，否则 `ffmpegBin()`；不传时行为不变）。
+- `lib/pipeline.mjs`：`createPipeline(deps)` 新增 `const env = deps.env || process.env;`；`ffmpegBin()` 闭包内 `resolveFfmpeg(env).path || 'ffmpeg'`；`audio.probeDuration/readPcm/meanVolume` 调用传 `ffmpegBin()`；`status()` 用 `resolveFfmpeg(env)` 得 `parts.ffmpeg`，返回对象新增 `ffmpegSource`（`'explicit'|'shared'|'path'|''`）与 `ffmpegPath`（无则 `''`），既有字段与 `ready` 判定不变。
+- `lib/engines/rvc-applio.mjs`：安装第 4 步用 `resolveFfmpeg(opts?.env || process.env)`，可用时日志写 `ffmpeg 可用（宿主功能包 / 系统 PATH / 自定义路径）`。
+- `actions-v5.mjs`：`createPipeline({ ...(deps.pipelineDeps || {}), getConfig, dir, log, env, apiUrl, token })` 把 inprocess 的 `env` 传入（供 `ROOST_DEPS_DIR` 解析，放在 `pipelineDeps` 展开之后）；`install` 动作调用 `engine.install(..., { separatorModelsDir, env })` 把 `env` 传进 opts 第 4 参。扩展只读 `ROOST_DEPS_DIR`，绝不写入。

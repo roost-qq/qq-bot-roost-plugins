@@ -3,7 +3,9 @@
 点歌翻唱扩展：搜歌 → 截段 → 人声分离 → RVC / SVC 换声 → 混音编码成**语音条**发回会话。
 
 - **聊天指令**：`/sing 歌名 [±变调] [开始=秒 时长=秒]`（别名 `/点歌`、`/唱`），群里或私聊都能用；只有主人能用（`ownerOnly`），由框架按 `owners` 判定。
-- **面板**：五块页（引擎与就绪 / 音色 / 声音 / 音源 / 试唱与任务），可一键安装、检查环境、导入音色、搜索网易云、试唱、看进度与重发。
+- **面板**：浅色卡片五块页（引擎与就绪 / 音色 / 声音 / 音源 / 试唱与任务），页首「刷新状态 / 检查环境 / 保存设置」，停用横幅，部件行「✓ 已就绪 / 待安装」；可一键安装、检查环境、导入音色、搜索网易云、试唱、看进度与重发。**界面只跟随宿主主题**（无外观切换），选 RVC 或 SVC 时自动显示对应的后端、默认音色与安装按钮。
+- **双引擎**：RVC（Applio 支持面板一键安装；RVC-WebUI 手动部署）与 SVC（DDSP-SVC 6.3 用 `.pt + .yaml`、so-vits-svc 用 `G_*.pth + config.json`，均需自带模型）。
+- **共享功能包 FFmpeg**：宿主「功能包」装好的 FFmpeg（`<dataDir>/deps`）通过 `ROOST_DEPS_DIR` 只读接入，面板显示来源；没装时回退系统 PATH 或显式路径。
 - **总开关**：面板「声音 → 开放点歌」关掉后，`/sing`、面板试唱与 MCP `song_cover` 都不再接单；查看状态等管理动作不受影响。
 - **缓存与记忆**：成品语音条走缓存（保留最新 40 份）；无人声版本记进本机 `no-vocals.json`（上限 500 条），下次自动跳过。
 
@@ -12,7 +14,8 @@
 1. 在扩展市场安装后，从左侧导航「翻唱」进入面板。
 2. 首次使用点「一键安装」：会在本机准备 Python 环境、引擎源码与权重（约 8 GB 磁盘，另需预留显存）。环境根目录默认在数据目录下的 `env/`，可在配置 `envRoot` 改成别的绝对路径。
 3. 搜歌需要登录网易云：在面板「音源」填入 `MUSIC_U` Cookie（`secret` 字段，只在本机保存、不回显，也不进清单默认值）。
-4. 音色模型在面板「音色」导入（`.pth` / `.index` 等）；人声分离模型 `.ckpt` / `.onnx` / `.yaml` 会落到数据目录的 `separator-models/`。
+4. 音色模型在面板「音色」导入：RVC 用 `.pth`（可带 `.index`）或含它们的 zip；DDSP-SVC 用 `.pt` + `.yaml`（建议打成一个 zip 一起导入，单独传 `.yaml` 会被当成人声分离模型收走）；so-vits-svc 已归档，需把 `G_*.pth` 与 `config.json` 手动放到 `<环境根>/sovits/logs/44k/`。人声分离模型 `.ckpt` / `.onnx` / `.yaml` 会落到数据目录的 `separator-models/`。
+5. SVC 引擎需自带模型并手动部署：DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，面板按钮「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。
 
 ## 聊天指令
 
@@ -44,12 +47,31 @@
 - **限频**：同一会话 60 秒内只提示一次失败；限频判定在调用模型之前，不会重复消耗额度。
 - **权限**：`scopes` 四项——`state:read`（读状态与试唱目标）、`message:write`（发语音与提示）、`mood:write`（唱完调心情）、`agent:write`（失败话术单轮文本生成）；宿主没授予或没配置时自动降级。
 
-## 面板外观
+## 界面主题
 
-头部「外观」下拉有两种模式，选择只存在本机浏览器（`localStorage` 键 `song-cover.appearance`，默认「跟随面板」）：
+界面外观始终跟随面板主题，不提供「外观」下拉或自定义档，也没有本机存储的切换项：
 
-- **跟随面板**：使用宿主下发的 15 个 `--dsw-alias-*` 主题令牌与 `--accent`，收到 `roost:theme` 后自动生效并提示「正在跟随面板主题」；宿主没下发时回退自带配色。
-- **自定义**：始终使用扩展自带配色，不受宿主内联变量影响。
+- 始终使用宿主下发的 15 个 `--dsw-alias-*` 主题令牌与 `--accent`，映射到页面自己的 `--sc-*` 变量（如 `--sc-ink`、`--sc-surface`、`--sc-accent`、`--sc-primary-fill` 等）；
+- 宿主没下发令牌时，自动回退扩展自带的浅色 / 深色配色（`prefers-color-scheme`），不会出现读不清的按钮或文字；
+- 页面自身规则只消费 `--sc-*`，不再引用不存在的 `--dsw-alias-background-secondary`。
+
+## 引擎与音色
+
+- **RVC**：Applio 支持面板一键安装（约 8 GB 磁盘 + 预留显存）；RVC-WebUI 需按官方 README 手动部署。音色格式 `.pth`（可带 `.index`）或含它们的 zip。
+- **DDSP-SVC 6.3**：SVC 引擎，音色格式 `.pt` + `.yaml`（建议打成一个 zip 一起导入）；要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤。
+- **so-vits-svc**：SVC 引擎，已归档，仅兼容自有模型；把 `G_*.pth` 与 `config.json` 手动放到 `<环境根>/sovits/logs/44k/`。
+- 选 RVC 时只显示 RVC 后端与默认 RVC 音色，按钮为「一键安装」；选 SVC 时只显示 SVC 后端与默认 SVC 音色，按钮为「准备 SVC 环境」，就绪项与提示随当前引擎切换。
+
+## 语音模型复用说明
+
+语音模块（GPT-SoVITS v2Pro 等）的 SoVITS / GPT 权重是 TTS 模型，**不能直接**当 RVC / DDSP-SVC / so-vits-svc 音色使用；翻唱音色请用对应引擎的换声模型。面板音色区也会给出同样的提示。
+
+## 共享功能包（FFmpeg）
+
+- 宿主「功能包」页安装的 FFmpeg 位于 `<dataDir>/deps/node_modules/@ffmpeg-installer/<平台-架构>/`，宿主通过 `ROOST_DEPS_DIR` 环境变量注入给扩展；本扩展只读使用，绝不往里写。
+- FFmpeg 解析顺序：显式 `SONG_COVER_FFMPEG` / `FFMPEG_PATH`（设了但文件不存在时视为不可用，**不回退**）→ 宿主共享功能包 → 系统 PATH → 未找到。面板就绪区显示来源：`宿主功能包（共享依赖）` / `系统 PATH` / `自定义路径` / `未找到（可在 DSH「功能包」页安装 FFmpeg，装好后自动生效）`。
+- 截段、混音、淡出、音频探测与 Applio 安装检查都用解析出的这份 FFmpeg；`status()` 额外回报 `ffmpegSource` 与 `ffmpegPath`。
+- Python / Applio 环境不在宿主功能包白名单内，仍由扩展自己管理（一键安装在数据目录 `env/` 下准备）。
 
 ## 合规与素材
 
@@ -62,25 +84,25 @@
 ```
 plugin.json              # 清单：scopes ['state:read','message:write','mood:write','agent:write']、config（含 enabled）、ui（nav/page/runtime/entry/actions/commands）
 server.mjs               # stdio MCP：song_cover / song_status / voice_convert
-actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支
-page.html                # 五块面板 + 外观两档 + 试唱目标下拉 + 开放点歌开关
-lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07/S08/S09 追加）
+actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支；把宿主 env 传进 pipeline 与 install
+page.html                # 浅色卡片五块面板（只跟随宿主主题 / SVC 双引擎字段显隐 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关）
+lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07/S08/S09/S10 追加）
 lib/sing-command.mjs     # /sing 参数解析 parseSingCommand、会话目标 chatIdFromMsg
 lib/hoststate.mjs        # 宿主状态与接口：读 /v1/state 的 fetchTargets、调心情 nudgeMood、文本生成 llmText
 lib/feedback.mjs         # 失败提示 prompt 与清洗 failPrompt / cleanFailLine
 lib/config.mjs           # normalizeConfig / currentConfig / dataDir / launcherDir
 lib/store.mjs            # 数据目录路径 + JSON 原子读写
-lib/pipeline.mjs         # 流水线编排：搜歌/下载/截段/分离/定调/换声/混音/编码/回传/缓存 + enabled 门 + 唱完调心情 / 失败话术回退
+lib/pipeline.mjs         # 流水线编排：搜歌/下载/截段/分离/定调/换声/混音/编码/回传/缓存 + enabled 门 + 唱完调心情 / 失败话术回退；使用共享 FFmpeg 并在 status 上报来源
 lib/queue.mjs            # 串行队列（最多 5 首）与状态落盘
 lib/delivery.mjs         # 语音条回传与 scene/target 规范化
 lib/netease.mjs          # 网易云 weapi 搜歌/取链/登录检查
-lib/audio.mjs            # ffmpeg 探测/读取/混音参数/SILK 编码
+lib/audio.mjs            # ffmpeg 探测/读取/混音参数/SILK 编码（可传显式 ffmpeg 路径，默认走共享解析）
 lib/pitch.mjs            # YIN 基频与自动变调
 lib/segment.mjs          # 片段校验与截取窗口
 lib/zip.mjs              # zip 读取
 lib/downloader.mjs       # 断点续传下载（vendor/fetch_file.py）
 lib/rank.mjs             # 挑歌排序（伴奏/纯音乐排后）
-lib/envcheck.mjs         # ffmpeg/分离器/模型/目录检查
+lib/envcheck.mjs         # ffmpeg/分离器/模型/目录检查；resolveFfmpeg / sharedFfmpegPath 解析宿主共享功能包 FFmpeg
 lib/engines/*.mjs        # rvc-applio / rvc-webui / svc-ddsp / sovits 四个引擎适配器
 vendor/                  # fetch_file.py 与 silk-wasm（第三方，许可见 THIRD-PARTY.md）
 test/contract.mjs        # 清单/握手/工具/动作契约测试
@@ -89,8 +111,9 @@ test/engines.mjs         # 引擎适配器测试
 test/pipeline.mjs        # 流水线/队列/回传测试
 test/panel.mjs           # 面板结构与动作协议测试
 test/align.mjs           # 对齐 aurabot v2 的 S07 测试
-test/commands.mjs        # S08：/sing 指令、enabled 开关、试唱目标、外观与文档分类测试
+test/commands.mjs        # S08：/sing 指令、enabled 开关、试唱目标、只跟随宿主主题与文档分类测试
 test/feedback.mjs        # S09：心情与失败话术测试
+test/ui-s10.mjs          # S10：只跟随宿主 / 面板新布局 / SVC 双引擎 / 共享 FFmpeg 解析与接入测试
 ```
 
 ## 许可

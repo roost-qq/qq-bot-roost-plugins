@@ -15,19 +15,21 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { medianF0 as pitchMedianF0 } from './pitch.mjs';
 import { clipFade } from './segment.mjs';
+import { resolveFfmpeg } from './envcheck.mjs';
 
 const MAX_PCM_BYTES = 64 * 1024 * 1024;
 const SILK_RATES = new Set([8000, 12000, 16000, 24000, 32000, 44100, 48000]);
 const SILK_VENDOR = fileURLToPath(new URL('../vendor/silk-wasm/index.mjs', import.meta.url));
 
-function ffmpegBin() {
-  return process.env.SONG_COVER_FFMPEG || process.env.FFMPEG_PATH || 'ffmpeg';
+function ffmpegBin(env = process.env) {
+  return resolveFfmpeg(env).path || 'ffmpeg';
 }
 
 /** ffmpeg -i 把时长打在 stderr 上，退出码通常是 1；这里自己接输出。 */
-export async function probeDuration(file) {
+export async function probeDuration(file, ffmpeg) {
+  const bin = ffmpeg || ffmpegBin();
   return new Promise((resolve) => {
-    const c = spawn(ffmpegBin(), ['-hide_banner', '-i', file], { windowsHide: true });
+    const c = spawn(bin, ['-hide_banner', '-i', file], { windowsHide: true });
     let s = '';
     c.stderr.on('data', (b) => { s += b; });
     c.on('error', () => resolve(0));
@@ -39,15 +41,16 @@ export async function probeDuration(file) {
 }
 
 /** 用 ffmpeg 离线读单声道 PCM；失败/30 秒卡住返回 null。必须消费 stderr 防管道塞死。 */
-export async function readPcm(file, rate) {
+export async function readPcm(file, rate, ffmpeg) {
   const sampleRate = Number(rate) > 0 ? Number(rate) : 8000;
+  const bin = ffmpeg || ffmpegBin();
   return new Promise((resolve) => {
     const chunks = [];
     let total = 0;
     let stderr = '';
     let done = false;
     const finish = (v) => { if (!done) { done = true; resolve(v); } };
-    const c = spawn(ffmpegBin(), ['-hide_banner', '-loglevel', 'error', '-i', file, '-vn', '-ac', '1', '-ar', String(sampleRate), '-f', 's16le', '-'], { windowsHide: true });
+    const c = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-i', file, '-vn', '-ac', '1', '-ar', String(sampleRate), '-f', 's16le', '-'], { windowsHide: true });
     const timer = setTimeout(() => { try { c.kill(); } catch { /* 已退出 */ } finish(null); }, 30000);
     c.stdout.on('data', (buf) => {
       // 正常一首歌几分钟也就几 MB；超过 64 MB 不收了，避免异常文件把内存吃满
@@ -67,9 +70,10 @@ export async function readPcm(file, rate) {
 }
 
 /** volumedetect 的 mean_volume；-inf 记 -200。 */
-export async function meanVolume(file) {
+export async function meanVolume(file, ffmpeg) {
+  const bin = ffmpeg || ffmpegBin();
   return new Promise((resolve) => {
-    const c = spawn(ffmpegBin(), ['-hide_banner', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { windowsHide: true });
+    const c = spawn(bin, ['-hide_banner', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { windowsHide: true });
     let s = '';
     c.stderr.on('data', (b) => { s += b; });
     c.on('error', () => resolve(0));

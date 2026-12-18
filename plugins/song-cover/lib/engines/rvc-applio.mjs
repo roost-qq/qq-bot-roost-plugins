@@ -20,7 +20,7 @@ import { join, basename, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { readZip } from '../zip.mjs';
 import { fetchFile } from '../downloader.mjs';
-import { ffmpegOk } from '../envcheck.mjs';
+import { resolveFfmpeg } from '../envcheck.mjs';
 
 /** Applio 固定 commit（aurabot 已验证的可用版本）。 */
 const APPLIO_COMMIT = 'c817f1f83f689ef72e0dfeb1c17ae990b9248506';
@@ -583,8 +583,13 @@ export default {
       /* 第 4 步：确认 ffmpeg（不单独失败，缺件由 status()/probe 如实亮红灯） */
       step(INSTALL_STEPS[3]);
       try {
-        if (ffmpegOk()) note('ffmpeg 可用');
-        else note('没检测到 ffmpeg：imageio-ffmpeg 已随依赖安装，也可以把 ffmpeg 加到 PATH 后重试');
+        const ff = resolveFfmpeg(opts?.env || process.env);
+        if (ff.ok) {
+          const src = ff.source === 'shared' ? '宿主功能包' : ff.source === 'path' ? '系统 PATH' : '自定义路径';
+          note('ffmpeg 可用（' + src + '）');
+        } else {
+          note('没检测到 ffmpeg：imageio-ffmpeg 已随依赖安装，也可以把 ffmpeg 加到 PATH 后重试');
+        }
       } catch { /* 探测失败不单独失败 */ }
 
       /* 第 5 步：预训练文件（sha256 校验） */
