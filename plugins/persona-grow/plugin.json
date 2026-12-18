@@ -5,7 +5,7 @@
   "serverName": "persona-grow",
   "name": "人设生长",
   "description": "按真实 QQ 会话慢慢积累有证据的行为习惯，写成一份「成长人格」并切到那个会话；宿主删了内置生长后由扩展自己实现",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "transport": "stdio",
   "command": "node",
   "args": [

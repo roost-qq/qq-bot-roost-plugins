@@ -2,7 +2,7 @@
   "schema": 4,
   "repo": "roost-qq/qq-bot-roost-plugins",
   "branch": "main",
-  "updated": "2026-12-16",
+  "updated": "2026-12-18",
   "plugins": [
     {
       "id": "ai-native",
@@ -518,7 +518,7 @@
     {
       "id": "persona-grow",
       "name": "人设生长",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "description": "按真实 QQ 会话慢慢积累有证据的行为习惯，写成一份「成长人格」并切到那个会话；宿主删了内置生长后由扩展自己实现",
       "author": "haibiandefengshu",
       "tags": [
@@ -537,9 +537,9 @@
         "agent:write"
       ],
       "path": "plugins/persona-grow",
-      "sha256": "ede8353d78af05813264e837081ca32937cc86044146483d2e103ac3d06f505b",
+      "sha256": "028402c16f3b63ef961a476834d20a9bae1340665159794d68ec9292e5eb28e8",
       "category": "人格与人设",
-      "sha256_v2": "c1e84d73233f4e7a0edf3ebdcc1d1c1f3b213e9bd30d23a19b96ea041117c6f1",
+      "sha256_v2": "dfeb691f6c7710ed5f0aadd594fcf56329ca9aba9553f2429ae9fdda5095d464",
       "ui": {
         "page": "page.html",
         "runtime": "inprocess"
