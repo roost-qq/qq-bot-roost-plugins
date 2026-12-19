@@ -2,7 +2,7 @@
   "schema": 4,
   "repo": "roost-qq/qq-bot-roost-plugins",
   "branch": "main",
-  "updated": "2026-12-18",
+  "updated": "2026-12-19",
   "plugins": [
     {
       "id": "ai-native",
@@ -657,8 +657,8 @@
         "runtime": "inprocess"
       },
       "path": "plugins/song-cover",
-      "sha256": "1160b6aa5925553b276e6be27d8ecf40c680736ebd83754ce6ead3d08b858b4a",
-      "sha256_v2": "051b0f55393216225cdd61a843bb6ceffe73cf538a00d2552b1503cdb9322d5b",
+      "sha256": "e16b47c6b6b8145a1fed2889cd35407389e88b616434f3b71a193ec60ffc338e",
+      "sha256_v2": "01aca44f1f7c18c07bb4172edf8cf058cb625e759754316a0bc49201dd7c537b",
       "category": "媒体与内容"
     },
     {
