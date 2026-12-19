@@ -635,6 +635,7 @@ export function createPipeline(deps = {}) {
       parts,
       ffmpegSource: ffInfo.source,
       ffmpegPath: ffInfo.path || '',
+      envRoot: root,
       rootCheck: checkRoot(String(c.envRoot || '').trim()),
       drives: listDrives(),
       voices: voices.map((v) => ({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) })),

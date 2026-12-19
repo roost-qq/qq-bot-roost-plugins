@@ -9,39 +9,43 @@
 :root{
   font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
   color-scheme:light dark;
-  --sc-own-ink:#24262c;--sc-own-muted:#626976;--sc-own-edge:#d6dae2;--sc-own-surface:#fff;--sc-own-accent:#365bcc;--sc-own-error:#b52d39;--sc-own-success:#187747;--sc-own-primary-fg:#fff;
+  --sc-own-ink:#1f2430;--sc-own-muted:#5f6878;--sc-own-tertiary:#8a93a5;--sc-own-edge:#e2e6ee;--sc-own-surface:#fff;--sc-own-base:#f5f6fa;--sc-own-field:#f1f3f8;--sc-own-accent:#3b5bdb;--sc-own-error:#c0392b;--sc-own-success:#1a8a52;--sc-own-primary-fg:#fff;--sc-own-primary-fill:#3b5bdb;
   --sc-ink:var(--dsw-alias-label-primary,var(--sc-own-ink));
   --sc-muted:var(--dsw-alias-label-secondary,var(--sc-own-muted));
-  --sc-tertiary:var(--dsw-alias-label-tertiary,var(--sc-own-muted));
+  --sc-tertiary:var(--dsw-alias-label-tertiary,var(--sc-own-tertiary));
   --sc-edge:var(--dsw-alias-border-secondary,var(--sc-own-edge));
   --sc-surface:var(--dsw-alias-bg-layer-2,var(--sc-own-surface));
-  --sc-base-bg:var(--dsw-alias-bg-base,transparent);
-  --sc-field-bg:var(--dsw-alias-fill-secondary,var(--sc-surface));
+  --sc-base-bg:var(--dsw-alias-bg-base,var(--sc-own-base));
+  --sc-field-bg:var(--dsw-alias-fill-secondary,var(--sc-own-field));
   --sc-accent:var(--accent,var(--dsw-alias-brand-primary,var(--sc-own-accent)));
   --sc-error:var(--dsw-alias-state-danger,var(--sc-own-error));
   --sc-success:var(--dsw-alias-state-success,var(--sc-own-success));
   --sc-code-bg:var(--dsw-alias-markdown-code-block,var(--dsw-alias-bg-l1,var(--sc-own-surface)));
-  --sc-primary-fg:var(--dsw-alias-label-primary-foreground,var(--sc-accent));
-  --sc-primary-fill:var(--dsw-alias-button-primary-fill,transparent);
-  --sc-hover-bg:var(--dsw-alias-interactive-bg-hover,var(--sc-surface));
+  --sc-primary-fg:var(--dsw-alias-label-primary-foreground,var(--sc-own-primary-fg));
+  --sc-primary-fill:var(--dsw-alias-button-primary-fill,var(--sc-own-primary-fill));
+  --sc-hover-bg:var(--dsw-alias-interactive-bg-hover,var(--sc-own-field));
   color:var(--sc-ink);background:var(--sc-base-bg);
 }
-@media(prefers-color-scheme:dark){:root{--sc-own-ink:#e8eaf0;--sc-own-surface:#252830;--sc-own-edge:#484e5a;--sc-own-muted:#adb5c4;--sc-own-accent:#a7baff;--sc-own-error:#ff9caa;--sc-own-success:#8ed8b1}}
+@media(prefers-color-scheme:dark){:root{--sc-own-ink:#e8eaf0;--sc-own-muted:#b3bac8;--sc-own-tertiary:#8e97a8;--sc-own-surface:#232733;--sc-own-base:#1a1d26;--sc-own-edge:#3a4052;--sc-own-field:#2b3040;--sc-own-accent:#a7baff;--sc-own-error:#ff9caa;--sc-own-success:#8ed8b1;--sc-own-primary-fg:#151823;--sc-own-primary-fill:#a7baff}}
 *{box-sizing:border-box}
 [hidden]{display:none !important}
 html,body{margin:0}
 body{background:var(--sc-base-bg);color:var(--sc-ink);font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
-.page{max-width:1080px;margin:0 auto;padding:24px 20px 48px}
-.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
-.eyebrow{font-size:12px;margin:0 0 4px;color:var(--sc-tertiary);letter-spacing:.02em}
+.page{max-width:980px;margin:0 auto;padding:26px 20px 52px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.eyebrow{font-size:12px;margin:0 0 4px;color:var(--sc-tertiary);letter-spacing:.04em}
 h1{font-size:30px;line-height:1.25;margin:0 0 6px;font-weight:700}
-.sub{margin:0;max-width:640px;font-size:13px;color:var(--sc-muted)}
+.sub{margin:0;max-width:620px;font-size:13px;color:var(--sc-muted)}
 .head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pill{display:inline-flex;align-items:center;border:1px solid var(--sc-edge);border-radius:999px;padding:4px 12px;font-size:12px;color:var(--sc-muted);background:var(--sc-surface)}
 .pill.ok{color:var(--sc-success);border-color:var(--sc-success)}
-.banner{display:flex;align-items:center;gap:10px;background:var(--sc-field-bg);border-left:4px solid var(--sc-accent);border-radius:10px;padding:12px 16px;margin:0 0 16px;color:var(--sc-muted);font-size:13px}
-.card{background:var(--sc-surface);border:1px solid var(--sc-edge);border-radius:14px;padding:20px;margin-top:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.card h2{font-size:16px;line-height:1.4;margin:0 0 6px;font-weight:600}
+.banner{display:flex;align-items:center;gap:10px;background:var(--sc-field-bg);border-left:4px solid var(--sc-accent);border-radius:10px;padding:12px 16px;margin:0 0 14px;color:var(--sc-muted);font-size:13px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;padding:4px;border:1px solid var(--sc-edge);border-radius:12px;background:var(--sc-surface)}
+.tab{border:1px solid transparent;background:transparent;border-radius:9px;padding:7px 14px;font-weight:500;color:var(--sc-muted)}
+.tab:hover:not(:disabled){background:var(--sc-hover-bg);color:var(--sc-ink)}
+.tab.on{background:var(--sc-accent);border-color:var(--sc-accent);color:var(--sc-primary-fg);font-weight:600}
+.card{background:var(--sc-surface);border:1px solid var(--sc-edge);border-radius:14px;padding:22px 22px 20px;margin-top:0;box-shadow:0 2px 10px rgba(15,23,42,.05)}
+.card h2{font-size:17px;line-height:1.4;margin:0 0 6px;font-weight:650}
 .card h3{font-size:13px;margin:16px 0 8px;font-weight:600;color:var(--sc-muted)}
 .desc{color:var(--sc-muted);font-size:13px;margin:0 0 12px}
 .muted,.hint{color:var(--sc-muted)}
@@ -54,9 +58,9 @@ label{display:block;font-weight:500;margin-bottom:5px}
 .check{display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0}
 .check label{display:inline;margin:0;font-weight:400}
 input,textarea,select,button{font:inherit;color:inherit}
-input:not([type=checkbox]),select,textarea{width:100%;border:1px solid var(--sc-edge);border-radius:8px;padding:8px 10px;background:var(--sc-field-bg)}
+input:not([type=checkbox]),select,textarea{width:100%;border:1px solid var(--sc-edge);border-radius:9px;padding:8px 10px;background:var(--sc-field-bg)}
 input[type=checkbox]{width:16px;height:16px;accent-color:var(--sc-accent)}
-button{border:1px solid var(--sc-edge);border-radius:8px;padding:7px 14px;background:var(--sc-surface);cursor:pointer}
+button{border:1px solid var(--sc-edge);border-radius:9px;padding:7px 14px;background:var(--sc-surface);cursor:pointer}
 button:hover:not(:disabled){background:var(--sc-hover-bg)}
 button.primary{background:var(--sc-primary-fill);color:var(--sc-primary-fg);border-color:var(--sc-accent);font-weight:600}
 button:disabled{opacity:.5;cursor:default}
@@ -72,19 +76,36 @@ input.switch:checked::after{left:21px}
 .engine-card{border:1px solid var(--sc-edge);border-radius:12px;padding:12px 14px;background:var(--sc-surface);opacity:.72}
 .engine-card.on{border-color:var(--sc-accent);box-shadow:0 0 0 1px var(--sc-accent);opacity:1}
 .engine-card-title{font-weight:600;margin-bottom:4px}
-.parts{display:flex;flex-direction:column;gap:8px;margin:14px 0 0}
-.part{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--sc-edge);border-radius:10px;background:var(--sc-field-bg)}
-.part-name{font-weight:500}
+.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:14px 0 0}
+.part{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--sc-edge);border-radius:10px;background:var(--sc-field-bg)}
+.part-name{font-weight:500;font-size:13px}
 .part-desc{font-size:12px;color:var(--sc-muted)}
 .part-state{font-size:12px;white-space:nowrap}
 .part-state.ok{color:var(--sc-success)}
 .part-state.todo{color:var(--sc-muted)}
+.install-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:14px}
+.install-head label{margin:0}
+.percent{font:700 28px/1 ui-monospace,"SFMono-Regular",Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--sc-ink)}
+progress{width:100%;height:10px;border-radius:999px;overflow:hidden;appearance:none;-webkit-appearance:none;border:0;background:var(--sc-field-bg);accent-color:var(--sc-accent)}
+progress::-webkit-progress-bar{background:var(--sc-field-bg);border-radius:999px}
+progress::-webkit-progress-value{background:var(--sc-accent);border-radius:999px}
+progress::-moz-progress-bar{background:var(--sc-accent);border-radius:999px}
+.steps{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.step{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--sc-edge);border-radius:10px;background:var(--sc-surface)}
+.step-dot{flex:none;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;border:1px solid var(--sc-edge);color:var(--sc-muted);background:var(--sc-field-bg)}
+.step-done .step-dot{color:var(--sc-success);border-color:var(--sc-success)}
+.step-running .step-dot{color:var(--sc-accent);border-color:var(--sc-accent)}
+.step-error .step-dot{color:var(--sc-error);border-color:var(--sc-error)}
+.step-name{flex:1;min-width:0;font-size:13px}
+.step-state{font-size:12px;color:var(--sc-muted);white-space:nowrap}
+.step-done .step-state{color:var(--sc-success)}
+.step-error .step-state{color:var(--sc-error)}
+.step-btn{padding:4px 12px;font-size:12px}
 .message{min-height:22px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
 .error{color:var(--sc-error)}
 .success{color:var(--sc-success)}
 code{font:12px ui-monospace,monospace;background:var(--sc-code-bg);border-radius:4px;padding:1px 4px}
 pre{font:12px ui-monospace,monospace;background:var(--sc-code-bg);border-radius:8px;padding:10px;overflow:auto;max-height:220px}
-progress{width:100%;height:14px;accent-color:var(--sc-accent)}
 table{width:100%;border-collapse:collapse;margin-top:8px}
 th,td{text-align:left;border-bottom:1px solid var(--sc-edge);padding:7px 8px;font-size:13px;vertical-align:top}
 th{color:var(--sc-muted);font-weight:500}
@@ -105,7 +126,7 @@ ul{margin:6px 0 0;padding-left:20px}
 <div>
 <p class="eyebrow">服务插件</p>
 <h1>翻唱</h1>
-<p class="sub">把歌曲片段换成目标音色并回传语音条：先检查环境，再导入你有权使用的音色，之后点歌或试唱。</p>
+<p class="sub">装好环境、导入音色、试唱一首；训练用引擎自带的图形界面完成。</p>
 </div>
 <div class="head-actions">
 <span id="headStatus" class="pill">读取中</span>
@@ -117,9 +138,18 @@ ul{margin:6px 0 0;padding-left:20px}
 
 <div id="disabledBanner" class="banner" hidden>点歌已停用。配置可以先保存，启用后生效。</div>
 
+<nav class="tabs" role="tablist" aria-label="翻唱分区">
+<button type="button" id="tab-engine" data-role="panel-tab" data-tab="engine" class="tab on">环境与安装</button>
+<button type="button" id="tab-voices" data-role="panel-tab" data-tab="voices" class="tab">音色</button>
+<button type="button" id="tab-train" data-role="panel-tab" data-tab="train" class="tab">训练</button>
+<button type="button" id="tab-sound" data-role="panel-tab" data-tab="sound" class="tab">声音</button>
+<button type="button" id="tab-source" data-role="panel-tab" data-tab="source" class="tab">音源</button>
+<button type="button" id="tab-test" data-role="panel-tab" data-tab="test" class="tab">试唱</button>
+</nav>
+
 <section class="card" data-panel="engine" aria-labelledby="engineTitle">
-<h2 id="engineTitle">引擎与就绪</h2>
-<p class="desc">选 RVC 或 SVC 引擎并检查本机环境；就绪项按当前引擎后端动态显示，全部亮起即可试唱。</p>
+<h2 id="engineTitle">环境与安装</h2>
+<p class="desc">选引擎并装好环境；RVC · Applio 支持一键安装或分步安装，已有文件可指定本机路径复用。</p>
 <p id="engineMsg" class="message" role="status" aria-live="polite">正在读取引擎状态…</p>
 <div class="grid">
 <div class="field"><label for="cfg-engine">引擎</label><select id="cfg-engine" data-cfg="engine"><option value="rvc">RVC 换声（支持一键安装）</option><option value="svc">SVC 歌声转换（自带模型）</option></select></div>
@@ -138,10 +168,11 @@ ul{margin:6px 0 0;padding-left:20px}
 </select>
 </div>
 <p id="engineDesc" class="hint" style="margin-top:10px"></p>
+<p id="envRootHint" class="hint">安装位置：默认数据目录 env/</p>
 <div class="engine-cards">
 <div class="engine-card" id="engineCardRvc">
 <div class="engine-card-title">RVC 换声</div>
-<p class="hint">Applio 支持面板一键安装（约 8 GB 磁盘 + 预留显存）；RVC-WebUI 需按官方 README 手动部署。音色用 .pth（可带 .index）或含它们的 zip。</p>
+<p class="hint">Applio 支持面板一键安装；RVC-WebUI 需按官方 README 手动部署。音色用 .pth（可带 .index）或含它们的 zip。</p>
 </div>
 <div class="engine-card" id="engineCardSvc">
 <div class="engine-card-title">SVC 歌声转换（自带模型）</div>
@@ -154,19 +185,35 @@ ul{margin:6px 0 0;padding-left:20px}
 <div class="row" style="margin-top:12px">
 <button id="btn-install" type="button" class="primary" data-act="install">一键安装</button>
 </div>
+<details id="localFiles" class="guide" style="margin-top:10px">
+<summary>已有文件？指定本机路径，不重复下载</summary>
+<div class="guide-body">
+<p class="hint">只用于安装时复用本机已下载的文件，不写入配置。</p>
+<div class="grid">
+<div class="field wide"><label for="local-applio">本机 Applio 源码目录或 zip</label><input id="local-applio" type="text" data-role="local-applio" placeholder="本机 Applio 目录或 applio.zip 绝对路径"></div>
+<div class="field wide"><label for="local-prereqs">本机预训练文件目录</label><input id="local-prereqs" type="text" data-role="local-prereqs" placeholder="预训练文件目录绝对路径"></div>
+<div class="field wide"><label for="local-separator">本机分离模型目录或 .ckpt</label><input id="local-separator" type="text" data-role="local-separator" placeholder="分离模型目录或 .ckpt 绝对路径"></div>
+</div>
+</div>
+</details>
 <div id="installWrap" hidden>
-<label for="installBar" style="margin-top:12px">安装进度</label>
+<div class="install-head">
+<label for="installBar">安装进度</label>
+<span id="installPercent" class="percent">0%</span>
+</div>
 <progress id="installBar" value="0" max="100"></progress>
+<p id="installDetail" class="hint"></p>
 <p id="installMsg" class="hint" role="status" aria-live="polite"></p>
+<ol id="installSteps" class="steps"></ol>
 <details id="installLogs"><summary>安装日志</summary><pre id="installLogTail"></pre></details>
 <div class="row" style="margin-top:8px"><button id="btn-copy-error" type="button" data-role="copy-error">复制报错</button></div>
 </div>
 <p id="engineError" class="message error" role="status" aria-live="polite"></p>
 </section>
 
-<section class="card" data-panel="voices" aria-labelledby="voicesTitle">
+<section class="card" data-panel="voices" aria-labelledby="voicesTitle" hidden>
 <h2 id="voicesTitle">音色</h2>
-<p class="desc">按 RVC / DDSP-SVC / so-vits-svc 分组列出已导入的音色；删除只移除本机模型文件，不碰原文件。</p>
+<p class="desc">导入你有权使用的音色模型；删除只移除本机模型文件，不碰原文件。</p>
 <details id="modelGuide" class="guide">
 <summary>音色模型从哪来？（自训练 / 社区模型 / 目录与格式）</summary>
 <div class="guide-body">
@@ -197,53 +244,37 @@ ul{margin:6px 0 0;padding-left:20px}
 <div class="row" style="margin-top:8px"><button id="btn-copy-sources" type="button" data-role="copy-sources">复制来源清单</button></div>
 </div>
 </details>
-<p class="hint">RVC：导入 .pth（可带 .index）或含它们的 zip；DDSP-SVC：导入 .pt + .yaml（建议打成一个 zip 一起导入）；so-vits-svc（已归档）：把 G_*.pth 与 config.json 手动放到 &lt;环境根&gt;/sovits/logs/44k/。</p>
-<p class="hint">语音模块（GPT-SoVITS）的 SoVITS / GPT 权重是 TTS 模型，不能直接当 RVC / DDSP-SVC / so-vits-svc 音色使用；翻唱音色请用对应引擎的换声模型。</p>
-<div class="row" style="margin-top:10px"><button id="btn-refresh-voices" type="button" data-act="voices">刷新音色列表</button></div>
-<div id="voiceGroups"></div>
-<p id="voicesMsg" class="message" role="status" aria-live="polite">尚未读取音色。</p>
 <p id="voiceImportHint" class="hint"></p>
 <div class="row" style="margin-top:10px">
 <input id="voice-file" type="file" data-role="voice-file" accept=".pth,.index,.pt,.yaml,.yml,.zip,.ckpt,.onnx">
 <button id="btn-import-voice" type="button" data-role="import-voice">导入所选文件</button>
 </div>
+<div class="field" style="margin-top:8px"><label for="voice-path">或填本机路径</label><input id="voice-path" type="text" data-role="voice-path" placeholder="或填本机模型文件绝对路径（.pth/.zip 等）"></div>
 <div class="row" style="margin-top:10px">
+<button id="btn-refresh-voices" type="button" data-act="voices">刷新音色列表</button>
 <select id="voice-pick" data-role="voice-pick" aria-label="要操作的音色"></select>
 <button id="btn-delete-voice" type="button" data-role="delete-voice">删除选中音色</button>
 </div>
+<div id="voiceGroups"></div>
+<p id="voicesMsg" class="message" role="status" aria-live="polite">尚未读取音色。</p>
 </section>
 
-<section class="card" id="trainCard" data-panel="train" aria-labelledby="trainTitle">
+<section class="card" id="trainCard" data-panel="train" aria-labelledby="trainTitle" hidden>
 <h2 id="trainTitle">训练音色</h2>
-<p class="desc">用本机 RVC · Applio 训练自己的音色：准备 10–30 分钟干净人声，全程在本机进行，不上传音频。只支持 RVC · Applio（DDSP-SVC / RVC-WebUI 请用各自官方训练页或脚本训练后再导入）。</p>
-<p class="hint" style="color:var(--sc-error);font-weight:600">只训练你有权使用的声音（自己或已获明确授权）；不得用于冒充他人或违法用途。</p>
-<p id="trainHint" class="hint">本机约 8 GB 显存可跑 10–30 分钟数据；预计 1–6 小时（视数据量）。训练期间请勿关机/睡眠（不要关机/睡眠），同一时间只跑一个训练任务；只支持 RVC · Applio。</p>
-<div class="grid" style="margin-top:10px">
-<div class="field"><label for="train-preset">训练引擎</label><select id="train-preset" data-role="train-preset"><option value="rvc-applio" selected>RVC · Applio（支持面板训练）</option><option value="rvc-webui" disabled>RVC · RVC-WebUI（暂不支持面板训练）</option><option value="ddsp" disabled>DDSP-SVC 6.3（暂不支持面板训练）</option><option value="sovits" disabled>so-vits-svc（暂不支持面板训练）</option></select><p id="trainEngineHint" class="hint"></p></div>
-<div class="field"><label for="train-name">新音色名</label><input id="train-name" type="text" data-role="train-name" maxlength="40" placeholder="my-voice"><p class="hint">中文/字母/数字/下划线/短横线，1–40 字；不要与已有音色同名（同名会被拒绝，不覆盖）。</p></div>
-<div class="field wide"><label for="train-dataset">本机人声目录（绝对路径）</label><input id="train-dataset" type="text" data-role="train-dataset" placeholder="D:/voices/my（本机人声目录绝对路径）"><p class="hint">推荐方式：目录里放 .wav / .mp3 / .flac / .ogg 干净人声（无伴奏、无混响、无背景音乐），10–30 分钟；会扁平复制到任务沙箱，不直接交给引擎。</p></div>
-<div class="field wide"><label for="train-zip">或上传 zip（可选）</label><input id="train-zip" type="file" data-role="train-zip" accept=".zip"><p class="hint">选 zip 会覆盖上面的目录；zip ≤100 MB、条目 ≤500、解压后 ≤1 GB，只取 .wav/.mp3/.flac/.ogg；面板请求 20 秒超时，建议优先用本机目录。</p></div>
-<div class="field"><label for="train-sr">采样率</label><select id="train-sr" data-role="train-sr"><option value="40000" selected>40000 Hz（40k，推荐）</option><option value="32000" disabled>32000 Hz（暂不支持）</option><option value="48000" disabled>48000 Hz（暂不支持）</option></select><p class="hint">固定 40000 Hz（只用 40k 训练预训练）。</p></div>
-<div class="field"><label for="train-epochs">训练轮数（epochs）</label><input id="train-epochs" type="number" data-role="train-epochs" min="20" max="1000" step="10" value="200"><p class="hint">默认 200（20..1000）；10–30 分钟数据通常够用，越大越慢。</p></div>
-<div class="field"><label for="train-batch">批大小（batch size）</label><input id="train-batch" type="number" data-role="train-batch" min="1" max="16" step="1" value="4"><p class="hint">8 GB 显存建议 4；显存不足改 2 并勾选省显存模式。</p></div>
-<div class="field check"><input id="train-lowvram" type="checkbox" data-role="train-lowvram"><label for="train-lowvram">省显存模式（传 --checkpointing，速度会慢一些）</label></div>
-<div class="field check"><input id="train-consent" type="checkbox" data-role="train-consent"><label for="train-consent">我确认已获得该声音的授权（或这是我自己/已获授权的声音）</label></div>
+<p class="desc">训练用引擎自带的图形界面完成，本面板不再内置训练流程；训练好后把模型文件导入「音色」即可。</p>
+<p class="hint">只训练你有权使用的声音（自己或已获明确授权），不得用于冒充他人或违法用途。</p>
+<p id="trainHint" class="hint">Applio / RVC-WebUI / DDSP-SVC / so-vits-svc 都自带训练页；当前引擎 RVC · Applio：点下面按钮在本机启动 Applio 界面（首次会补装界面依赖 gradio），在它的 Train 页训练。</p>
+<div class="row">
+<button id="btn-open-ui" type="button" class="primary" data-role="open-ui">打开 Applio 界面</button>
+<button id="btn-copy-ui" type="button" data-role="copy-ui" disabled>复制界面地址</button>
 </div>
-<div class="row" style="margin-top:12px">
-<button id="btn-train-start" type="button" class="primary" data-role="train-start">开始训练</button>
-<button id="btn-train-cancel" type="button" data-role="train-cancel" hidden disabled>取消训练</button>
-<button id="btn-train-copy-error" type="button" data-role="train-copy-error">复制报错</button>
-</div>
-<label for="trainBar" style="margin-top:12px">训练进度</label>
-<progress id="trainBar" max="100" value="0"></progress>
-<ol id="trainSteps" class="parts" style="list-style:none;padding-left:0"></ol>
-<p id="trainMsg" class="message" role="status" aria-live="polite">尚未开始训练。</p>
-<details id="trainLogs"><summary>训练日志</summary><pre id="trainLogTail"></pre></details>
+<p id="trainEngineHint" class="hint">面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。</p>
+<p id="uiMsg" class="message" role="status" aria-live="polite">尚未启动引擎界面。</p>
 </section>
 
-<section class="card" data-panel="sound" aria-labelledby="soundTitle">
+<section class="card" data-panel="sound" aria-labelledby="soundTitle" hidden>
 <h2 id="soundTitle">声音</h2>
-<p class="desc">点歌权限由宿主按会话决定；本页只保存制作参数，不绕过任何点歌限制。</p>
+<p class="desc">点歌权限由宿主按会话决定；本页只保存制作参数。</p>
 <div class="switch-row">
 <div><label for="cfg-enabled">开放点歌</label><p class="hint">关闭后 /sing、试唱与 MCP 点歌都不接。</p></div>
 <input id="cfg-enabled" type="checkbox" class="switch" data-cfg="enabled">
@@ -273,15 +304,15 @@ ul{margin:6px 0 0;padding-left:20px}
 <p id="configMsg" class="message" role="status" aria-live="polite">正在读取配置…</p>
 </section>
 
-<section class="card" data-panel="source" aria-labelledby="sourceTitle">
+<section class="card" data-panel="source" aria-labelledby="sourceTitle" hidden>
 <h2 id="sourceTitle">音源</h2>
-<p class="desc">搜索网易云需要登录态。Cookie 只保存在本机，已设置时显示占位，留空保存即保留原值。</p>
+<p class="desc">搜索网易云需要登录态；Cookie 只保存在本机，已设置时留空保存即保留原值。</p>
 <div class="field"><label for="cfg-neteaseCookie">网易云 Cookie（MUSIC_U）</label><input id="cfg-neteaseCookie" type="password" data-cfg="neteaseCookie" maxlength="4096" placeholder="未设置"></div>
 <div class="row" style="margin-top:10px"><button id="btn-account" type="button" data-act="account">检查登录</button></div>
 <p id="accountMsg" class="message" role="status" aria-live="polite">尚未检查登录。</p>
 </section>
 
-<section class="card" data-panel="test" aria-labelledby="testTitle">
+<section class="card" data-panel="test" aria-labelledby="testTitle" hidden>
 <h2 id="testTitle">试唱与任务</h2>
 <p class="desc">搜一版歌、选好回传目标后试唱；做好会发语音条到目标会话。</p>
 <div class="row">
@@ -316,7 +347,7 @@ ul{margin:6px 0 0;padding-left:20px}
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie'];
-  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'train-preset', 'train-name', 'train-dataset', 'train-zip', 'train-sr', 'train-epochs', 'train-batch', 'train-lowvram', 'train-consent', 'train-start', 'train-cancel', 'train-copy-error'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
   const ENABLED_KEY = 'enabled';
 
@@ -328,11 +359,12 @@ ul{margin:6px 0 0;padding-left:20px}
   let currentVoice = '';
   let installTimer = null;
   let trainTimer = null;
-  let trainBusy = false;
-  let lastTrainStatus = '';
   let jobTimer = null;
   let searchRows = [];
   let lastError = '';
+  let lastInstallStatus = 'idle';
+  let uiUrl = '';
+  let uiTimer = null;
 
   function message(id, text, kind = '') {
     const el = $(id);
@@ -385,13 +417,46 @@ ul{margin:6px 0 0;padding-left:20px}
     lastError = text;
     message(id, text, 'error');
   }
+  function fmtBytes(n) {
+    const v = Math.max(0, Number(n) || 0);
+    if (v >= 1024 * 1024 * 1024) return (v / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    if (v >= 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + ' MB';
+    if (v >= 1024) return (v / 1024).toFixed(0) + ' KB';
+    return v.toFixed(0) + ' B';
+  }
+  function fmtSpeed(bps) {
+    const v = Math.max(0, Number(bps) || 0);
+    if (v >= 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + ' MB/s';
+    if (v >= 1024) return (v / 1024).toFixed(0) + ' KB/s';
+    return v.toFixed(0) + ' B/s';
+  }
 
-  /* ---------- 引擎 / 就绪 / 音色 / 任务渲染 ---------- */
+  /* ---------- 标签页 / 引擎 / 就绪 / 安装步骤 / 音色 / 任务渲染 ---------- */
+  const TAB_KEYS = ['engine', 'voices', 'train', 'sound', 'source', 'test'];
+  function showTab(key) {
+    const want = TAB_KEYS.includes(key) ? key : 'engine';
+    for (const k of TAB_KEYS) {
+      const tab = $('tab-' + k);
+      if (tab) tab.classList.toggle('on', k === want);
+    }
+    for (const sec of document.querySelectorAll('section[data-panel]')) {
+      sec.hidden = sec.getAttribute('data-panel') !== want;
+    }
+  }
   const LAMP_LABELS = { python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
   const PART_HINTS = { python: 'Python 运行环境', ffmpeg: '音频截取、混音与探测', separator: '人声分离工具', separatorModel: '人声分离模型权重', model: '引擎权重', voice: '已导入音色', engine: '引擎后端', applio: 'Applio 源码', rmvpe: '音高提取模型', contentvec: 'ContentVec 特征', main: '主程序入口', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
+  const STEP_META = [
+    { key: 'python', label: 'Python 环境' },
+    { key: 'applio', label: 'Applio 源码' },
+    { key: 'deps', label: '依赖（PyTorch / RVC / 分离 / 训练）' },
+    { key: 'ffmpeg', label: 'FFmpeg（宿主功能包）' },
+    { key: 'prereqs', label: '预训练文件' },
+    { key: 'separator', label: '人声分离模型' },
+  ];
+  const STEP_PARTS = { python: ['python'], applio: ['applio'], deps: [], ffmpeg: ['ffmpeg'], prereqs: ['rmvpe', 'contentvec'], separator: ['separator', 'separatorModel'] };
   const ENGINE_DESC = {
     rvc: 'RVC 把原唱人声换成目标音色：Applio 支持面板一键安装（约 8 GB 磁盘 + 预留显存），RVC-WebUI 需按官方 README 手动部署。',
-    svc: 'SVC 歌声转换：需自带模型（DDSP-SVC 用 .pt + .yaml；so-vits-svc 用 G_*.pth + config.json）。DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。',
+    svc: 'SVC 歌声转换需自带模型（DDSP-SVC 用 .pt + .yaml；so-vits-svc 用 G_*.pth + config.json）。DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。',
   };
   const VOICE_GROUPS = { rvc: 'RVC 音色', ddsp: 'DDSP-SVC 音色', sovits: 'so-vits-svc 音色' };
   const VOICE_IMPORT = {
@@ -460,6 +525,8 @@ ul{margin:6px 0 0;padding-left:20px}
     if (desc) desc.textContent = svc ? ENGINE_DESC.svc : ENGINE_DESC.rvc;
     const btn = $('btn-install');
     if (btn) btn.textContent = svc ? '准备 SVC 环境' : '一键安装';
+    const stepsEl = $('installSteps');
+    if (stepsEl) stepsEl.hidden = svc || modeKey !== 'rvc-applio';
     const preset = $('engine-preset');
     if (preset) preset.value = modeKey;
     const mode = VOICE_IMPORT[modeKey] || VOICE_IMPORT['rvc-applio'];
@@ -469,6 +536,7 @@ ul{margin:6px 0 0;padding-left:20px}
     if (fileInput) fileInput.accept = mode.accept;
     const importBtn = $('btn-import-voice');
     if (importBtn) importBtn.disabled = mode.disabled;
+    if (lastInstallStatus !== 'running') renderStepList(null);
     syncTrainUi();
   }
   function trainEngineOk() {
@@ -477,9 +545,63 @@ ul{margin:6px 0 0;padding-left:20px}
   function syncTrainUi() {
     const ok = trainEngineOk();
     const hint = $('trainEngineHint');
-    if (hint) hint.textContent = ok ? '当前引擎 RVC · Applio：支持面板训练。' : '当前引擎/后端不是 RVC · Applio，训练固定使用 RVC · Applio（请先在引擎区切换并保存）';
-    const btn = $('btn-train-start');
-    if (btn) btn.disabled = !ok || trainBusy || lastTrainStatus === 'running';
+    if (hint) {
+      hint.textContent = ok
+        ? '面板快捷打开界面只支持 RVC · Applio；点「打开 Applio 界面」在本机启动，首次会补装 gradio。'
+        : '面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。';
+    }
+    const trainHint = $('trainHint');
+    if (trainHint) {
+      trainHint.textContent = ok
+        ? 'Applio / RVC-WebUI / DDSP-SVC / so-vits-svc 都自带训练页；当前引擎 RVC · Applio：点下面按钮在本机启动 Applio 界面（首次会补装界面依赖 gradio），在它的 Train 页训练。'
+        : '当前引擎不是 RVC · Applio：RVC-WebUI 用自带训练页；DDSP-SVC 用自带 webui.py/脚本，.pt + .yaml 打 zip 导入；so-vits-svc 已归档，用自带脚本后放 sovits/logs/44k/。';
+    }
+    const openBtn = $('btn-open-ui');
+    if (openBtn) openBtn.disabled = !ok;
+    const copyBtn = $('btn-copy-ui');
+    if (copyBtn) copyBtn.disabled = !uiUrl;
+  }
+  function renderStepList(plan) {
+    const box = $('installSteps');
+    if (!box) return;
+    box.replaceChildren();
+    const parts = lastStatus && plain(lastStatus.parts) ? lastStatus.parts : {};
+    const map = new Map();
+    if (Array.isArray(plan)) for (const it of plan) if (it && it.key) map.set(String(it.key), String(it.status || 'pending'));
+    const modeKey = engineModeKey();
+    for (const meta of STEP_META) {
+      let st = map.get(meta.key);
+      if (!st) {
+        const need = STEP_PARTS[meta.key] || [];
+        if (need.length) st = need.every((k) => Boolean(parts[k])) ? 'done' : 'pending';
+        else st = (parts.python && parts.applio && parts.rmvpe && parts.contentvec) ? 'done' : 'pending';
+      }
+      const li = document.createElement('li');
+      li.className = 'step step-' + st;
+      const dot = document.createElement('span');
+      dot.className = 'step-dot';
+      dot.textContent = st === 'done' ? '✓' : st === 'error' ? '!' : st === 'running' ? '…' : st === 'skipped' ? '–' : '';
+      const name = document.createElement('span');
+      name.className = 'step-name';
+      name.textContent = meta.label;
+      const state = document.createElement('span');
+      state.className = 'step-state';
+      state.textContent = st === 'done' ? '已就绪' : st === 'error' ? '失败' : st === 'running' ? '进行中' : st === 'skipped' ? '已跳过' : '待安装';
+      li.appendChild(dot);
+      li.appendChild(name);
+      li.appendChild(state);
+      if (modeKey === 'rvc-applio' && st !== 'running') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'step-btn';
+        btn.dataset.role = 'install-step';
+        btn.dataset.step = meta.key;
+        btn.textContent = st === 'done' ? '重装' : st === 'error' ? '重试' : '安装';
+        btn.addEventListener('click', () => { void doInstall(meta.key); });
+        li.appendChild(btn);
+      }
+      box.appendChild(li);
+    }
   }
   function renderTargets(list) {
     const rows = Array.isArray(list) ? list : [];
@@ -508,6 +630,11 @@ ul{margin:6px 0 0;padding-left:20px}
     }
     const banner = $('disabledBanner');
     if (banner) banner.hidden = st[ENABLED_KEY] !== false;
+    const envHint = $('envRootHint');
+    if (envHint) {
+      const er = typeof st.envRoot === 'string' ? st.envRoot : '';
+      envHint.textContent = er ? '安装位置：' + er + '（由翻唱扩展管理，不显示在宿主「功能包」页）' : '安装位置：默认数据目录 env/';
+    }
     const lamps = $('readyLamps');
     lamps.replaceChildren();
     const parts = plain(st.parts) ? st.parts : {};
@@ -546,6 +673,7 @@ ul{margin:6px 0 0;padding-left:20px}
         : src === 'explicit' ? 'FFmpeg：自定义路径'
         : 'FFmpeg：未找到（可在 DSH「功能包」页安装 FFmpeg，装好后自动生效）';
     }
+    if (lastInstallStatus !== 'running') renderStepList(null);
   }
   function fillVoiceSelect(list) {
     const sel = $('voice-pick');
@@ -735,38 +863,89 @@ ul{margin:6px 0 0;padding-left:20px}
     try { const st = await action('probe'); message('engineMsg', st.message || '环境就绪', 'success'); await loadStatus(); }
     catch (error) { fail('engineError', error); }
   }
-  async function doInstall() {
+  function renderInstall(p) {
+    const s = plain(p) ? p : {};
+    const status = String(s.status || 'idle');
+    const prev = lastInstallStatus;
+    const wrap = $('installWrap');
+    const bar = $('installBar');
+    const pctEl = $('installPercent');
+    const detailEl = $('installDetail');
+    const msgEl = $('installMsg');
+    const logEl = $('installLogTail');
+    if (status === 'idle') {
+      if (wrap) wrap.hidden = true;
+      if (installTimer) { clearInterval(installTimer); installTimer = null; }
+      if (detailEl) detailEl.textContent = '';
+      if (msgEl) msgEl.textContent = '';
+      lastInstallStatus = 'idle';
+      renderStepList(null);
+      return;
+    }
+    if (wrap) wrap.hidden = false;
+    const steps = Array.isArray(s.steps) ? s.steps : [];
+    const legacy = !Array.isArray(s.plan) && typeof s.percent !== 'number';
+    let percent = 0;
+    if (legacy) {
+      percent = status === 'done' ? 100 : Math.min(90, steps.length * 10);
+      if (detailEl) detailEl.textContent = '旧版安装进度（仅日志）';
+    } else {
+      percent = Math.max(0, Math.min(100, Number(s.percent) || 0));
+      if (status === 'done') percent = 100;
+      if (detailEl) {
+        const d = plain(s.detail) ? s.detail : null;
+        if (d) {
+          const total = Number(d.totalBytes) > 0 ? ' / ' + fmtBytes(d.totalBytes) : '';
+          detailEl.textContent = String(d.label || '') + ' · 已下载 ' + fmtBytes(d.doneBytes) + total + ' · ' + fmtSpeed(d.speedBps);
+        } else if (s.current && s.current.label) {
+          detailEl.textContent = '当前：' + s.current.label;
+        } else {
+          detailEl.textContent = '';
+        }
+      }
+    }
+    if (bar) bar.value = percent;
+    if (pctEl) pctEl.textContent = Math.round(percent) + '%';
+    if (logEl) logEl.textContent = steps.join('\n');
+    if (status === 'running') {
+      lastInstallStatus = 'running';
+      if (msgEl) { msgEl.textContent = s.message || '正在安装…'; msgEl.className = 'hint'; }
+      renderStepList(Array.isArray(s.plan) ? s.plan : null);
+      if (!installTimer) installTimer = setInterval(() => { if (active) void pollInstall(); }, 2000);
+      return;
+    }
+    lastInstallStatus = status;
+    const kind = status === 'error' ? 'error' : 'success';
+    message('installMsg', s.message || (status === 'done' ? '安装完成' : '安装失败'), kind);
+    if (Array.isArray(s.plan)) renderStepList(s.plan);
+    if (installTimer) { clearInterval(installTimer); installTimer = null; }
+    if (status === 'done' && prev !== 'done') void loadStatus();
+  }
+  async function doInstall(step) {
     const svc = engineIsSvc();
-    const ask = svc
-      ? '「准备 SVC 环境」只下载预训练并给出部署步骤（SVC 需自带模型，并手动部署 Python 3.11 + CUDA 13 + torch 2.9.1）。确认现在开始？'
-      : '一键安装会下载好几个 GB 的依赖与模型，可能持续很久。确认现在开始？';
+    const stepKey = typeof step === 'string' ? step : '';
+    if (svc && stepKey) return;
+    const local = { applio: ($('local-applio').value || '').trim(), prereqs: ($('local-prereqs').value || '').trim(), separator: ($('local-separator').value || '').trim() };
+    const ask = stepKey ? '开始安装所选步骤？有本机已有文件会优先复用，其余可能下载。' : '一键安装会下载好几个 GB 的依赖与模型（已装好的会跳过），确认现在开始？';
     if (!window.confirm(ask)) return;
     lastError = '';
     $('installWrap').hidden = false;
-    $('installBar').value = 0;
-    $('installLogTail').textContent = '';
     message('installMsg', '安装已触发，正在轮询进度…');
     try {
-      const started = await action('install', { confirm: true });
+      const started = await action('install', { confirm: true, step: stepKey, local });
       message('installMsg', (started && started.message) || '安装已开始', 'success');
       if (installTimer) clearInterval(installTimer);
       installTimer = setInterval(() => { if (active) void pollInstall(); }, 2000);
       void pollInstall();
     } catch (error) { fail('engineError', error); }
   }
-  async function pollInstall() {
+  async function pollInstall(quiet = false) {
     try {
       const p = await action('install', { poll: true });
-      const steps = Array.isArray(p && p.steps) ? p.steps : [];
-      $('installLogTail').textContent = steps.join('\n');
-      const done = p && (p.status === 'done' || p.ok === true || p.status === 'error');
-      const at = steps.length;
-      $('installBar').value = done ? 100 : Math.min(90, at * 10);
-      message('installMsg', p && p.message ? p.message : (done ? '安装结束' : '进度 ' + at + ' 步' + (p && p.status ? '（' + p.status + '）' : '')), done && p.status === 'error' ? 'error' : (done ? 'success' : ''));
-      if (done) { clearInterval(installTimer); installTimer = null; void loadStatus(); }
+      renderInstall(p);
     } catch (error) {
       if (installTimer) { clearInterval(installTimer); installTimer = null; }
-      fail('engineError', error);
+      if (!quiet) fail('engineError', error);
     }
   }
   async function doVoices() {
@@ -836,123 +1015,55 @@ ul{margin:6px 0 0;padding-left:20px}
     catch (error) { fail('testMsg', error); }
   }
 
-  /* ---------- 训练音色（S12 · 只支持 RVC · Applio） ---------- */
-  function renderTrainSteps(steps) {
-    const box = $('trainSteps');
-    if (!box) return;
-    box.replaceChildren();
-    const list = Array.isArray(steps) ? steps : [];
-    for (const s of list) {
-      const li = document.createElement('li');
-      li.className = 'part';
-      const name = document.createElement('span');
-      name.className = 'part-name';
-      name.textContent = s.label || s.key || '';
-      const state = document.createElement('span');
-      const stt = s.status || 'pending';
-      state.className = 'part-state ' + (stt === 'done' ? 'ok' : 'todo');
-      state.textContent = stt === 'done' ? '✓ 完成' : stt === 'running' ? '进行中' : stt === 'error' ? '失败' : stt === 'skipped' ? '已跳过' : '待开始';
-      li.appendChild(name);
-      li.appendChild(state);
-      box.appendChild(li);
-    }
-  }
-  function renderTrain(st) {
-    const s = plain(st) ? st : {};
-    const status = String(s.status || 'idle');
-    renderTrainSteps(s.steps);
-    const pct = s.progress && Number.isFinite(Number(s.progress.percent)) ? Math.max(0, Math.min(100, Number(s.progress.percent))) : 0;
-    const bar = $('trainBar');
-    if (bar) bar.value = status === 'done' ? 100 : pct;
-    const logEl = $('trainLogTail');
-    if (logEl) logEl.textContent = Array.isArray(s.logTail) ? s.logTail.join('\n') : '';
-    if (status !== 'idle') {
-      const kind = status === 'error' ? 'error' : status === 'done' ? 'success' : '';
-      const fallback = status === 'running' ? '训练中…' : status === 'done' ? '训练完成' : status === 'cancelled' ? '训练已取消，未生成音色' : '训练失败，请看日志';
-      message('trainMsg', s.message || fallback, kind);
-    }
-    const running = status === 'running';
-    const cancelBtn = $('btn-train-cancel');
-    if (cancelBtn) { cancelBtn.hidden = !running; cancelBtn.disabled = !running; }
-    const startBtn = $('btn-train-start');
-    if (startBtn) startBtn.disabled = running || !trainEngineOk() || trainBusy;
-    if (running) {
-      if (!trainTimer) trainTimer = setInterval(() => { if (active) void pollTrain(); }, 2000);
-    } else if (trainTimer) {
-      clearInterval(trainTimer);
-      trainTimer = null;
-    }
-    if (status === 'done' && lastTrainStatus !== 'done') void loadStatus();
-    if (status !== 'idle') lastTrainStatus = status;
-  }
+  /* ---------- 训练改走引擎自带界面（S13） ---------- */
   async function pollTrain(quiet = false) {
-    try {
-      const st = await action('voices', { op: 'train-poll' });
-      renderTrain(st);
-      return st;
-    } catch (error) {
-      if (trainTimer) { clearInterval(trainTimer); trainTimer = null; }
-      if (!quiet) fail('trainMsg', error);
-      return null;
-    }
+    // 面板不再内置训练流程；保留空实现供 boot / visibilitychange 兼容调用
+    void quiet;
+    return null;
   }
-  function readFileBase64(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const buf = String(reader.result || '');
-        resolve(buf.indexOf(',') >= 0 ? buf.slice(buf.indexOf(',') + 1) : buf);
-      };
-      reader.onerror = () => reject(new Error('读取压缩包失败，请重新选择文件。'));
-      reader.readAsDataURL(file);
-    });
-  }
-  async function doTrainStart() {
-    if (!trainEngineOk()) { message('trainMsg', '当前引擎/后端不是 RVC · Applio，训练固定使用 RVC · Applio（请先在引擎区切换并保存）。', 'error'); return; }
-    const voiceName = ($('train-name').value || '').trim();
-    const datasetDir = ($('train-dataset').value || '').trim();
-    const zipFile = $('train-zip').files && $('train-zip').files[0];
-    const consent = Boolean($('train-consent').checked);
-    if (!voiceName) { message('trainMsg', '要给新音色起个名字。', 'error'); return; }
-    if (!datasetDir && !zipFile) { message('trainMsg', '要填本机人声目录（绝对路径），或选一个 zip 压缩包。', 'error'); return; }
-    if (!consent) { message('trainMsg', '训练前请先确认：只训练你有权使用的声音（自己或已获明确授权）。', 'error'); return; }
-    if (!window.confirm('训练会占用显卡约 1–6 小时，期间请勿关机/睡眠；确认开始？')) return;
-    const sampleRate = Number($('train-sr').value) || 40000;
-    const epochs = Number($('train-epochs').value) || 200;
-    const batchSize = Number($('train-batch').value) || 4;
-    const lowVram = Boolean($('train-lowvram').checked);
-    const payload = { op: 'train-start', consent: true, voiceName, datasetDir, sampleRate, epochs, batchSize, lowVram };
-    trainBusy = true;
-    syncTrainUi();
-    message('trainMsg', '正在检查训练环境…');
-    try {
-      const pre = await action('voices', { op: 'train-preflight', voiceName, datasetDir, sampleRate, epochs, batchSize, lowVram });
-      if (pre && pre.ok === false) throw new Error(pre.message || '训练环境还没准备好');
-      if (zipFile) {
-        message('trainMsg', '正在读取压缩包…');
-        payload.zipData = await readFileBase64(zipFile);
-      }
-      message('trainMsg', '正在提交训练任务…');
-      const started = await action('voices', payload);
-      lastTrainStatus = 'running';
-      message('trainMsg', (started && started.message) || '训练已开始', 'success');
-      renderTrain({ status: 'running', steps: [], logTail: [], progress: { percent: 0 }, message: (started && started.message) || '训练已开始' });
-      void pollTrain();
-    } catch (error) {
-      lastTrainStatus = '';
-      fail('trainMsg', error);
-    } finally {
-      trainBusy = false;
-      syncTrainUi();
-    }
-  }
-  async function doTrainCancel() {
-    if (!window.confirm('确定取消当前训练？未完成的进度会被清理，不会生成音色。')) return;
-    try {
-      const r = await action('voices', { op: 'train-cancel' });
-      message('trainMsg', (r && r.message) || '训练已取消，未生成音色', 'success');
-      await pollTrain();
-    } catch (error) { fail('trainMsg', error); }
+  function doOpenUi() {
+    if (!trainEngineOk()) { message('uiMsg', '面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。', 'error'); return; }
+    const win = window.open('', '_blank');
+    message('uiMsg', '正在启动 Applio 界面…');
+    const stop = () => { if (uiTimer) { clearInterval(uiTimer); uiTimer = null; } };
+    const closeBlank = () => { try { if (win && !win.closed) win.close(); } catch { /* 已关闭 */ } };
+    const startedAt = Date.now();
+    stop();
+    void action('install', { ui: true })
+      .then((r) => {
+        if (r && r.status === 'ready' && r.url) {
+          uiUrl = r.url;
+          const copyBtn = $('btn-copy-ui');
+          if (copyBtn) copyBtn.disabled = false;
+          try { if (win) win.location.href = r.url; } catch { /* 窗口被拦截 */ }
+          message('uiMsg', 'Applio 界面已启动：' + r.url, 'success');
+          return;
+        }
+        uiTimer = setInterval(() => {
+          if (!active) return;
+          if (Date.now() - startedAt > 180000) { stop(); closeBlank(); message('uiMsg', 'Applio 界面启动超时，请稍后重试。', 'error'); return; }
+          void action('install', { uiPoll: true })
+            .then((u) => {
+              if (!u) return;
+              if (u.status === 'ready' && u.url) {
+                stop();
+                uiUrl = u.url;
+                const copyBtn = $('btn-copy-ui');
+                if (copyBtn) copyBtn.disabled = false;
+                try { if (win) win.location.href = u.url; } catch { /* 窗口被拦截 */ }
+                message('uiMsg', 'Applio 界面已启动：' + u.url, 'success');
+              } else if (u.status === 'error') {
+                stop();
+                closeBlank();
+                message('uiMsg', u.message || 'Applio 界面启动失败', 'error');
+              } else if (u.message) {
+                message('uiMsg', u.message);
+              }
+            })
+            .catch((error) => { stop(); closeBlank(); fail('uiMsg', error); });
+        }, 1500);
+      })
+      .catch((error) => { closeBlank(); fail('uiMsg', error); });
   }
 
   /* ---------- 统一绑定：每个可见控件都绑到动作或配置键 ---------- */
@@ -964,7 +1075,7 @@ ul{margin:6px 0 0;padding-left:20px}
     el.addEventListener('click', () => {
       const act = el.getAttribute('data-act');
       if (act === 'probe') return void doProbe();
-      if (act === 'install') return void doInstall();
+      if (act === 'install') return void doInstall('');
       if (act === 'voices') return void doVoices();
       if (act === 'account') return void doAccount();
       if (act === 'search') return void doSearch();
@@ -972,6 +1083,9 @@ ul{margin:6px 0 0;padding-left:20px}
       if (act === 'job') return void doJob();
       if (act === 'resend') return void doResend();
     });
+  }
+  for (const el of document.querySelectorAll('[data-role="panel-tab"]')) {
+    el.addEventListener('click', () => showTab(el.getAttribute('data-tab')));
   }
   $('cfg-engine').addEventListener('change', () => syncEngineUi());
   const rvcBackendSel = $('cfg-rvcBackend');
@@ -1012,16 +1126,23 @@ ul{margin:6px 0 0;padding-left:20px}
   });
   $('btn-import-voice').addEventListener('click', () => {
     const f = $('voice-file').files && $('voice-file').files[0];
-    if (!f) { message('voicesMsg', '先选择要导入的音色文件。', 'error'); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const buf = String(reader.result || '');
-      const b64 = buf.indexOf(',') >= 0 ? buf.slice(buf.indexOf(',') + 1) : buf;
-      void action('voices', { op: 'import', filename: f.name, data: b64 })
-        .then((r) => { message('voicesMsg', (r && r.message) || '已导入', 'success'); void doVoices(); })
-        .catch((e) => fail('voicesMsg', e));
-    };
-    reader.readAsDataURL(f);
+    if (f) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const buf = String(reader.result || '');
+        const b64 = buf.indexOf(',') >= 0 ? buf.slice(buf.indexOf(',') + 1) : buf;
+        void action('voices', { op: 'import', filename: f.name, data: b64 })
+          .then((r) => { message('voicesMsg', (r && r.message) || '已导入', 'success'); void doVoices(); })
+          .catch((e) => fail('voicesMsg', e));
+      };
+      reader.readAsDataURL(f);
+      return;
+    }
+    const p = ($('voice-path').value || '').trim();
+    if (!p) { message('voicesMsg', '先选择文件或填写本机路径。', 'error'); return; }
+    void action('voices', { op: 'import', path: p })
+      .then((r) => { message('voicesMsg', (r && r.message) || '已导入', 'success'); void doVoices(); })
+      .catch((e) => fail('voicesMsg', e));
   });
   $('btn-delete-voice').addEventListener('click', () => {
     const id = $('voice-pick').value;
@@ -1036,29 +1157,20 @@ ul{margin:6px 0 0;padding-left:20px}
     const v = $('target-pick').value;
     if (v) $('chat-id').value = v;
   });
-  $('btn-train-start').addEventListener('click', () => void doTrainStart());
-  $('btn-train-cancel').addEventListener('click', () => void doTrainCancel());
-  $('btn-train-copy-error').addEventListener('click', () => {
-    const msgEl = $('trainMsg');
-    const logEl = $('trainLogTail');
-    const text = [
-      msgEl && msgEl.textContent ? msgEl.textContent : '',
-      logEl && logEl.textContent ? logEl.textContent : '',
-    ].filter(Boolean).join('\n') || '（暂无训练报错）';
-    const failCopy = () => message('trainMsg', '复制失败：请手动选中训练日志复制。', 'error');
+  $('btn-open-ui').addEventListener('click', () => doOpenUi());
+  $('btn-copy-ui').addEventListener('click', () => {
+    if (!uiUrl) { message('uiMsg', '还没有可复制的界面地址，请先打开 Applio 界面。', 'error'); return; }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      void navigator.clipboard.writeText(text)
-        .then(() => message('trainMsg', '训练报错已复制到剪贴板。', 'success'))
-        .catch(failCopy);
-    } else {
-      failCopy();
+      void navigator.clipboard.writeText(uiUrl)
+        .then(() => message('uiMsg', '界面地址已复制：' + uiUrl, 'success'))
+        .catch(() => message('uiMsg', '复制失败：' + uiUrl, 'error'));
     }
   });
 
   document.addEventListener('visibilitychange', () => {
     active = !document.hidden;
     syncSaveButton();
-    if (active) { void loadStatus(); void pollTrain(true); }
+    if (active) { void loadStatus(); void pollTrain(true); void pollInstall(true); }
     else {
       pollJobs(false);
       if (installTimer) { clearInterval(installTimer); installTimer = null; }
@@ -1067,11 +1179,13 @@ ul{margin:6px 0 0;padding-left:20px}
   });
 
   async function boot() {
+    showTab('engine');
     syncEngineUi();
     await Promise.all([loadStatus(), loadConfig()]);
     syncEngineUi();
     void doJob(true);
     void pollTrain(true);
+    void pollInstall(true);
   }
   void boot();
 })();

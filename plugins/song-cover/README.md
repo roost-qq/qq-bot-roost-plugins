@@ -3,7 +3,7 @@
 点歌翻唱扩展：搜歌 → 截段 → 人声分离 → RVC / SVC 换声 → 混音编码成**语音条**发回会话。
 
 - **聊天指令**：`/sing 歌名 [±变调] [开始=秒 时长=秒]`（别名 `/点歌`、`/唱`），群里或私聊都能用；只有主人能用（`ownerOnly`），由框架按 `owners` 判定。
-- **面板**：浅色卡片五块页（引擎与就绪 / 音色 / 声音 / 音源 / 试唱与任务），页首「刷新状态 / 检查环境 / 保存设置」，停用横幅，部件行「✓ 已就绪 / 待安装」；可一键安装、检查环境、导入音色、搜索网易云、试唱、看进度与重发。**界面只跟随宿主主题**（无外观切换），选 RVC 或 SVC 时自动显示对应的后端、默认音色与安装按钮。
+- **面板**：浅色卡片六标签页（环境与安装 / 音色 / 训练 / 声音 / 音源 / 试唱），页首「刷新状态 / 检查环境 / 保存设置」，停用横幅；可一键安装或**分步安装**（Python 环境 / Applio 源码 / 依赖 / FFmpeg / 预训练文件 / 人声分离模型各自「安装」按钮）、指定本机已有文件复用、查看结构化进度（百分比、当前文件、已下载字节与速度）并在刷新/切回面板后**恢复**进度；导入音色、搜索网易云、试唱、看进度与重发。**界面只跟随宿主主题**（无外观切换），选 RVC 或 SVC 时自动显示对应的后端、默认音色与安装按钮；引擎区显式显示**安装位置**（不显示在宿主「功能包」页）。训练改走引擎自带图形界面（Applio 界面）。
 - **双引擎**：RVC（Applio 支持面板一键安装；RVC-WebUI 手动部署）与 SVC（DDSP-SVC 6.3 用 `.pt + .yaml`、so-vits-svc 用 `G_*.pth + config.json`，均需自带模型）。
 - **共享功能包 FFmpeg**：宿主「功能包」装好的 FFmpeg（`<dataDir>/deps`）通过 `ROOST_DEPS_DIR` 只读接入，面板显示来源；没装时回退系统 PATH 或显式路径。
 - **总开关**：面板「声音 → 开放点歌」关掉后，`/sing`、面板试唱与 MCP `song_cover` 都不再接单；查看状态等管理动作不受影响。
@@ -13,6 +13,10 @@
 
 1. 在扩展市场安装后，从左侧导航「翻唱」进入面板。
 2. 首次使用点「一键安装」：会在本机准备 Python 环境、引擎源码与权重（约 8 GB 磁盘，另需预留显存）。环境根目录默认在数据目录下的 `env/`，可在配置 `envRoot` 改成别的绝对路径。
+   - **分步安装**：RVC · Applio 的 6 步（Python 环境 / Applio 源码 / 依赖 / FFmpeg / 预训练文件 / 人声分离模型）在「环境与安装」里各自有「安装 / 重试 / 重装」按钮，可只装缺失的步骤；依赖步骤会校验 Python 环境与 Applio 是否已就绪。
+   - **本机已有文件复用**：展开「已有文件？指定本机路径，不重复下载」，可分别指定本机 Applio 源码目录或 zip、预训练文件目录、人声分离模型目录或 `.ckpt`；安装时按文件名 + sha256 校验后直接复制，不重复下载（不写入配置）。
+   - **进度与恢复**：进度条按步骤权重 + 当前文件进度推进，显示当前文件/已下载字节/速度；进度落盘 `install.json`，刷新面板或切走再回来会自动恢复轮询（兼容旧版只有日志的 `install.json`）。
+   - **安装位置**：Python / Applio / 模型都在扩展数据目录 `extension-data/song-cover/env`（或 `envRoot`），由翻唱扩展自己管理，不显示在宿主「功能包」页（宿主功能包页只管宿主共享 npm 包/自管运行时，如 FFmpeg）。
 3. 搜歌需要登录网易云：在面板「音源」填入 `MUSIC_U` Cookie（`secret` 字段，只在本机保存、不回显，也不进清单默认值）。
 4. 音色模型在面板「音色」导入：RVC 用 `.pth`（可带 `.index`）或含它们的 zip；DDSP-SVC 用 `.pt` + `.yaml`（建议打成一个 zip 一起导入，单独传 `.yaml` 会被当成人声分离模型收走）；so-vits-svc 已归档，需把 `G_*.pth` 与 `config.json` 手动放到 `<环境根>/sovits/logs/44k/`。人声分离模型 `.ckpt` / `.onnx` / `.yaml` 会落到数据目录的 `separator-models/`。
 5. SVC 引擎需自带模型并手动部署：DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，面板按钮「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。
@@ -69,7 +73,7 @@
 本扩展**不内置任何音色权重**：模型体积大，声音还涉及授权，所以只提供获取指引与导入入口，不随包分发任何音色模型。
 
 - **自己训练（推荐，最稳）**：
-  - RVC：可在面板「训练音色」卡片用 RVC · Applio 直接训练（见下节「训练自己的音色」），也可用 Applio 或 RVC-WebUI 自带的训练页，准备 10–30 分钟干净人声（自己或已获授权的声音），产出 `.pth` + 可选 `.index`，再回到面板导入；本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集）。
+  - RVC：可在面板「训练音色」卡片点「打开 Applio 界面」用 Applio 自带训练页（见下节），也可用 RVC-WebUI 自带的训练页，准备 10–30 分钟干净人声（自己或已获授权的声音），产出 `.pth` + 可选 `.index`，再回到面板导入；本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集）。
   - DDSP-SVC 6.3：用官方训练脚本产出 `.pt` + `.yaml`（建议打成一个 zip 导入）。
   - so-vits-svc 已归档，仅兼容自有模型。
 - **社区共享模型**：可在 Hugging Face 搜索（`https://huggingface.co/models?search=rvc`、`https://huggingface.co/models?search=so-vits-svc`、`https://huggingface.co/models?search=ddsp-svc`），或到 GitHub 官方仓库/发布页（Applio、RVC-WebUI、DDSP-SVC、so-vits-svc）查看；**只下载许可证允许且你已获得授权的声音模型**。
@@ -90,20 +94,27 @@
 - `pipeline.importModels` 按当前引擎的上述目录落位（RVC-WebUI 的 `.index` 移到 `indices/`），`pipeline.voices()` / `status().voices` 随即列出；`pipeline.deleteVoice(id, backend?)` 第二参可为后端 id 或旧的 `'svc'`/`'rvc'`，删除该 id 对应文件（RVC-WebUI 连同 `indices/` 里的 `.index`；DDSP-SVC 清掉该 id 目录；so-vits 只删 `G_*.pth` 不碰 `config.json`）。
 - 面板删除任意分组的音色时，`actions-v5` 先在全部引擎音色里按 id 找到对应后端再删，不依赖当前配置的引擎。
 
-## 训练自己的音色（RVC · Applio）
+## 训练自己的音色（改走引擎自带界面）
 
-面板「训练音色」卡片（`#trainCard`，`data-panel="train"`）支持用本机已一键安装的 **RVC · Applio**（固定 commit `c817f1f8…`）训练新音色；全程在本机进行，不上传音频。**只支持 RVC · Applio**：DDSP-SVC 6.3 与 RVC-WebUI 暂不支持面板训练，请用它们自带的训练页/官方脚本训练后，把 `.pt/.yaml` 或 `.pth/.index` 导入本面板（so-vits-svc 已归档不支持训练）。
+面板「训练音色」卡片（`#trainCard`，`data-panel="train"`）**不再内置训练流程**：训练用引擎自带的图形界面完成，训练好后把模型文件导入「音色」即可。**只支持 RVC · Applio** 从面板快捷打开界面；其它后端请用其自带界面/脚本训练后导入（DDSP-SVC 6.3 产出 `.pt + .yaml` 打 zip 导入；RVC-WebUI 用自带训练页；so-vits-svc 已归档，用自带脚本后放 `sovits/logs/44k/`）。
 
-- **入口与流程**：先在引擎区把引擎切到「RVC · Applio」并保存设置 → 在「训练音色」卡片填新音色名、本机人声目录（或选 zip）、采样率/轮数/批大小/省显存 → 勾选授权确认 → 点「开始训练」（会先跑 `train-preflight` 检查环境，再二次确认）。训练在后台执行，面板每 2 秒轮询进度（五步：准备数据集 → 切片预处理 → 提取音高与特征 → 训练模型 → 生成索引并入音色库）；完成后音色自动出现在「RVC 音色」列表，可直接试唱/点歌。
-- **合规硬门**：只训练你有权使用的声音（自己或已获明确授权）；不得用于冒充他人或违法用途。面板有醒目提示与勾选框，服务端也强制要求 `consent: true` 才会开始训练。
-- **数据集要求**：推荐本机绝对目录（也支持可选 zip：≤100 MB、条目 ≤500、解压后 ≤1 GB，只取 `.wav/.mp3/.flac/.ogg`，拒绝路径穿越与 `__MACOSX`）。支持 `.wav/.mp3/.flac/.ogg`，10–30 分钟干净人声（无伴奏、无混响、无背景音乐）；有效总时长少于 1 分钟会被拒绝，不足 10 分钟会给出警告。无论目录还是 zip，都会扁平复制到任务沙箱（不把用户目录直接交给 Applio，避免非整数子目录被静默跳过），不跟随符号链接；文件数 ≤1000、单文件 ≤500 MB、总大小 ≤2 GB。
-- **参数与耗时/显存**：采样率 v1 固定 **40000 Hz**；`epochs` 20..1000（默认 200）；`batchSize` 1..16（默认 4）；`lowVram` 勾选后传 `--checkpointing`；其余固定为 Applio 推荐值（rmvpe / contentvec / Automatic 切片 3.0/0.3 / post 归一化 / HiFi-GAN / include-mutes 2 / index Auto）。RTX 4060 Laptop 8GB 约 5.6 GB 可用显存：10 分钟数据约 1–2 小时，30 分钟数据约 3–6 小时；显存不够时把批大小降到 2 并勾选省显存模式。训练期间请勿关机/睡眠，同一时间只跑一个训练任务。磁盘可用空间至少留 5 GB（不足 5 GB 会拒绝；不足 10 GB 会给出警告）。
-- **依赖补齐（幂等）**：一键安装已随包补齐训练所需的 `scikit-learn>=1.5` 与 40k 训练预训练 `f0G40k.pth`、`f0D40k.pth`（sha256 校验，安装步骤仍为 6 步）。老环境只需重跑一次「一键安装」，已装好的文件/包会跳过；preflight 发现缺件会提示「请先点『一键安装』补齐训练依赖（已装好的会跳过）」。
-- **取消 / 清理 / 崩溃恢复**：训练中可点「取消训练」，会杀掉整棵进程树（Windows `taskkill /PID <pid> /T /F`，POSIX 进程组 kill），不向音色目录写半成品。成功、失败、取消默认清理任务 work 目录（保留 `<dataDir>/train/<jobId>.log` 与 `train.json` 的最近 80 行 `logTail`）；既有配置 `keepWork === true` 时保留 work 便于排错。宿主重启后 `status()` 会读取 `train.json`：进程已不在则标为失败并清理 work，进程仍在则保持运行中并可取消。
-- **同名保护**：目标 `<环境根>/models/<id>.pth` 或 `<id>.index` 已存在时拒绝开始并提示换名或先删除，不覆盖已有音色。
-- **产物与失败判定**：Applio 的 `core.py` 失败时仍可能退出码 0，所以成功判定为「退出码 0 + 无失败标记 + 磁盘产物」三合一；产物 `<id>_<epoch>e_<step>s.pth`（>1 MB 且 PK/0x80 头）与 `<id>.index` 原子复制为 `<环境根>/models/<id>.pth` + `<id>.index`。索引缺失会先兜底跑 `core.py index`，仍缺失时仍交付 `.pth` 并给出「索引未生成」警告。常见报错会翻成中文人话（显存不够、缺 scikit-learn、预训练未下齐、数据太少、权限/杀毒、超时等）。
-- **接口**：复用 `voices` 动作的 `op` 分支：`train-preflight` / `train-start` / `train-poll` / `train-cancel`（不新增第 10 个 action，`plugin.json` 9 actions / 19 config 键不变）；`status({ bootstrap: true })` 追加 `train` 字段。状态落盘 `<dataDir>/train.json`，日志 `<dataDir>/train/<jobId>.log`，任务沙箱 `<dataDir>/train/work/<jobId>/`。
-- **代码与测试**：`lib/train.mjs`（校验/命令/状态机/取消/产物落位）与 `test/train.mjs`（T1–T11 离线 mock，不跑真实 GPU 训练、不联网）。
+- **打开 Applio 界面**：当前引擎为 RVC · Applio 时点「打开 Applio 界面」（`#btn-open-ui`，`data-role="open-ui"`）：面板调 `install` 动作 `{ ui: true }`，后台运行 `openApplioUi`（`lib/engines/rvc-applio.mjs`），首次会补装界面依赖 `gradio==6.20.0` + `pypresence==4.6.2`（与引擎依赖同源镜像策略），再用空闲端口启动 `python app.py --port <port> --server-name 127.0.0.1`，就绪后跳转 `http://127.0.0.1:<port>`；状态落盘 `<dataDir>/ui.json`，面板用 `{ uiPoll: true }` 轮询。「复制界面地址」（`#btn-copy-ui`，`data-role="copy-ui"`）复制已启动的地址。
+- **合规硬门**：只训练你有权使用的声音（自己或已获明确授权）；不得用于冒充他人或违法用途。面板有醒目提示。
+- **后端保留**：`lib/train.mjs`（数据集校验/扁平复制、`buildCommands`、`preflight`、状态机/取消/产物落位）与 `voices` 动作的 `train-preflight` / `train-start` / `train-poll` / `train-cancel` 分支保留不动（供既有接口/自动化调用），只是面板不再暴露训练表单；`test/train.mjs` 覆盖其离线 mock 行为。
+- **依赖与预训练**：一键安装已随包补齐训练所需的 `scikit-learn>=1.5` 与 40k 训练预训练 `f0G40k.pth`、`f0D40k.pth`（sha256 校验，安装步骤仍为 6 步）；Applio 自带界面训练同样需要它们。
+- **参数与耗时参考**：采样率 40000 Hz；`epochs` 20..1000；`batchSize` 1..16；`lowVram` 传 `--checkpointing`。RTX 4060 Laptop 8GB 上 10 分钟数据约 1–2 小时，30 分钟数据约 3–6 小时；训练期间请勿关机/睡眠，同一时间只跑一个训练任务。数据集要求 10–30 分钟干净人声（`.wav/.mp3/.flac/.ogg`）。
+- **产物与失败判定**（后端 `lib/train.mjs`）：Applio `core.py` 失败时仍可能退出码 0，所以成功判定为「退出码 0 + 无失败标记 + 磁盘产物」三合一；产物原子复制为 `<环境根>/models/<id>.pth` + `<id>.index`，同名不覆盖。
+
+## 分步安装 / 本机文件复用 / 进度恢复 / 标签页（S13）
+
+- **标签页**：面板分为 6 个标签页（环境与安装 / 音色 / 训练 / 声音 / 音源 / 试唱），默认停在「环境与安装」；不做本机存储记忆（不用 `localStorage`），外观仍只跟随宿主主题。
+- **分步安装**：`install` 动作支持 `{ confirm: true, step }`（`step` 为 `INSTALL_STEP_KEYS` 之一：`python` / `applio` / `deps` / `ffmpeg` / `prereqs` / `separator`）；`rvc-applio.install` 支持 `opts.only`，只跑所选步骤并做前置校验（依赖需 Python 环境 + Applio；预训练需 Applio；分离模型需 Python 环境）。面板 6 步清单各自带「安装 / 重试 / 重装」按钮。
+- **结构化进度与恢复**：`install` 动作支持 `opts.onState` 回调，把 `{ plan, current, percent, detail }`（`detail` 含 `label/doneBytes/totalBytes/percent/speedBps`）合并写入 `install.json`；面板 `renderInstall` 显示大号百分比、当前文件/字节/速度与 6 步状态，并在 `boot()` 与 `visibilitychange` 回到前台时恢复轮询；兼容旧格式 `install.json`（只有 `steps` 日志时按步数 ×10 兜底）。
+- **本机已有文件复用**：`install` 动作支持 `{ confirm: true, local: { applio, prereqs, separator } }`（绝对路径，空串丢弃、上限 1024 字），`rvc-applio.install` 支持 `opts.local`：Applio 源码目录或 zip、预训练文件目录（最多 3 层递归按同名找 + sha256 校验）、分离模型目录（含 1 层子目录）或 `.ckpt`，命中且校验通过则直接复制并跳过下载，否则回退下载；面板提供折叠区 `#localFiles`（`#local-applio` / `#local-prereqs` / `#local-separator`）。
+- **音色导入本机路径**：`voices` 动作 `op: 'import'` 新增 `{ path }`（绝对路径、≤300 MB、非空），面板音色区新增 `#voice-path`；未选文件时用路径导入，两者都空则提示。
+- **训练改走引擎自带界面**：`page.html` 的训练卡只保留提示 +「打开 Applio 界面」（`data-role="open-ui"`）+「复制界面地址」（`data-role="copy-ui"`）；`rvc-applio.mjs` 命名导出 `openApplioUi(root, cfg, opts)`（首次补装 `gradio`，空闲端口启动 `app.py`，轮询就绪）；`actions-v5` 的 `install` 动作支持 `{ ui: true }`（后台启动并写 `ui.json`）与 `{ uiPoll: true }`（读 `ui.json`）。
+- **安装位置**：`pipeline.status()` 新增 `envRoot`（环境根绝对路径），面板 `#envRootHint` 显式显示「安装位置：…（由翻唱扩展管理，不显示在宿主「功能包」页）」。
+- **代码与测试**：`lib/engines/rvc-applio.mjs`、`actions-v5.mjs`、`page.html`、`test/ui-s13.mjs`（T1–T12 离线 mock）；`test/train.mjs` 的 T9 同步为新训练卡断言。
 
 ## 语音模型复用说明
 
@@ -127,9 +138,9 @@
 ```
 plugin.json              # 清单：scopes ['state:read','message:write','mood:write','agent:write']、config（含 enabled）、ui（nav/page/runtime/entry/actions/commands）
 server.mjs               # stdio MCP：song_cover / song_status / voice_convert
-actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支；把宿主 env 传进 pipeline 与 install；删除音色按 voicesOf() 后端定位
-page.html                # 浅色卡片面板（只跟随宿主主题 / SVC 双引擎字段显隐 / 引擎预设 / 音色模型指引与复制来源 / 动态导入格式 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关 / 训练音色卡片）
-lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07/S08/S09/S10/S11/S12 追加）
+actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支；把宿主 env 传进 pipeline 与 install；install 支持分步/本机文件/ui/uiPoll 与 install.json·ui.json；voices import 支持本机路径；删除音色按 voicesOf() 后端定位
+page.html                # 浅色卡片六标签页面板（只跟随宿主主题 / 分步安装与进度恢复 / 本机文件复用 / 音色模型指引与复制来源 / 动态导入格式 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关 / 训练改走 Applio 自带界面）
+lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07–S13 追加）
 lib/sing-command.mjs     # /sing 参数解析 parseSingCommand、会话目标 chatIdFromMsg
 lib/hoststate.mjs        # 宿主状态与接口：读 /v1/state 的 fetchTargets、调心情 nudgeMood、文本生成 llmText
 lib/feedback.mjs         # 失败提示 prompt 与清洗 failPrompt / cleanFailLine
@@ -159,7 +170,8 @@ test/commands.mjs        # S08：/sing 指令、enabled 开关、试唱目标、
 test/feedback.mjs        # S09：心情与失败话术测试
 test/ui-s10.mjs          # S10：只跟随宿主 / 面板新布局 / SVC 双引擎 / 共享 FFmpeg 解析与接入测试
 test/model-guide.mjs     # S11：音色模型获取指引 / 引擎预设 / 动态导入格式 / 四引擎导入-列表-删除目录一致性测试（T1–T10）
-test/train.mjs           # S12：RVC·Applio 面板训练测试（T1–T11，离线 mock）
+test/train.mjs           # S12：RVC·Applio 面板训练测试（T1–T11，离线 mock；T9 已按 S13 新训练卡同步）
+test/ui-s13.mjs          # S13：分步安装 / 本机文件复用 / 结构化进度与恢复 / 标签页界面 / 训练改走引擎界面测试（T1–T12，离线 mock）
 ```
 
 ## 许可

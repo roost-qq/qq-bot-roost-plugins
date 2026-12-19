@@ -13,7 +13,8 @@
  * 拿到数据才返回给 wrap 包成 { ok:true, data }。这样既满足面板，又保持
  * S02 阶段「空环境九动作 ok:false」的既有断言不回归。
  */
-import { join } from 'node:path';
+import { join, basename, isAbsolute } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { atomicJson, ensureDir } from './lib/store.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
 import { currentConfig, dataDir, ROOT } from './lib/config.mjs';
@@ -21,7 +22,7 @@ import { pathsOf, readJson } from './lib/store.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
 import { createTrainer } from './lib/train.mjs';
-import applio from './lib/engines/rvc-applio.mjs';
+import applio, { INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi } from './lib/engines/rvc-applio.mjs';
 import webui from './lib/engines/rvc-webui.mjs';
 import ddsp from './lib/engines/svc-ddsp.mjs';
 import sovits from './lib/engines/sovits.mjs';
@@ -47,15 +48,18 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   // S12：训练音色（路线 B′：复用 voices 动作的 train-* op；deps.trainDeps 仅测试注入）
   const trainer = createTrainer({ getConfig, dir, env, root, log, deps: deps.trainDeps || {} });
 
+  // S13：引擎表可注入（仅测试）；默认四引擎行为不变
+  const engines = { 'rvc-applio': applio, 'rvc-webui': webui, 'svc-ddsp': ddsp, sovits, ...(deps.engines || {}) };
   const engineOf = (c) => {
-    if (c.engine === 'svc') return c.svcBackend === 'sovits' ? sovits : ddsp;
-    return c.rvcBackend === 'rvc-webui' ? webui : applio;
+    if (c.engine === 'svc') return c.svcBackend === 'sovits' ? engines.sovits : engines['svc-ddsp'];
+    return c.rvcBackend === 'rvc-webui' ? engines['rvc-webui'] : engines['rvc-applio'];
   };
   const envRootOf = (c) => String(c.envRoot || '').trim() || paths.envDir;
   /** 两进程共享：stdio 进程写 state.json，这里只读文件，不碰内存队列。 */
   const diskState = () => readJson(stateFile, null);
   /** 一键安装进度文件：触发端原子写、面板端轮询读，两进程共享同一份。 */
   const installFile = paths.installFile;
+  const uiFile = join(dir, 'ui.json');
   const installState = () => readJson(installFile, null);
   const writeInstall = (patch) => {
     const prev = installState() || {};
@@ -69,9 +73,9 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   const voicesOf = () => {
     const root = envRootOf(getConfig());
     const out = [];
-    for (const eng of [applio, webui, ddsp, sovits]) {
+    for (const eng of [engines['rvc-applio'], engines['rvc-webui'], engines['svc-ddsp'], engines.sovits]) {
       let list = [];
-      try { list = eng.voices(root) || []; } catch { /* 后端目录不存在当空 */ }
+      try { list = eng && typeof eng.voices === 'function' ? eng.voices(root) || [] : []; } catch { /* 后端目录不存在当空 */ }
       for (const v of list) out.push({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) });
     }
     return out;
@@ -142,26 +146,136 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
 
     install: wrap((payload) => {
       // 轮询：只读落盘进度，任何时刻都能应答（面板 2 秒一次，不受 20s 超时影响）。
-      if (payload && payload.poll === true) return installState() || { status: 'idle', steps: [], message: '' };
+      if (payload && payload.poll === true) {
+        return installState() || {
+          status: 'idle', mode: '', step: null, percent: 0, plan: [], steps: [], detail: null, current: null, message: '',
+        };
+      }
+      // S13：Applio 自带界面启动状态轮询
+      if (payload && payload.uiPoll === true) {
+        const u = readJson(uiFile, null);
+        return u && typeof u === 'object' && !Array.isArray(u) ? u : { status: 'idle', url: '', message: '' };
+      }
+      // S13：快捷启动 Applio 自带 WebUI（后台启动 + ui.json 落盘，面板用 uiPoll 轮询）
+      if (payload && payload.ui === true) {
+        const c = getConfig();
+        must(engineOf(c).id === 'rvc-applio', '只有 RVC · Applio 支持从面板快捷打开界面；其它后端请按其官方文档手动启动');
+        ensureDir(paths.dataDir);
+        const prev = readJson(uiFile, null);
+        if (prev && prev.status === 'ready' && prev.url && prev.pid) {
+          let alive = false;
+          try { process.kill(Number(prev.pid), 0); alive = true; } catch { alive = false; }
+          if (alive) return { started: true, status: 'ready', url: prev.url, message: 'Applio 界面已在运行' };
+        }
+        atomicJson(uiFile, { status: 'running', url: '', message: '正在启动 Applio 界面…', startedAt: Date.now() });
+        Promise.resolve()
+          .then(() => openApplioUi(envRootOf(c), c, {
+            env, log, fetchHead: deps.fetch, deps: deps.uiDeps || {},
+            onProgress: (s) => {
+              const cur = readJson(uiFile, {}) || {};
+              atomicJson(uiFile, { ...cur, message: String(s) });
+            },
+          }))
+          .then((r) => {
+            if (r && r.ok) {
+              atomicJson(uiFile, {
+                status: 'ready', ok: true, url: r.url, port: r.port, pid: r.pid,
+                message: r.message || 'Applio 界面已启动', finishedAt: Date.now(),
+              });
+            } else {
+              atomicJson(uiFile, {
+                status: 'error', ok: false, url: '', message: (r && r.message) || 'Applio 界面启动失败', finishedAt: Date.now(),
+              });
+            }
+          })
+          .catch((e) => atomicJson(uiFile, {
+            status: 'error', ok: false, url: '', message: String((e && e.message) || 'Applio 界面启动失败'), finishedAt: Date.now(),
+          }));
+        return { started: true, status: 'running', message: '正在启动 Applio 界面…' };
+      }
       must(payload && payload.confirm === true, '一键安装要下载好几个 GB，确认后才会开始');
       const running = installState();
       if (running && running.status === 'running') return { ...running, started: true, message: '安装已在后台进行中' };
       const c = getConfig();
       ensureDir(paths.dataDir);
-      writeInstall({ status: 'running', steps: [], startedAt: Date.now(), message: '安装已开始，正在后台下载；可稍后刷新页面' });
+      const step = String(payload.step || '').trim();
+      const rawLocal = payload.local && typeof payload.local === 'object' && !Array.isArray(payload.local) ? payload.local : {};
+      const local = {};
+      for (const k of ['applio', 'prereqs', 'separator']) {
+        if (typeof rawLocal[k] === 'string') {
+          const v = rawLocal[k].trim().slice(0, 1024);
+          if (v) local[k] = v;
+        }
+      }
+      const eng = engineOf(c);
+      must(!step || eng.id === 'rvc-applio', '当前引擎不支持分步安装，请用一键安装或准备 SVC 环境');
+      must(!step || INSTALL_STEP_KEYS.includes(step), '未知的安装步骤：' + step);
+      const isApplio = eng.id === 'rvc-applio';
+      const hasLocal = Object.keys(local).length > 0;
+      atomicJson(installFile, {
+        status: 'running', ok: undefined, mode: step ? 'step' : 'all', step: step || null,
+        percent: 0, detail: null, current: null,
+        plan: isApplio
+          ? INSTALL_STEP_KEYS.map((k, i) => ({ key: k, label: INSTALL_STEPS[i], status: step ? (k === step ? 'pending' : 'skipped') : 'pending' }))
+          : [],
+        steps: [], local: hasLocal ? local : null,
+        message: step ? `正在安装：${INSTALL_STEPS[INSTALL_STEP_KEYS.indexOf(step)]}` : '安装已开始，正在后台下载',
+        startedAt: Date.now(), finishedAt: undefined,
+      });
+      const pushStep = (s) => {
+        const cur = installState() || {};
+        const steps = Array.isArray(cur.steps) ? cur.steps : [];
+        atomicJson(installFile, { ...cur, steps: [...steps, String(s)].slice(-80) });
+      };
+      let lastStateAt = 0;
+      const onState = (patch) => {
+        if (!patch || typeof patch !== 'object') return;
+        const cur = installState() || {};
+        const immediate = Boolean(patch.plan) || Boolean(patch.current) || patch.detail === null || Number(patch.percent) >= 100;
+        const nowT = Date.now();
+        if (!immediate && nowT - lastStateAt < 300) return;
+        lastStateAt = nowT;
+        const next = { ...cur };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === undefined) continue;
+          next[k] = k === 'plan' && Array.isArray(v) ? v.map((x) => ({ ...x })) : v;
+        }
+        atomicJson(installFile, next);
+      };
       // 真正下载数 GB 的部分后台跑，不 await——面板请求立刻返回，进度写 install.json。
       Promise.resolve()
-        .then(() => engineOf(c).install(envRootOf(c), c, (s) => {
-          const cur = installState() || {};
-          const steps = Array.isArray(cur.steps) ? cur.steps : [];
-          writeInstall({ steps: [...steps, String(s)].slice(-80) });
-        }, { separatorModelsDir: join(dir, 'separator-models'), env }))
+        .then(() => eng.install(envRootOf(c), c, pushStep, {
+          separatorModelsDir: join(dir, 'separator-models'), env,
+          ...(step ? { only: [step] } : {}),
+          ...(hasLocal ? { local } : {}),
+          onState,
+        }))
         .then((r) => {
-          if (r && r.ok !== false) writeInstall({ status: 'done', ok: true, finishedAt: Date.now(), message: (r && r.message) || '安装完成' });
-          else writeInstall({ status: 'error', ok: false, finishedAt: Date.now(), message: (r && r.message) || '安装没完成，请看日志' });
+          const cur = installState() || {};
+          const ok = Boolean(r && r.ok !== false);
+          atomicJson(installFile, {
+            ...cur,
+            status: ok ? 'done' : 'error',
+            ok,
+            percent: ok ? 100 : (typeof cur.percent === 'number' ? cur.percent : 0),
+            detail: null,
+            current: null,
+            finishedAt: Date.now(),
+            message: ok ? ((r && r.message) || '安装完成') : ((r && r.message) || '安装没完成，请看日志'),
+          });
         })
-        .catch((e) => writeInstall({ status: 'error', ok: false, finishedAt: Date.now(), message: String((e && e.message) || '安装失败') }));
-      return { started: true, message: '安装已开始，进度每 2 秒自动刷新' };
+        .catch((e) => {
+          const cur = installState() || {};
+          atomicJson(installFile, {
+            ...cur,
+            status: 'error', ok: false, detail: null, current: null,
+            finishedAt: Date.now(), message: String((e && e.message) || '安装失败'),
+          });
+        });
+      return {
+        started: true,
+        message: step ? `已开始安装：${INSTALL_STEPS[INSTALL_STEP_KEYS.indexOf(step)]}` : '安装已开始，进度每 2 秒自动刷新',
+      };
     }),
 
     voices: wrap(async (payload) => {
@@ -183,6 +297,20 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         return r;
       }
       if (op === 'import') {
+        // S13：支持本机模型文件绝对路径（不经过 base64，直接读盘导入）
+        if (payload && payload.path) {
+          const p = String(payload.path).trim();
+          must(p, '要给本机模型文件路径');
+          must(isAbsolute(p), '请填写绝对路径');
+          must(existsSync(p) && statSync(p).isFile(), '本机文件不存在或不是文件');
+          const size = statSync(p).size;
+          must(size > 0, '文件内容是空的');
+          must(size <= 300 * 1024 * 1024, '文件太大（超过 300 MB），请放到音色目录后点刷新');
+          const buf = readFileSync(p);
+          const r = pipeline.importModels(basename(p), buf);
+          must(r && r.ok !== false, (r && r.message) || '音色导入失败');
+          return r;
+        }
         must(payload && payload.filename, '要先选一个音色文件');
         const raw = payload.data;
         const buf = typeof raw === 'string' ? Buffer.from(raw, 'base64') : raw;

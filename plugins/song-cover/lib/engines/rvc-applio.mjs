@@ -13,10 +13,13 @@
  * - 超时由调用方（S05）包；这里每个 spawn 有 timeoutMs 兜底防挂死。
  */
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { createHash } from 'node:crypto';
 import {
   existsSync, mkdirSync, readdirSync, writeFileSync, readFileSync, renameSync, rmSync, statSync,
+  cpSync, copyFileSync,
 } from 'node:fs';
-import { join, basename, dirname } from 'node:path';
+import { join, basename, dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { readZip } from '../zip.mjs';
 import { fetchFile } from '../downloader.mjs';
@@ -130,6 +133,62 @@ export const INSTALL_STEPS = [
   '下载 RVC 需要的预训练文件（音高、音色特征、训练预训练）',
   '下载人声分离模型',
 ];
+
+/** S13：六步的稳定 key（与 INSTALL_STEPS 一一对应，供分步安装 only 用）。 */
+export const INSTALL_STEP_KEYS = ['python', 'applio', 'deps', 'ffmpeg', 'prereqs', 'separator'];
+/** S13：各步权重（合计 100），用于结构化 percent 累加。 */
+export const INSTALL_STEP_WEIGHTS = { python: 6, applio: 14, deps: 44, ffmpeg: 2, prereqs: 24, separator: 10 };
+
+/** 文件 sha256（本机已有文件复用时校验；测试可经 deps.verifySha 注入）。 */
+function sha256File(file) {
+  const h = createHash('sha256');
+  h.update(readFileSync(file));
+  return h.digest('hex');
+}
+
+/** 在目录下按文件名找本机已有文件（BFS，最多 maxDepth 层子目录）。 */
+function findLocalFile(dir, name, maxDepth = 3) {
+  const want = String(name || '').toLowerCase();
+  const stack = [{ d: dir, depth: 0 }];
+  while (stack.length) {
+    const cur = stack.shift();
+    let entries;
+    try { entries = readdirSync(cur.d, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      if (e.isFile() && e.name.toLowerCase() === want) return join(cur.d, e.name);
+    }
+    if (cur.depth < maxDepth) {
+      for (const e of entries) {
+        if (e.isDirectory()) stack.push({ d: join(cur.d, e.name), depth: cur.depth + 1 });
+      }
+    }
+  }
+  return '';
+}
+
+/** 本机分离模型路径：单文件按 basename 匹配；目录（含 1 层子目录）按 basename 建索引。 */
+function localSeparatorLookup(localSep) {
+  const out = new Map();
+  if (!localSep) return out;
+  let st = null;
+  try { st = statSync(localSep); } catch { return out; }
+  if (st.isFile()) {
+    out.set(basename(localSep).toLowerCase(), localSep);
+  } else if (st.isDirectory()) {
+    let entries = [];
+    try { entries = readdirSync(localSep, { withFileTypes: true }); } catch { entries = []; }
+    for (const e of entries) {
+      const full = join(localSep, e.name);
+      if (e.isFile()) out.set(e.name.toLowerCase(), full);
+      else if (e.isDirectory()) {
+        let sub = [];
+        try { sub = readdirSync(full, { withFileTypes: true }); } catch { sub = []; }
+        for (const s of sub) if (s.isFile()) out.set(s.name.toLowerCase(), join(full, s.name));
+      }
+    }
+  }
+  return out;
+}
 
 /**
  * 是否用国内镜像（照 aurabot shouldUseCnMirror 迁入）：
@@ -429,6 +488,7 @@ export default {
     const deps = opts.deps || {};
     const runner = deps.run || run;
     const fetchImpl = deps.fetch || fetchFile;
+    const verifySha = typeof deps.verifySha === 'function' ? deps.verifySha : (file, sha) => sha256File(file) === sha;
     const platform = process.platform;
     const win = platform === 'win32';
     const applio = join(root, 'Applio');
@@ -438,25 +498,83 @@ export default {
     const startedAll = Date.now();
     const cacheDir = join(root, 'uv-cache');
     const lastPct = new Map();
+    const local = opts.local && typeof opts.local === 'object' && !Array.isArray(opts.local) ? opts.local : {};
 
-    /** 下载进度：百分比每 10% 一行 + 实时速度（人话短行，不灌原始日志）。 */
-    const progressOf = (label) => {
+    // S13：分步安装（only）与结构化进度（onState）
+    const only = Array.isArray(opts.only) && opts.only.length ? opts.only.map(String) : null;
+    if (only) {
+      const bad = only.find((k) => !INSTALL_STEP_KEYS.includes(k));
+      if (bad) return { ok: false, message: '未知的安装步骤：' + bad };
+    }
+    const emitState = (patch) => { try { opts.onState?.(patch); } catch { /* 状态回调失败不影响安装 */ } };
+    const plan = INSTALL_STEP_KEYS.map((k, i) => ({ key: k, label: INSTALL_STEPS[i], status: 'pending' }));
+    let currentKey = null;
+    let stepFraction = 0;
+    const baseWeight = () => plan.reduce((sum, it, i) => (
+      it.status === 'done' || it.status === 'skipped' ? sum + (INSTALL_STEP_WEIGHTS[INSTALL_STEP_KEYS[i]] || 0) : sum
+    ), 0);
+    const computePercent = () => {
+      const w = currentKey ? (INSTALL_STEP_WEIGHTS[currentKey] || 0) : 0;
+      const p = baseWeight() + w * Math.max(0, Math.min(1, stepFraction));
+      return Math.max(0, Math.min(100, Math.round(p * 10) / 10));
+    };
+    const setStep = (key, status) => {
+      const it = plan.find((x) => x.key === key);
+      if (it) it.status = status;
+      if (status === 'running') { currentKey = key; stepFraction = 0; } else if (currentKey === key) { currentKey = null; stepFraction = 0; }
+      const patch = {
+        plan: plan.map((x) => ({ ...x })),
+        current: status === 'running' ? { key, label: it ? it.label : key } : null,
+        percent: computePercent(),
+      };
+      if (status !== 'running') patch.detail = null;
+      emitState(patch);
+    };
+    const emitDetail = (detail, fraction) => {
+      stepFraction = Math.max(0, Math.min(1, Number(fraction) || 0));
+      emitState({ detail, percent: computePercent() });
+    };
+
+    /** 下载进度：百分比每 10% 一行 + 实时速度（人话短行）；同时发结构化 detail（250ms/≥1%/100% 节流）。 */
+    const progressOf = (label, fileIndex = 0, fileCount = 1) => {
       let lastAt = 0;
       let lastDone = 0;
+      let lastEmitAt = 0;
+      let lastEmitPct = -1;
       return (done, total) => {
         const d = Math.max(0, Number(done) || 0);
         const t = Math.max(0, Number(total) || 0);
         const nowT = Date.now();
-        const speed = lastAt ? Math.max(0, d - lastDone) / Math.max(0.001, (nowT - lastAt) / 1000) / (1024 * 1024) : 0;
+        const speedBps = lastAt ? Math.max(0, d - lastDone) / Math.max(0.001, (nowT - lastAt) / 1000) : 0;
+        const speed = speedBps / (1024 * 1024);
         lastAt = nowT;
         lastDone = d;
         const pct = t > 0 ? Math.floor((d / t) * 100) : 0;
+        if (nowT - lastEmitAt >= 250 || pct - lastEmitPct >= 1 || pct >= 100) {
+          lastEmitAt = nowT;
+          lastEmitPct = pct;
+          const detailLabel = fileCount > 1 ? `${fileIndex + 1}/${fileCount} ${label}` : label;
+          emitDetail({
+            label: detailLabel, doneBytes: d, totalBytes: t, percent: pct, speedBps, indeterminate: false,
+          }, (fileIndex + pct / 100) / fileCount);
+        }
         const bucket = Math.floor(pct / 10) * 10;
         const prev = lastPct.get(label);
         if (prev === bucket && pct < 100) return;
         lastPct.set(label, bucket);
         note(`下载 ${label}：${pct}%（${speed.toFixed(1)} MB/s）`);
       };
+    };
+
+    const runBlock = async (key, fn) => {
+      if (only && !only.includes(key)) { setStep(key, 'skipped'); return null; }
+      step(INSTALL_STEPS[INSTALL_STEP_KEYS.indexOf(key)]);
+      setStep(key, 'running');
+      let res = null;
+      try { res = await fn(); } catch (e) { res = { ok: false, message: `安装中断：${explainInstallError(e && e.message)}` }; }
+      if (res && res.ok === false) { setStep(key, 'error'); return res; }
+      setStep(key, 'done');
+      return null;
     };
 
     try {
@@ -474,166 +592,379 @@ export default {
       let uv = null;
 
       /* 第 1 步：创建 Python 环境 */
-      step(INSTALL_STEPS[0]);
-      try {
-        if (existsSync(py)) {
-          note('Python 环境已经存在，跳过');
-        } else {
-          uv = await findUv(runner, root, platform);
-          if (uv) {
-            await runner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
-            note('Python 环境已建好（uv venv）');
+      const r1 = await runBlock('python', async () => {
+        try {
+          if (existsSync(py)) {
+            note('Python 环境已经存在，跳过');
           } else {
-            const sysPy = await findSystemPython(runner, platform);
-            if (sysPy) {
-              await runner(sysPy.cmd, [...sysPy.prefix, '-m', 'venv', join(root, 'env')], { timeoutMs: 30 * 60_000 });
-              note('Python 环境已建好（venv）');
-            } else {
-              uv = await downloadUv(fetchImpl, root, py, platform, note);
+            uv = await findUv(runner, root, platform);
+            if (uv) {
               await runner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
               note('Python 环境已建好（uv venv）');
+            } else {
+              const sysPy = await findSystemPython(runner, platform);
+              if (sysPy) {
+                await runner(sysPy.cmd, [...sysPy.prefix, '-m', 'venv', join(root, 'env')], { timeoutMs: 30 * 60_000 });
+                note('Python 环境已建好（venv）');
+              } else {
+                uv = await downloadUv(fetchImpl, root, py, platform, note);
+                await runner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
+                note('Python 环境已建好（uv venv）');
+              }
             }
           }
+        } catch (e) {
+          const why = explainInstallError(e && e.message);
+          note(`创建 Python 环境失败：${why}`);
+          return { ok: false, message: `创建 Python 环境失败：${why}` };
         }
-      } catch (e) {
-        const why = explainInstallError(e && e.message);
-        note(`创建 Python 环境失败：${why}`);
-        return { ok: false, message: `创建 Python 环境失败：${why}` };
-      }
+        return null;
+      });
+      if (r1) return r1;
 
-      /* 第 2 步：下载并解压 Applio 固定 commit */
-      step(INSTALL_STEPS[1]);
-      try {
-        if (existsSync(join(applio, 'core.py'))) {
-          note('Applio 源码已经存在，跳过');
-        } else {
+      /* 第 2 步：下载并解压 Applio 固定 commit（或复用本机源码目录 / zip） */
+      const r2 = await runBlock('applio', async () => {
+        try {
+          if (existsSync(join(applio, 'core.py'))) {
+            note('Applio 源码已经存在，跳过');
+            return null;
+          }
           const downloads = join(root, 'downloads');
           mkdirSync(downloads, { recursive: true });
           const zip = join(downloads, 'applio.zip');
-          const tmp = join(downloads, 'applio-src');
-          try {
-            await fetchImpl(zip, APPLIO_ZIP_URLS, { python: py, onProgress: progressOf('Applio'), timeoutMs: 30 * 60_000 });
-          } catch (e) {
-            return { ok: false, message: `下载 Applio 源码失败：${explainInstallError(e && e.message)}` };
+          const tmpDir = join(downloads, 'applio-src');
+          let localZip = '';
+          let copiedLocal = false;
+          const localApplio = typeof local.applio === 'string' ? local.applio.trim() : '';
+          if (localApplio && existsSync(localApplio)) {
+            let st = null;
+            try { st = statSync(localApplio); } catch { st = null; }
+            if (st && st.isDirectory() && existsSync(join(localApplio, 'core.py'))) {
+              if (resolve(localApplio) !== resolve(applio)) {
+                try {
+                  cpSync(localApplio, applio, { recursive: true });
+                } catch (e) {
+                  return { ok: false, message: `从本机复制 Applio 源码失败：${explainInstallError(e && e.message)}` };
+                }
+                note('已从本机复制 Applio 源码');
+              }
+              copiedLocal = true;
+            } else if (st && st.isFile() && localApplio.toLowerCase().endsWith('.zip')) {
+              localZip = localApplio;
+            }
           }
-          rmSync(tmp, { recursive: true, force: true });
-          mkdirSync(tmp, { recursive: true });
+          if (copiedLocal && existsSync(join(applio, 'core.py'))) return null;
+          let zipPath = zip;
+          if (localZip) {
+            zipPath = localZip;
+            note(`使用本机 Applio 压缩包：${basename(localZip)}`);
+          } else {
+            try {
+              await fetchImpl(zip, APPLIO_ZIP_URLS, { python: py, onProgress: progressOf('Applio'), timeoutMs: 30 * 60_000 });
+            } catch (e) {
+              return { ok: false, message: `下载 Applio 源码失败：${explainInstallError(e && e.message)}` };
+            }
+          }
+          rmSync(tmpDir, { recursive: true, force: true });
+          mkdirSync(tmpDir, { recursive: true });
           try {
-            await runner(py, ['-m', 'zipfile', '-e', zip, tmp], { timeoutMs: 10 * 60_000 });
+            await runner(py, ['-m', 'zipfile', '-e', zipPath, tmpDir], { timeoutMs: 10 * 60_000 });
           } catch (e) {
-            rmSync(tmp, { recursive: true, force: true });
+            rmSync(tmpDir, { recursive: true, force: true });
             // 坏包直接失败，不在坏 zip 上重试真下载
             return { ok: false, message: `下载或解压 Applio 失败：${explainInstallError(e && e.message)}` };
           }
           let inner = '';
-          try { inner = readdirSync(tmp).find((n) => existsSync(join(tmp, n, 'core.py'))) || ''; } catch { inner = ''; }
+          try { inner = readdirSync(tmpDir).find((n) => existsSync(join(tmpDir, n, 'core.py'))) || ''; } catch { inner = ''; }
           if (!inner) {
-            rmSync(tmp, { recursive: true, force: true });
+            rmSync(tmpDir, { recursive: true, force: true });
             return { ok: false, message: '下载或解压 Applio 失败：压缩包里找不到 core.py，请稍后重试' };
           }
           rmSync(applio, { recursive: true, force: true });
-          renameSync(join(tmp, inner), applio);
-          rmSync(downloads, { recursive: true, force: true });
-          note('Applio 源码解压好了');
+          renameSync(join(tmpDir, inner), applio);
+          if (localZip) rmSync(tmpDir, { recursive: true, force: true });
+          else rmSync(downloads, { recursive: true, force: true });
+          note(localZip ? '已从本机压缩包解压 Applio 源码' : 'Applio 源码解压好了');
+          return null;
+        } catch (e) {
+          return { ok: false, message: `下载或解压 Applio 失败：${explainInstallError(e && e.message)}` };
         }
-      } catch (e) {
-        return { ok: false, message: `下载或解压 Applio 失败：${explainInstallError(e && e.message)}` };
-      }
+      });
+      if (r2) return r2;
 
       /* 第 3 步：安装依赖（torch / RVC / audio-separator / imageio-ffmpeg） */
-      step(INSTALL_STEPS[2]);
-      try {
-        if (cn) note(c.pypiMirror === 'cn' ? '用国内镜像下载依赖' : '官方源连得慢，自动改用国内镜像下载依赖');
-        else note('用官方源下载依赖');
-        if (!uv) uv = await findUv(runner, root, platform);
-        const reqPath = join(applio, 'requirements-engine.txt');
-        const args = pipInstallArgs({ cn, platform, python: py, requirementsPath: reqPath, useUv: Boolean(uv) });
-        const watchDir = uv ? cacheDir : (win ? join(root, 'env', 'Lib', 'site-packages') : join(root, 'env', 'lib'));
-        const started = Date.now();
-        let lastAt = Date.now();
-        let baseBytes = dirSizeOf(watchDir);
-        let lastBytes = baseBytes;
-        let emitted = false;
-        const timer = setInterval(() => {
-          try {
-            const bytes = dirSizeOf(watchDir);
-            const nowT = Date.now();
-            const dt = Math.max(0.001, (nowT - lastAt) / 1000);
-            const delta = Math.max(0, bytes - lastBytes);
-            const speed = delta / dt / (1024 * 1024);
-            lastAt = nowT;
-            lastBytes = bytes;
-            if (delta > 0) {
-              emitted = true;
-              note(`下载依赖：已下载 ${(Math.max(0, bytes - baseBytes) / (1024 * 1024)).toFixed(1)} MB（${speed.toFixed(1)} MB/s）`);
-            }
-          } catch { /* 统计失败不影响安装 */ }
-        }, 1000);
-        timer.unref?.();
+      const r3 = await runBlock('deps', async () => {
+        if (only && (!existsSync(py) || !existsSync(join(applio, 'core.py')))) {
+          return { ok: false, message: '请先安装「创建 Python 环境」和「下载 Applio」后再安装依赖' };
+        }
         try {
-          if (uv) await runner(uv, args, { cwd: applio, env: uvEnv, timeoutMs: 120 * 60_000 });
-          else await runner(py, args, { cwd: applio, timeoutMs: 120 * 60_000 });
-        } finally {
-          clearInterval(timer);
+          if (cn) note(c.pypiMirror === 'cn' ? '用国内镜像下载依赖' : '官方源连得慢，自动改用国内镜像下载依赖');
+          else note('用官方源下载依赖');
+          if (!uv) uv = await findUv(runner, root, platform);
+          const reqPath = join(applio, 'requirements-engine.txt');
+          const args = pipInstallArgs({ cn, platform, python: py, requirementsPath: reqPath, useUv: Boolean(uv) });
+          const watchDir = uv ? cacheDir : (win ? join(root, 'env', 'Lib', 'site-packages') : join(root, 'env', 'lib'));
+          const started = Date.now();
+          let lastAt = Date.now();
+          const baseBytes = dirSizeOf(watchDir);
+          let lastBytes = baseBytes;
+          let emitted = false;
+          let detailSent = false;
+          const weightDeps = INSTALL_STEP_WEIGHTS.deps || 0;
+          const basePercent = baseWeight();
+          const timer = setInterval(() => {
+            try {
+              const bytes = dirSizeOf(watchDir);
+              const nowT = Date.now();
+              const dt = Math.max(0.001, (nowT - lastAt) / 1000);
+              const delta = Math.max(0, bytes - lastBytes);
+              const speedBps = delta / dt;
+              const speed = speedBps / (1024 * 1024);
+              lastAt = nowT;
+              lastBytes = bytes;
+              if (delta > 0) {
+                emitted = true;
+                const downloadedBytes = Math.max(0, bytes - baseBytes);
+                note(`下载依赖：已下载 ${(downloadedBytes / (1024 * 1024)).toFixed(1)} MB（${speed.toFixed(1)} MB/s）`);
+                const depsPct = Math.min(85, (downloadedBytes / (2048 * 1024 * 1024)) * 100);
+                detailSent = true;
+                stepFraction = Math.max(0, Math.min(1, depsPct / 100));
+                emitState({
+                  detail: { label: '依赖包', doneBytes: downloadedBytes, totalBytes: 0, percent: depsPct, speedBps, indeterminate: false },
+                  percent: basePercent + weightDeps * (depsPct / 100),
+                });
+              }
+            } catch { /* 统计失败不影响安装 */ }
+          }, 1000);
+          timer.unref?.();
+          try {
+            if (uv) await runner(uv, args, { cwd: applio, env: uvEnv, timeoutMs: 120 * 60_000 });
+            else await runner(py, args, { cwd: applio, timeoutMs: 120 * 60_000 });
+          } finally {
+            clearInterval(timer);
+          }
+          if (!emitted) {
+            const total = Math.max(0, dirSizeOf(watchDir) - baseBytes);
+            const elapsed = Math.max(0.1, (Date.now() - started) / 1000);
+            note(`下载依赖：已下载 ${(total / (1024 * 1024)).toFixed(1)} MB（${(total / elapsed / (1024 * 1024)).toFixed(1)} MB/s）`);
+          }
+          if (!detailSent) {
+            const total = Math.max(0, dirSizeOf(watchDir) - baseBytes);
+            const elapsed = Math.max(0.1, (Date.now() - started) / 1000);
+            stepFraction = 1;
+            emitState({
+              detail: { label: '依赖包', doneBytes: total, totalBytes: 0, percent: 100, speedBps: total / elapsed, indeterminate: false },
+              percent: basePercent + weightDeps,
+            });
+          }
+          note('推理与训练依赖（含 scikit-learn）已就位');
+        } catch (e) {
+          return { ok: false, message: `安装依赖失败：${explainInstallError(e && e.message)}（详见面板日志）` };
         }
-        if (!emitted) {
-          const total = Math.max(0, dirSizeOf(watchDir) - baseBytes);
-          const elapsed = Math.max(0.1, (Date.now() - started) / 1000);
-          note(`下载依赖：已下载 ${(total / (1024 * 1024)).toFixed(1)} MB（${(total / elapsed / (1024 * 1024)).toFixed(1)} MB/s）`);
-        }
-        note('推理与训练依赖（含 scikit-learn）已就位');
-      } catch (e) {
-        return { ok: false, message: `安装依赖失败：${explainInstallError(e && e.message)}（详见面板日志）` };
-      }
+        return null;
+      });
+      if (r3) return r3;
 
       /* 第 4 步：确认 ffmpeg（不单独失败，缺件由 status()/probe 如实亮红灯） */
-      step(INSTALL_STEPS[3]);
-      try {
-        const ff = resolveFfmpeg(opts?.env || process.env);
-        if (ff.ok) {
-          const src = ff.source === 'shared' ? '宿主功能包' : ff.source === 'path' ? '系统 PATH' : '自定义路径';
-          note('ffmpeg 可用（' + src + '）');
-        } else {
-          note('没检测到 ffmpeg：imageio-ffmpeg 已随依赖安装，也可以把 ffmpeg 加到 PATH 后重试');
-        }
-      } catch { /* 探测失败不单独失败 */ }
-
-      /* 第 5 步：预训练文件（sha256 校验） */
-      step(INSTALL_STEPS[4]);
-      for (const [rel, hfRel, sha] of PREREQS) {
-        const dest = join(applio, rel);
-        const urls = HF_HOSTS.map((h) => `${h}/IAHispano/Applio/resolve/main/Resources/${hfRel}`);
+      const r4 = await runBlock('ffmpeg', async () => {
         try {
-          await fetchImpl(dest, urls, { sha256: sha, python: py, onProgress: progressOf(basename(rel)), timeoutMs: 60 * 60_000 });
-        } catch (e) {
-          note(`预训练文件 ${basename(rel)} 未就绪`);
-          return { ok: false, message: `预训练文件 ${basename(rel)} 下载失败：${explainInstallError(e && e.message)}` };
-        }
-      }
-      note('推理预训练与训练预训练（f0G40k/f0D40k）一并就位');
+          const ff = resolveFfmpeg(opts?.env || process.env);
+          if (ff.ok) {
+            const src = ff.source === 'shared' ? '宿主功能包' : ff.source === 'path' ? '系统 PATH' : '自定义路径';
+            note('ffmpeg 可用（' + src + '）');
+          } else {
+            note('没检测到 ffmpeg：imageio-ffmpeg 已随依赖安装，也可以把 ffmpeg 加到 PATH 后重试');
+          }
+        } catch { /* 探测失败不单独失败 */ }
+        return null;
+      });
+      if (r4) return r4;
 
-      /* 第 6 步：人声分离模型（ckpt + yaml + download_checks.json） */
-      step(INSTALL_STEPS[5]);
-      try {
-        mkdirSync(sepDir, { recursive: true });
-        if (!SEPARATOR_FILES[model]) {
-          note(`没找到内置分离模型 ${model} 的下载表，只补 download_checks.json（模型请手动导入）`);
+      /* 第 5 步：预训练文件（sha256 校验；可复用本机目录同名文件） */
+      const r5 = await runBlock('prereqs', async () => {
+        if (only && !existsSync(join(applio, 'core.py'))) {
+          return { ok: false, message: '请先安装「下载 Applio」后再下载预训练文件' };
         }
-        const files = [...(SEPARATOR_FILES[model] || []), SEPARATOR_LIST];
-        for (const [name, urls, sha] of files) {
-          const dest = join(sepDir, name);
-          await fetchImpl(dest, urls, { sha256: sha || undefined, python: py, onProgress: progressOf(name), timeoutMs: 60 * 60_000 });
+        const localPrereqs = typeof local.prereqs === 'string' ? local.prereqs.trim() : '';
+        let localDir = '';
+        if (localPrereqs && existsSync(localPrereqs)) {
+          try { if (statSync(localPrereqs).isDirectory()) localDir = localPrereqs; } catch { localDir = ''; }
         }
-        note('人声分离模型已就位');
-      } catch (e) {
-        return { ok: false, message: `下载人声分离模型失败：${explainInstallError(e && e.message)}` };
-      }
+        for (let i = 0; i < PREREQS.length; i++) {
+          const [rel, hfRel, sha] = PREREQS[i];
+          const dest = join(applio, rel);
+          const urls = HF_HOSTS.map((h) => `${h}/IAHispano/Applio/resolve/main/Resources/${hfRel}`);
+          let reused = false;
+          if (localDir) {
+            const found = findLocalFile(localDir, basename(rel), 3);
+            if (found) {
+              let okSha = false;
+              try { okSha = Boolean(verifySha(found, sha)); } catch { okSha = false; }
+              if (okSha) {
+                try {
+                  mkdirSync(dirname(dest), { recursive: true });
+                  copyFileSync(found, dest);
+                  note(`使用本机文件 ${basename(rel)}`);
+                  reused = true;
+                } catch { reused = false; }
+              }
+            }
+          }
+          if (reused) continue;
+          try {
+            await fetchImpl(dest, urls, { sha256: sha, python: py, onProgress: progressOf(basename(rel), i, PREREQS.length), timeoutMs: 60 * 60_000 });
+          } catch (e) {
+            note(`预训练文件 ${basename(rel)} 未就绪`);
+            return { ok: false, message: `预训练文件 ${basename(rel)} 下载失败：${explainInstallError(e && e.message)}` };
+          }
+        }
+        emitState({ detail: null });
+        note('推理预训练与训练预训练（f0G40k/f0D40k）一并就位');
+        return null;
+      });
+      if (r5) return r5;
+
+      /* 第 6 步：人声分离模型（ckpt + yaml + download_checks.json；可复用本机目录/文件） */
+      const r6 = await runBlock('separator', async () => {
+        if (only && !existsSync(py)) {
+          return { ok: false, message: '请先安装「创建 Python 环境」后再下载人声分离模型' };
+        }
+        try {
+          mkdirSync(sepDir, { recursive: true });
+          if (!SEPARATOR_FILES[model]) {
+            note(`没找到内置分离模型 ${model} 的下载表，只补 download_checks.json（模型请手动导入）`);
+          }
+          const files = [...(SEPARATOR_FILES[model] || []), SEPARATOR_LIST];
+          const localSep = typeof local.separator === 'string' ? local.separator.trim() : '';
+          const sepMap = localSep && existsSync(localSep) ? localSeparatorLookup(localSep) : new Map();
+          for (let i = 0; i < files.length; i++) {
+            const [name, urls, sha] = files[i];
+            const dest = join(sepDir, name);
+            let reused = false;
+            const found = sepMap.get(String(name).toLowerCase());
+            if (found) {
+              let okSha = true;
+              if (sha) { try { okSha = Boolean(verifySha(found, sha)); } catch { okSha = false; } }
+              if (okSha) {
+                try { copyFileSync(found, dest); note(`使用本机文件 ${name}`); reused = true; } catch { reused = false; }
+              }
+            }
+            if (reused) continue;
+            await fetchImpl(dest, urls, { sha256: sha || undefined, python: py, onProgress: progressOf(name, i, files.length), timeoutMs: 60 * 60_000 });
+          }
+          note('人声分离模型已就位');
+        } catch (e) {
+          return { ok: false, message: `下载人声分离模型失败：${explainInstallError(e && e.message)}` };
+        }
+        return null;
+      });
+      if (r6) return r6;
 
       try { rmSync(cacheDir, { recursive: true, force: true }); } catch { /* 清理缓存失败不影响安装 */ }
       const minutes = Math.max(1, Math.round((Date.now() - startedAll) / 60000));
+      emitState({ plan: plan.map((x) => ({ ...x })), current: null, detail: null, percent: 100 });
       return { ok: true, message: `装好了（用时约 ${minutes} 分钟）；点「检查环境」确认各项绿灯` };
     } catch (e) {
       return { ok: false, message: `安装中断：${explainInstallError(e && e.message)}` };
     }
   },
 };
+
+/** 默认空闲端口（node:net，本机 127.0.0.1 随机端口）。 */
+function defaultPickPort() {
+  return new Promise((resolvePort, reject) => {
+    const srv = createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+      try { srv.close(() => resolvePort(port)); } catch { resolvePort(port); }
+    });
+  });
+}
+
+/** 默认后台启动（detached + unref + ignore stdio），返回 { pid, onExit(cb) }。 */
+function defaultSpawnDetached(cmd, args, o) {
+  const child = spawn(cmd, args, { cwd: o.cwd, env: o.env, detached: true, windowsHide: true, stdio: 'ignore' });
+  child.unref();
+  return {
+    pid: child.pid,
+    onExit(cb) {
+      try { child.on('exit', (code, signal) => cb(code, signal)); } catch { /* 忽略 */ }
+    },
+  };
+}
+
+/**
+ * S13：启动 Applio 自带的 Gradio WebUI（训练/推理界面），供面板「打开 Applio 界面」调用。
+ * 首次会补装界面依赖 gradio + pypresence；全部进程/端口/探针/睡眠经 opts.deps 注入（测试离线 mock）。
+ * @returns {Promise<{ ok:boolean, url?:string, port?:number, pid?:number, message:string }>}
+ */
+export async function openApplioUi(root, cfg, opts = {}) {
+  const c = cfg && typeof cfg === 'object' ? cfg : {};
+  const env = opts.env || process.env;
+  const deps = opts.deps || {};
+  const py = pythonOf(root, env);
+  const applio = join(root, 'Applio');
+  if (!existsSync(py) || !existsSync(join(applio, 'app.py'))) {
+    return { ok: false, message: '还没装好 RVC · Applio，请先点「一键安装」' };
+  }
+  const runner = deps.run || run;
+  const spawnDetached = deps.spawnDetached || defaultSpawnDetached;
+  const fetchProbe = deps.fetchProbe || ((url) => fetch(url, { signal: AbortSignal.timeout(3000) }));
+  const pickPort = deps.pickPort || defaultPickPort;
+  const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const now = deps.now || (() => Date.now());
+  const pollTimeoutMs = Number.isFinite(Number(deps.pollTimeoutMs)) ? Number(deps.pollTimeoutMs) : 120_000;
+  const pollIntervalMs = Number.isFinite(Number(deps.pollIntervalMs)) ? Number(deps.pollIntervalMs) : 1000;
+  const progress = (s) => { try { opts.onProgress?.(String(s)); } catch { /* 忽略 */ } };
+
+  // 探测 gradio / pypresence，缺则首次补装（与引擎依赖同源镜像策略）
+  let hasUiDeps = false;
+  try {
+    await runner(py, ['-c', 'import gradio, pypresence'], { cwd: applio, timeoutMs: 20_000 });
+    hasUiDeps = true;
+  } catch { hasUiDeps = false; }
+  if (!hasUiDeps) {
+    progress('首次启动：正在安装界面依赖（gradio）…');
+    let cn = false;
+    try { cn = await shouldUseCnMirror(c.pypiMirror, opts.fetchHead || fetch); } catch { cn = false; }
+    try {
+      await runner(py, ['-m', 'pip', 'install', 'gradio==6.20.0', 'pypresence==4.6.2', ...(cn ? ['-i', CN_PYPI] : [])], { cwd: applio, timeoutMs: 15 * 60_000 });
+    } catch (e) {
+      return { ok: false, message: '安装界面依赖失败：' + explainInstallError(e && e.message) };
+    }
+  }
+
+  let port = 0;
+  try { port = Number(await pickPort()) || 0; } catch { port = 0; }
+  if (!port) return { ok: false, message: '没有可用端口，无法启动 Applio 界面' };
+  const url = 'http://127.0.0.1:' + port;
+  let exited = false;
+  let child = null;
+  try {
+    child = spawnDetached(py, ['app.py', '--port', String(port), '--server-name', '127.0.0.1'], {
+      cwd: applio,
+      env: { ...env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+    });
+  } catch {
+    return { ok: false, message: 'Applio 界面启动失败（进程已退出），请检查环境或手动运行 python app.py' };
+  }
+  const pid = child && child.pid;
+  try { child?.onExit?.(() => { exited = true; }); } catch { /* 忽略 */ }
+  const startedAt = now();
+  for (;;) {
+    if (exited) return { ok: false, message: 'Applio 界面启动失败（进程已退出），请检查环境或手动运行 python app.py' };
+    try {
+      const res = await fetchProbe(url);
+      if (res && Number(res.status) < 500) {
+        return { ok: true, url, port, pid, message: 'Applio 界面已启动' };
+      }
+    } catch { /* 还没就绪，继续等 */ }
+    if (now() - startedAt >= pollTimeoutMs) {
+      return { ok: false, message: 'Applio 界面启动超时（首次启动较慢，可稍后重试或手动运行 python app.py）' };
+    }
+    await sleep(pollIntervalMs);
+  }
+}
