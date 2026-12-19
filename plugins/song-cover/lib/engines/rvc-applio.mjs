@@ -343,15 +343,28 @@ async function findUv(runner, root, platform = process.platform) {
   return null;
 }
 
-/** 找系统 Python 3（win 依次 py -3 / python / python3，posix python3 / python），--version 2.5s 校验。 */
-async function findSystemPython(runner, platform = process.platform) {
+/** S13 补丁：从 `python --version` 输出解析主/次版本（无法解析返回 null）。 */
+export function parsePythonVersion(text) {
+  const m = String(text || '').match(/Python\s+(\d+)\.(\d+)/i);
+  if (!m) return null;
+  return { major: Number(m[1]), minor: Number(m[2]) };
+}
+
+/** S13 补丁：仅 Python 3.9–3.12 视为受支持（3.13+ 尚无 numpy 等 wheel）。 */
+export function isSupportedPython(text) {
+  const v = parsePythonVersion(text);
+  return Boolean(v && v.major === 3 && v.minor >= 9 && v.minor <= 12);
+}
+
+/** 找受支持的系统 Python（3.9–3.12），--version 2.5s 校验。 */
+export async function findSystemPython(runner, platform = process.platform) {
   const list = platform === 'win32'
-    ? [['py', ['-3']], ['python', []], ['python3', []]]
-    : [['python3', []], ['python', []]];
+    ? [['py', ['-3.12']], ['py', ['-3.11']], ['py', ['-3.10']], ['py', ['-3']], ['python', []], ['python3', []]]
+    : [['python3.12', []], ['python3.11', []], ['python3.10', []], ['python3', []], ['python', []]];
   for (const [cmd, prefix] of list) {
     try {
       const out = await runner(cmd, [...prefix, '--version'], { timeoutMs: 2500 });
-      if (/^Python 3/m.test(String(out || ''))) return { cmd, prefix };
+      if (isSupportedPython(out)) return { cmd, prefix };
     } catch { /* 试下一个 */ }
   }
   return null;
@@ -594,9 +607,24 @@ export default {
       /* 第 1 步：创建 Python 环境 */
       const r1 = await runBlock('python', async () => {
         try {
-          if (existsSync(py)) {
-            note('Python 环境已经存在，跳过');
-          } else {
+          let needCreate = !existsSync(py);
+          if (!needCreate) {
+            let out = '';
+            let probed = false;
+            try {
+              out = await runner(py, ['--version'], { timeoutMs: 5000 });
+              probed = true;
+            } catch { probed = false; }
+            const ver = probed ? parsePythonVersion(out) : null;
+            if (ver && !isSupportedPython(out)) {
+              note(`现有 Python 环境版本不兼容（${ver.major}.${ver.minor}），正在重建为 3.12…`);
+              rmSync(join(root, 'env'), { recursive: true, force: true });
+              needCreate = true;
+            } else {
+              note('Python 环境已经存在，跳过');
+            }
+          }
+          if (needCreate) {
             uv = await findUv(runner, root, platform);
             if (uv) {
               await runner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
