@@ -152,7 +152,7 @@ ul{margin:6px 0 0;padding-left:20px}
 <p class="desc">选引擎并装好环境；RVC · Applio 支持一键安装或分步安装，已有文件可指定本机路径复用。</p>
 <p id="engineMsg" class="message" role="status" aria-live="polite">正在读取引擎状态…</p>
 <div class="grid">
-<div class="field"><label for="cfg-engine">引擎</label><select id="cfg-engine" data-cfg="engine"><option value="rvc">RVC 换声（支持一键安装）</option><option value="svc">SVC 歌声转换（自带模型）</option></select></div>
+<div class="field"><label for="cfg-engine">引擎</label><select id="cfg-engine" data-cfg="engine"><option value="rvc">RVC 换声（支持一键安装）</option><option value="svc">SVC 歌声转换（自带模型）</option><option value="cloud">云端（自定义 HTTP 接口）</option></select></div>
 <div class="field"><label for="cfg-envRoot">环境根目录</label><input id="cfg-envRoot" type="text" data-cfg="envRoot" maxlength="1024" placeholder="留空用数据目录下的 env/"></div>
 <div class="field" id="row-rvcBackend"><label for="cfg-rvcBackend">RVC 后端</label><select id="cfg-rvcBackend" data-cfg="rvcBackend"><option value="applio">Applio</option><option value="rvc-webui">RVC-WebUI</option></select></div>
 <div class="field" id="row-svcBackend"><label for="cfg-svcBackend">SVC 后端</label><select id="cfg-svcBackend" data-cfg="svcBackend"><option value="ddsp">DDSP-SVC 6.3</option><option value="sovits">so-vits-svc</option></select></div>
@@ -165,6 +165,7 @@ ul{margin:6px 0 0;padding-left:20px}
 <option value="rvc-webui">RVC · RVC-WebUI（手动部署）</option>
 <option value="ddsp">SVC · DDSP-SVC 6.3（自带 .pt + .yaml）</option>
 <option value="sovits">SVC · so-vits-svc（归档兼容）</option>
+<option value="cloud">云端 · 自定义 HTTP 接口</option>
 </select>
 </div>
 <p id="engineDesc" class="hint" style="margin-top:10px"></p>
@@ -178,6 +179,17 @@ ul{margin:6px 0 0;padding-left:20px}
 <div class="engine-card-title">SVC 歌声转换（自带模型）</div>
 <p class="hint">DDSP-SVC 6.3 用 .pt + .yaml（建议打成 zip 一起导入），要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署；so-vits-svc 已归档，仅兼容自有模型（G_*.pth + config.json 手动放到 sovits/logs/44k/）。</p>
 </div>
+</div>
+<div id="cloudFields" class="guide" hidden>
+<div class="grid">
+<div class="field wide"><label for="cfg-cloudApiUrl">云端接口地址</label><input id="cfg-cloudApiUrl" type="url" data-cfg="cloudApiUrl" maxlength="2048" autocomplete="off" placeholder="https://example.com/api/cover"></div>
+<div class="field"><label for="cfg-cloudApiKey">云端 API Key（可选）</label><input id="cfg-cloudApiKey" type="password" data-cfg="cloudApiKey" maxlength="4096" autocomplete="off" placeholder="可选，只存本机"></div>
+<div class="field"><label for="cfg-cloudModel">云端模型 / 音色名</label><input id="cfg-cloudModel" type="text" data-cfg="cloudModel" maxlength="120" placeholder="模型 / 音色名"></div>
+<div class="field"><label for="cfg-cloudMode">云端模式</label><select id="cfg-cloudMode" data-cfg="cloudMode"><option value="cover">整首翻唱（推荐，免本地 Python）</option><option value="convert">仅换声（需本地人声分离）</option></select></div>
+</div>
+<p class="hint">接口：POST JSON { task, model, voice, pitch, format, audioBase64 }，返回 { audio: base64 } 或音频二进制；音频会发往你填的接口，请确认有权处理并信任该服务。</p>
+<div class="row" style="margin-top:8px"><button id="btn-cloud-test" type="button" data-role="cloud-test">测试连接</button></div>
+<p id="cloudTestMsg" class="message" role="status" aria-live="polite"></p>
 </div>
 <div id="readyLamps" class="parts" aria-label="环境就绪项"></div>
 <p id="readyHint" class="hint">就绪项按当前引擎后端动态显示；全部亮起即可试唱。</p>
@@ -346,8 +358,8 @@ ul{margin:6px 0 0;padding-left:20px}
   const $ = (id) => document.getElementById(id);
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
-  const SECRET_KEYS = ['neteaseCookie'];
-  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step'];
+  const SECRET_KEYS = ['neteaseCookie', 'cloudApiKey'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
   const ENABLED_KEY = 'enabled';
 
@@ -365,6 +377,7 @@ ul{margin:6px 0 0;padding-left:20px}
   let lastInstallStatus = 'idle';
   let uiUrl = '';
   let uiTimer = null;
+  let cfgDirty = false;
 
   function message(id, text, kind = '') {
     const el = $(id);
@@ -443,8 +456,8 @@ ul{margin:6px 0 0;padding-left:20px}
       sec.hidden = sec.getAttribute('data-panel') !== want;
     }
   }
-  const LAMP_LABELS = { python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
-  const PART_HINTS = { python: 'Python 运行环境', ffmpeg: '音频截取、混音与探测', separator: '人声分离工具', separatorModel: '人声分离模型权重', model: '引擎权重', voice: '已导入音色', engine: '引擎后端', applio: 'Applio 源码', rmvpe: '音高提取模型', contentvec: 'ContentVec 特征', main: '主程序入口', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
+  const LAMP_LABELS = { cloud: '云端接口', python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
+  const PART_HINTS = { cloud: '在「云端接口」填好地址并保存', python: 'Python 运行环境', ffmpeg: '音频截取、混音与探测', separator: '人声分离工具', separatorModel: '人声分离模型权重', model: '引擎权重', voice: '已导入音色', engine: '引擎后端', applio: 'Applio 源码', rmvpe: '音高提取模型', contentvec: 'ContentVec 特征', main: '主程序入口', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
   const STEP_META = [
     { key: 'python', label: 'Python 环境' },
     { key: 'applio', label: 'Applio 源码' },
@@ -457,6 +470,7 @@ ul{margin:6px 0 0;padding-left:20px}
   const ENGINE_DESC = {
     rvc: 'RVC 把原唱人声换成目标音色：Applio 支持面板一键安装（约 8 GB 磁盘 + 预留显存），RVC-WebUI 需按官方 README 手动部署。',
     svc: 'SVC 歌声转换需自带模型（DDSP-SVC 用 .pt + .yaml；so-vits-svc 用 G_*.pth + config.json）。DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。',
+    cloud: '云端引擎（自定义 HTTP 接口）：整首翻唱免本地 Python，只需 FFmpeg；仅换声需本地人声分离。音频会发往你填的接口，请确认有权处理并信任该服务。',
   };
   const VOICE_GROUPS = { rvc: 'RVC 音色', ddsp: 'DDSP-SVC 音色', sovits: 'so-vits-svc 音色' };
   const VOICE_IMPORT = {
@@ -464,6 +478,7 @@ ul{margin:6px 0 0;padding-left:20px}
     'rvc-webui': { accept: '.pth,.index,.zip', hint: '当前引擎 RVC：导入 .pth（可带 .index）或 zip；也可以把文件放到 <环境根>/models/（Applio）或 webui/assets/weights/（RVC-WebUI）', disabled: false },
     ddsp: { accept: '.pt,.yaml,.yml,.zip', hint: '当前引擎 DDSP-SVC：导入 .pt + .yaml（建议打成一个 zip 一起导入）；也可放到 <环境根>/ddsp/voices/<id>/', disabled: false },
     sovits: { accept: '.pth,.json', hint: '当前引擎 so-vits-svc（已归档）：面板不导入，请手动把 G_*.pth 与 config.json 放到 <环境根>/sovits/logs/44k/', disabled: true },
+    cloud: { accept: '.pth,.index,.zip', hint: '云端引擎不需要导入本地音色：请在「云端接口」填模型/音色名', disabled: true },
   };
   const SOURCES_TEXT = [
     '翻唱音色模型来源清单（本扩展不内置任何音色权重；只导入你有权使用的模型）',
@@ -498,7 +513,12 @@ ul{margin:6px 0 0;padding-left:20px}
     const sel = $('cfg-engine');
     return Boolean(sel && sel.value === 'svc');
   }
+  function engineIsCloud() {
+    const sel = $('cfg-engine');
+    return Boolean(sel && sel.value === 'cloud');
+  }
   function engineModeKey() {
+    if (engineIsCloud()) return 'cloud';
     if (engineIsSvc()) {
       const b = $('cfg-svcBackend');
       return b && b.value === 'sovits' ? 'sovits' : 'ddsp';
@@ -507,28 +527,50 @@ ul{margin:6px 0 0;padding-left:20px}
     return b && b.value === 'rvc-webui' ? 'rvc-webui' : 'rvc-applio';
   }
   function syncEngineUi() {
+    const cloud = engineIsCloud();
     const svc = engineIsSvc();
     const modeKey = engineModeKey();
     const cardRvc = $('engineCardRvc');
     const cardSvc = $('engineCardSvc');
-    if (cardRvc) cardRvc.classList.toggle('on', !svc);
-    if (cardSvc) cardSvc.classList.toggle('on', svc);
+    if (cardRvc) { cardRvc.hidden = cloud; cardRvc.classList.toggle('on', !cloud && !svc); }
+    if (cardSvc) { cardSvc.hidden = cloud; cardSvc.classList.toggle('on', !cloud && svc); }
     for (const id of ['row-rvcBackend', 'row-rvcVoice']) {
       const el = $(id);
-      if (el) el.hidden = svc;
+      if (el) el.hidden = cloud || svc;
     }
     for (const id of ['row-svcBackend', 'row-svcVoice']) {
       const el = $(id);
-      if (el) el.hidden = !svc;
+      if (el) el.hidden = cloud || !svc;
     }
+    const cloudFields = $('cloudFields');
+    if (cloudFields) cloudFields.hidden = !cloud;
     const desc = $('engineDesc');
-    if (desc) desc.textContent = svc ? ENGINE_DESC.svc : ENGINE_DESC.rvc;
+    if (desc) {
+      if (cloud) {
+        const urlEl = $('cfg-cloudApiUrl');
+        const modeEl = $('cfg-cloudMode');
+        const cloudMode = modeEl && modeEl.value === 'convert' ? 'convert' : 'cover';
+        const addrNote = urlEl && urlEl.value.trim() ? '' : '（还没填接口地址）';
+        desc.textContent = cloudMode === 'convert'
+          ? '云端引擎（自定义 HTTP 接口）· 仅换声（convert）：本地分离人声后上传云端换声，仅换声需本地人声分离（本地 Python）；音频会发往你填的接口' + addrNote
+          : '云端引擎（自定义 HTTP 接口）· 整首翻唱（cover，推荐）：整首翻唱免本地 Python，只需 FFmpeg；仅换声需本地人声分离；音频会发往你填的接口' + addrNote;
+      } else {
+        desc.textContent = svc ? ENGINE_DESC.svc : ENGINE_DESC.rvc;
+      }
+    }
+    const envHint = $('envRootHint');
+    if (envHint && cloud) envHint.textContent = '云端模式不需要本地环境（仅换声模式需要本地人声分离）';
     const btn = $('btn-install');
-    if (btn) btn.textContent = svc ? '准备 SVC 环境' : '一键安装';
+    if (btn) {
+      btn.hidden = cloud;
+      btn.textContent = svc ? '准备 SVC 环境' : '一键安装';
+    }
     const stepsEl = $('installSteps');
-    if (stepsEl) stepsEl.hidden = svc || modeKey !== 'rvc-applio';
+    if (stepsEl) stepsEl.hidden = cloud || svc || modeKey !== 'rvc-applio';
+    const localFiles = $('localFiles');
+    if (localFiles) localFiles.hidden = cloud;
     const preset = $('engine-preset');
-    if (preset) preset.value = modeKey;
+    if (preset) preset.value = cloud ? 'cloud' : modeKey;
     const mode = VOICE_IMPORT[modeKey] || VOICE_IMPORT['rvc-applio'];
     const importHint = $('voiceImportHint');
     if (importHint) importHint.textContent = mode.hint;
@@ -540,21 +582,26 @@ ul{margin:6px 0 0;padding-left:20px}
     syncTrainUi();
   }
   function trainEngineOk() {
-    return !engineIsSvc() && engineModeKey() === 'rvc-applio';
+    return !engineIsCloud() && !engineIsSvc() && engineModeKey() === 'rvc-applio';
   }
   function syncTrainUi() {
+    const cloud = engineIsCloud();
     const ok = trainEngineOk();
     const hint = $('trainEngineHint');
     if (hint) {
-      hint.textContent = ok
-        ? '面板快捷打开界面只支持 RVC · Applio；点「打开 Applio 界面」在本机启动，首次会补装 gradio。'
-        : '面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。';
+      hint.textContent = cloud
+        ? '云端引擎请到对应平台/自带界面训练；训练后按平台说明使用。'
+        : ok
+          ? '面板快捷打开界面只支持 RVC · Applio；点「打开 Applio 界面」在本机启动，首次会补装 gradio。'
+          : '面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。';
     }
     const trainHint = $('trainHint');
     if (trainHint) {
-      trainHint.textContent = ok
-        ? 'Applio / RVC-WebUI / DDSP-SVC / so-vits-svc 都自带训练页；当前引擎 RVC · Applio：点下面按钮在本机启动 Applio 界面（首次会补装界面依赖 gradio），在它的 Train 页训练。'
-        : '当前引擎不是 RVC · Applio：RVC-WebUI 用自带训练页；DDSP-SVC 用自带 webui.py/脚本，.pt + .yaml 打 zip 导入；so-vits-svc 已归档，用自带脚本后放 sovits/logs/44k/。';
+      trainHint.textContent = cloud
+        ? '云端引擎请到对应平台/自带界面训练；训练后按平台说明使用（把模型/音色名填到「云端接口」）。'
+        : ok
+          ? 'Applio / RVC-WebUI / DDSP-SVC / so-vits-svc 都自带训练页；当前引擎 RVC · Applio：点下面按钮在本机启动 Applio 界面（首次会补装界面依赖 gradio），在它的 Train 页训练。'
+          : '当前引擎不是 RVC · Applio：RVC-WebUI 用自带训练页；DDSP-SVC 用自带 webui.py/脚本，.pt + .yaml 打 zip 导入；so-vits-svc 已归档，用自带脚本后放 sovits/logs/44k/。';
     }
     const openBtn = $('btn-open-ui');
     if (openBtn) openBtn.disabled = !ok;
@@ -621,6 +668,7 @@ ul{margin:6px 0 0;padding-left:20px}
   }
   function renderEngine(st) {
     const svc = engineIsSvc();
+    const cloud = engineIsCloud();
     const head = [st.engine || '—', st.message || ''].filter(Boolean);
     message('engineMsg', head.join(' · '), st.ready ? 'success' : '');
     const pill = $('headStatus');
@@ -633,7 +681,8 @@ ul{margin:6px 0 0;padding-left:20px}
     const envHint = $('envRootHint');
     if (envHint) {
       const er = typeof st.envRoot === 'string' ? st.envRoot : '';
-      envHint.textContent = er ? '安装位置：' + er + '（由翻唱扩展管理，不显示在宿主「功能包」页）' : '安装位置：默认数据目录 env/';
+      if (cloud) envHint.textContent = '云端模式不需要本地环境（仅换声模式需要本地人声分离）';
+      else envHint.textContent = er ? '安装位置：' + er + '（由翻唱扩展管理，不显示在宿主「功能包」页）' : '安装位置：默认数据目录 env/';
     }
     const lamps = $('readyLamps');
     lamps.replaceChildren();
@@ -662,6 +711,7 @@ ul{margin:6px 0 0;padding-left:20px}
     if (hint) {
       if (!Object.keys(parts).length) hint.textContent = '当前环境没有回报就绪明细。';
       else if (st.ready) hint.textContent = '全部就绪项已亮起，可以试唱。';
+      else if (cloud) hint.textContent = '有就绪项缺失：请在「云端接口」填好地址并保存（仅换声模式还需本地 Python 与人声分离）。';
       else if (svc) hint.textContent = '按当前 SVC 后端手动部署后点『检查环境』；DDSP-SVC 可点『准备 SVC 环境』下载预训练。';
       else hint.textContent = '有就绪项缺失，请先点「一键安装」或按引擎文档手动部署。';
     }
@@ -718,6 +768,12 @@ ul{margin:6px 0 0;padding-left:20px}
       groups.appendChild(ul);
     }
     fillVoiceSelect(rows);
+    if (engineIsCloud() && !rows.length) {
+      const modelEl = $('cfg-cloudModel');
+      const modelName = modelEl && modelEl.value.trim() ? modelEl.value.trim() : '未填写';
+      message('voicesMsg', '云端模型：' + modelName + '（云端引擎不需要导入本地音色，请在「云端接口」填模型/音色名）');
+      return;
+    }
     message('voicesMsg', byGroup.size ? '已读取 ' + rows.length + ' 个音色。' : '还没有音色；在下面导入你有权使用的模型。', byGroup.size ? 'success' : '');
   }
   function renderHistory(history) {
@@ -799,6 +855,7 @@ ul{margin:6px 0 0;padding-left:20px}
         writeCfgValue(el, own(out.values, key) ? out.values[key] : el.value);
       }
       syncEngineUi();
+      cfgDirty = false;
       canEdit = out.canEdit;
       configReady = true;
       message('configMsg', canEdit ? '配置已读取，修改后请点「保存设置」。' : '此扩展由用户目录提供，宿主标记为只读，保存已禁用。', canEdit ? '' : 'error');
@@ -828,8 +885,14 @@ ul{margin:6px 0 0;padding-left:20px}
       const latest = await api('extensions.config.get', { id: ID });
       if (latest.id !== ID || !plain(latest.values) || latest.canEdit !== true) throw new Error('当前配置读取异常，尚未保存，请重试。');
       await api('extensions.config.save', { id: ID, values: { ...latest.values, ...values }, secrets });
-      const cookie = $('cfg-neteaseCookie');
-      if (cookie) { cookie.value = ''; cookie.placeholder = own(secrets, 'neteaseCookie') ? '已设置 · 留空保留' : (latest.secretSet && latest.secretSet.neteaseCookie ? '已设置 · 留空保留' : '未设置'); }
+      for (const key of SECRET_KEYS) {
+        const el = $('cfg-' + key);
+        if (!el) continue;
+        el.value = '';
+        const wasSet = own(secrets, key) || Boolean(latest.secretSet && latest.secretSet[key]);
+        el.placeholder = wasSet ? '已设置 · 留空保留' : (key === 'cloudApiKey' ? '可选，只存本机' : '未设置');
+      }
+      cfgDirty = false;
       message('configMsg', '声音设置已保存。', 'success');
       await loadStatus();
     } catch (error) {
@@ -862,6 +925,15 @@ ul{margin:6px 0 0;padding-left:20px}
     message('engineMsg', '正在检查环境…');
     try { const st = await action('probe'); message('engineMsg', st.message || '环境就绪', 'success'); await loadStatus(); }
     catch (error) { fail('engineError', error); }
+  }
+  async function doCloudTest() {
+    if (cfgDirty) message('cloudTestMsg', '有未保存的修改：本次用已保存的配置测试连接，改完记得点「保存设置」。');
+    else message('cloudTestMsg', '正在测试云端接口连接…');
+    try {
+      const res = await action('probe', { testCloud: true });
+      if (res && res.ok === false) { fail('cloudTestMsg', new Error(res.message || '云端接口连不上')); return; }
+      message('cloudTestMsg', (res && res.message) || '地址可达', 'success');
+    } catch (error) { fail('cloudTestMsg', error); }
   }
   function renderInstall(p) {
     const s = plain(p) ? p : {};
@@ -986,7 +1058,9 @@ ul{margin:6px 0 0;padding-left:20px}
     const chatId = $('chat-id').value.trim();
     if (!songId && !$('song-query').value.trim()) { message('testMsg', '先搜歌并选一个版本。', 'error'); return; }
     if (!chatId) { message('testMsg', '要填回传会话 chatId（做好后发到哪里）。', 'error'); return; }
-    const payload = { chatId, songId, song: song ? song.name : $('song-query').value.trim(), voice: $('voice-pick').value || undefined };
+    const cloudModelEl = $('cfg-cloudModel');
+    const cloudVoice = engineIsCloud() ? ((cloudModelEl && cloudModelEl.value.trim()) || undefined) : undefined;
+    const payload = { chatId, songId, song: song ? song.name : $('song-query').value.trim(), voice: $('voice-pick').value || cloudVoice };
     const start = $('clip-start').value.trim();
     const duration = $('clip-duration').value.trim();
     if (start) payload.startSec = Number(start);
@@ -1068,8 +1142,8 @@ ul{margin:6px 0 0;padding-left:20px}
 
   /* ---------- 统一绑定：每个可见控件都绑到动作或配置键 ---------- */
   for (const el of document.querySelectorAll('[data-cfg]')) {
-    el.addEventListener('input', () => { if (el.type !== 'checkbox' && el.type !== 'number') return; });
-    el.addEventListener('change', () => { /* 草稿随改随记，保存按钮在 loadStatus/loadConfig 成功后才启用 */ });
+    el.addEventListener('input', () => { cfgDirty = true; });
+    el.addEventListener('change', () => { cfgDirty = true; });
   }
   for (const el of document.querySelectorAll('[data-act]')) {
     el.addEventListener('click', () => {
@@ -1104,9 +1178,14 @@ ul{margin:6px 0 0;padding-left:20px}
     } else if (v === 'ddsp' || v === 'sovits') {
       if (engineSel) engineSel.value = 'svc';
       if (svcSel) svcSel.value = v === 'sovits' ? 'sovits' : 'ddsp';
+    } else if (v === 'cloud') {
+      if (engineSel) engineSel.value = 'cloud';
     }
     syncEngineUi();
   });
+  const cloudModeSel = $('cfg-cloudMode');
+  if (cloudModeSel) cloudModeSel.addEventListener('change', () => syncEngineUi());
+  $('btn-cloud-test').addEventListener('click', () => { void doCloudTest(); });
   $('btn-copy-sources').addEventListener('click', () => {
     const failCopy = () => message('voicesMsg', '复制失败：请手动选中页面里的链接复制。', 'error');
     if (navigator.clipboard && navigator.clipboard.writeText) {

@@ -1,10 +1,10 @@
 # 翻唱（song-cover）
 
-点歌翻唱扩展：搜歌 → 截段 → 人声分离 → RVC / SVC 换声 → 混音编码成**语音条**发回会话。
+点歌翻唱扩展：搜歌 → 截段 → 人声分离 → RVC / SVC 换声 → 混音编码成**语音条**发回会话；也可切到**云端引擎（自定义 HTTP 接口）**，把整首翻唱交给你自己填写的第三方服务（`cover` 免本地 Python，`convert` 仅换声）。
 
 - **聊天指令**：`/sing 歌名 [±变调] [开始=秒 时长=秒]`（别名 `/点歌`、`/唱`），群里或私聊都能用；只有主人能用（`ownerOnly`），由框架按 `owners` 判定。
-- **面板**：浅色卡片六标签页（环境与安装 / 音色 / 训练 / 声音 / 音源 / 试唱），页首「刷新状态 / 检查环境 / 保存设置」，停用横幅；可一键安装或**分步安装**（Python 环境 / Applio 源码 / 依赖 / FFmpeg / 预训练文件 / 人声分离模型各自「安装」按钮）、指定本机已有文件复用、查看结构化进度（百分比、当前文件、已下载字节与速度）并在刷新/切回面板后**恢复**进度；导入音色、搜索网易云、试唱、看进度与重发。**界面只跟随宿主主题**（无外观切换），选 RVC 或 SVC 时自动显示对应的后端、默认音色与安装按钮；引擎区显式显示**安装位置**（不显示在宿主「功能包」页）。训练改走引擎自带图形界面（Applio 界面）。
-- **双引擎**：RVC（Applio 支持面板一键安装；RVC-WebUI 手动部署）与 SVC（DDSP-SVC 6.3 用 `.pt + .yaml`、so-vits-svc 用 `G_*.pth + config.json`，均需自带模型）。
+- **面板**：浅色卡片六标签页（环境与安装 / 音色 / 训练 / 声音 / 音源 / 试唱），页首「刷新状态 / 检查环境 / 保存设置」，停用横幅；可一键安装或**分步安装**（Python 环境 / Applio 源码 / 依赖 / FFmpeg / 预训练文件 / 人声分离模型各自「安装」按钮）、指定本机已有文件复用、查看结构化进度（百分比、当前文件、已下载字节与速度）并在刷新/切回面板后**恢复**进度；导入音色、搜索网易云、试唱、看进度与重发。**界面只跟随宿主主题**（无外观切换），选 RVC 或 SVC 时自动显示对应的后端、默认音色与安装按钮；选**云端**时显示云端接口区（地址 / API Key / 模型 / 模式 / 测试连接）并隐藏本地安装区；引擎区显式显示**安装位置**（不显示在宿主「功能包」页）。训练改走引擎自带图形界面（Applio 界面）。
+- **三种引擎**：RVC（Applio 支持面板一键安装；RVC-WebUI 手动部署）、SVC（DDSP-SVC 6.3 用 `.pt + .yaml`、so-vits-svc 用 `G_*.pth + config.json`，均需自带模型）与**云端（自定义 HTTP 接口，`cover` 整首翻唱 / `convert` 仅换声自选）**。
 - **共享功能包 FFmpeg**：宿主「功能包」装好的 FFmpeg（`<dataDir>/deps`）通过 `ROOST_DEPS_DIR` 只读接入，面板显示来源；没装时回退系统 PATH 或显式路径。
 - **总开关**：面板「声音 → 开放点歌」关掉后，`/sing`、面板试唱与 MCP `song_cover` 都不再接单；查看状态等管理动作不受影响。
 - **缓存与记忆**：成品语音条走缓存（保留最新 40 份）；无人声版本记进本机 `no-vocals.json`（上限 500 条），下次自动跳过。
@@ -38,7 +38,8 @@
 ## 配置要点
 
 - `enabled`：**开放点歌**（默认开）。关闭后 `/sing`、面板试唱、MCP 点歌统一回「点歌已关闭…」。
-- `engine` / `rvcBackend` / `svcBackend`：选 RVC（Applio / RVC-WebUI）或 SVC（DDSP-SVC / so-vits-svc）。
+- `engine` / `rvcBackend` / `svcBackend`：选 RVC（Applio / RVC-WebUI）、SVC（DDSP-SVC / so-vits-svc）或云端（`cloud`）。
+- `cloudApiUrl` / `cloudApiKey` / `cloudModel` / `cloudMode`：云端引擎（自定义 HTTP 接口）的地址、可选密钥（`secret`，只存本机、不回显）、模型/音色名与模式（`cover` 整首翻唱 / `convert` 仅换声）；详见下方「云端引擎（自定义 HTTP 接口）」。
 - `separatorModel`：人声分离模型，默认 `model_bs_roformer_ep_317_sdr_12.9755.ckpt`。
 - `pypiMirror`：依赖下载镜像（自动 / 国内 / 关闭镜像加速）。
 - `timeoutMin`：单步制作超时分钟数（默认 20）。
@@ -65,7 +66,7 @@
 - **DDSP-SVC 6.3**：SVC 引擎，音色格式 `.pt` + `.yaml`（建议打成一个 zip 一起导入）；要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤。
 - **so-vits-svc**：SVC 引擎，已归档，仅兼容自有模型；把 `G_*.pth` 与 `config.json` 手动放到 `<环境根>/sovits/logs/44k/`。
 - 选 RVC 时只显示 RVC 后端与默认 RVC 音色，按钮为「一键安装」；选 SVC 时只显示 SVC 后端与默认 SVC 音色，按钮为「准备 SVC 环境」，就绪项与提示随当前引擎切换。
-- **引擎预设**：面板引擎区提供「引擎预设」下拉（`RVC · Applio（一键安装，推荐）`、`RVC · RVC-WebUI（手动部署）`、`SVC · DDSP-SVC 6.3（自带 .pt + .yaml）`、`SVC · so-vits-svc（归档兼容）`），选中会同步 `#cfg-engine` 与对应后端下拉并刷新引擎区；它只改草稿，仍需点「保存设置」。
+- **引擎预设**：面板引擎区提供「引擎预设」下拉（`RVC · Applio（一键安装，推荐）`、`RVC · RVC-WebUI（手动部署）`、`SVC · DDSP-SVC 6.3（自带 .pt + .yaml）`、`SVC · so-vits-svc（归档兼容）`、`云端 · 自定义 HTTP 接口`），选中会同步 `#cfg-engine` 与对应后端下拉并刷新引擎区；它只改草稿，仍需点「保存设置」。
 - **导入格式随引擎变化**：切到 RVC 时音色文件选择框只收 `.pth,.index,.zip`，切到 DDSP-SVC 时只收 `.pt,.yaml,.yml,.zip`；切到 so-vits-svc（已归档）时提示手动放到 `sovits/logs/44k/` 并禁用「导入所选文件」按钮。
 
 ## 音色模型从哪来（获取 / 预设 / 训练）
@@ -116,6 +117,46 @@
 - **安装位置**：`pipeline.status()` 新增 `envRoot`（环境根绝对路径），面板 `#envRootHint` 显式显示「安装位置：…（由翻唱扩展管理，不显示在宿主「功能包」页）」。
 - **代码与测试**：`lib/engines/rvc-applio.mjs`、`actions-v5.mjs`、`page.html`、`test/ui-s13.mjs`（T1–T12 离线 mock）；`test/train.mjs` 的 T9 同步为新训练卡断言。
 
+## 云端引擎（自定义 HTTP 接口，S14）
+
+**何时用**：本机没有 GPU / 不想装 Python 时，可选云端引擎：`cover`（整首翻唱）只需 FFmpeg（宿主「功能包」可装），无需本地 Python 与人声分离；`convert`（仅换声）仍需本地人声分离环境（Python / 人声分离 / 分离模型）。接口完全自选——任何实现了下面契约的自定义 HTTP 接口或第三方服务都可以填。
+
+**配置步骤**（面板「环境与安装」）：
+
+1. 「引擎」选「云端（自定义 HTTP 接口）」，或用「引擎预设」选「云端 · 自定义 HTTP 接口」；
+2. 在 `#cloudFields` 云端接口区填：`cloudApiUrl`（接口地址，如 `https://example.com/api/cover`）、`cloudApiKey`（可选，`secret` 只存本机、不回显）、`cloudModel`（模型 / 音色名）、`cloudMode`（`cover` 整首翻唱（推荐，免本地 Python） / `convert` 仅换声（需本地人声分离））；
+3. 点「测试连接」（`#btn-cloud-test`，`data-role="cloud-test"`）→ 面板调 `probe` 动作 `{ testCloud: true }`（HEAD 探地址可达，405/404/403 也算可达；5xx 报云端服务异常）；
+4. 点「保存设置」后试唱。云端引擎不需要「一键安装」，音色区导入按钮禁用（云端不导入本地音色，模型/音色名直接填在「云端接口」）；训练请到对应平台 / 自带界面完成，训练后按平台说明使用。
+
+**接口契约（与 `lib/CONTRACT.md` S14 追加逐字一致）**：
+
+- 请求：`POST <cloudApiUrl>`，头 `Content-Type: application/json`、`Accept: application/json, audio/*`；若 `cloudApiKey` 非空加 `Authorization: Bearer <cloudApiKey>`；并带 `X-Song-Cover-Task: cover|convert`。body JSON：
+
+```json
+{
+  "task": "cover | convert",
+  "model": "<cloudModel>",
+  "voice": "<voice id 或空串>",
+  "pitch": 0,
+  "format": "wav",
+  "filename": "song.wav",
+  "audioBase64": "<输入音频（wav/mp3）的 base64>"
+}
+```
+
+- `cover`：`audioBase64` 是截好的整首歌（截段后）；云端返回成品翻唱音频（含伴奏混音），本地不再分离/混音。`cover` 不支持自动变调（用 `pitch` 手动/配置默认）。
+- `convert`：`audioBase64` 是本地分离出的人声；云端返回换声后的人声；本地仍混音/淡出/编码。
+- 响应（任一即算成功，HTTP 2xx）：① JSON：`{ "audio": "<base64>", "format"?: "wav"|"mp3"|... }` 或 `{ "audioBase64": "<base64>" }`；② 非 JSON（`Content-Type: audio/*` 或 `application/octet-stream`）：响应体即音频二进制。
+- 音频校验：base64 解码或二进制必须非空，且魔数像音频（`RIFF` / `ID3` / `OggS` / `fLaC` / `FF F?` / `ftyp`）；否则报错「云端返回的内容不是有效音频」。保存为 `<work>/cloud.<ext>`（按魔数定扩展名，ffmpeg 兼容）。
+- 错误：非 2xx → 尽量解析 body JSON 的 `error`/`message`（截 200 字、去路径/密钥），映射中文：`400` 参数/请求不对、`401`/`403` 密钥无效或无权限、`404` 地址不对、`413` 音频太大、`429` 调用太频繁/额度不足、`5xx` 云端服务异常；网络错误「云端接口连不上」；超时「云端接口超时」（超时用既有 `timeoutMin` 分钟数，默认 20 分钟）。任何错误消息不得包含 `cloudApiKey` 原文。
+- 隐私/合规：音频会上传到你填写的第三方接口，请确认你有权处理并信任该服务；API Key 只存本机、不回显（不写日志、不进错误消息）。
+
+**缓存与实现要点**：成品缓存键在云端引擎下额外纳入 `cloudModel`、`cloudMode` 与接口地址的 host+path（不含 key / query），不同模型或模式不会复用同一缓存；`lib/engines/cloud.mjs` 导出默认引擎对象与纯函数 `buildCloudPayload` / `parseCloudResponse` / `explainCloudError`；`pipeline.testCloud()` 供面板测试连接，`probe({ testCloud: true })` 走它；云端下 `install` 返回 `{ started:false }` 且不写 `install.json`、`voices` 导入返回中文错误（`{ ok:false, message }`）。
+
+**故障排查**：`401`/`403` 检查 API Key 是否有效、是否被服务要求其它头；`404` 检查地址路径（`/api/cover` 风格示例仅作占位）；`429` 稍后再试或检查额度；超时检查网络/代理或调大 `timeoutMin`；「云端返回的内容不是有效音频」说明服务返回的不是音频（或 base64 坏了/为空），先用 curl 验证接口响应。
+
+**宿主功能包页展示（runtime.json）**：扩展在 `status({ bootstrap:true })`、`probe` 成功与安装完成后，把环境根与已装组件写到 `<dataDir>/runtime.json`（`label` / `dir` / `components` / `updatedAt`，不含任何密钥），宿主功能包页通过 `extRuntimes` 只读列出（`sharedDeps.status`）。
+
 ## 语音模型复用说明
 
 语音模块（GPT-SoVITS v2Pro 等）的 SoVITS / GPT 权重是 TTS 模型，**不能直接**当 RVC / DDSP-SVC / so-vits-svc 音色使用；翻唱音色请用对应引擎的换声模型。面板音色区也会给出同样的提示。
@@ -158,7 +199,7 @@ lib/train.mjs            # S12：RVC·Applio 面板训练（数据集校验/扁�
 lib/downloader.mjs       # 断点续传下载（vendor/fetch_file.py）
 lib/rank.mjs             # 挑歌排序（伴奏/纯音乐排后）
 lib/envcheck.mjs         # ffmpeg/分离器/模型/目录检查；resolveFfmpeg / sharedFfmpegPath 解析宿主共享功能包 FFmpeg
-lib/engines/*.mjs        # rvc-applio / rvc-webui / svc-ddsp / sovits 四个引擎适配器
+lib/engines/*.mjs        # rvc-applio / rvc-webui / svc-ddsp / sovits 四个本地引擎适配器 + cloud（云端自定义 HTTP 接口，S14）
 vendor/                  # fetch_file.py 与 silk-wasm（第三方，许可见 THIRD-PARTY.md）
 test/contract.mjs        # 清单/握手/工具/动作契约测试
 test/audio-layer.mjs     # 音源与音频层测试
@@ -172,6 +213,7 @@ test/ui-s10.mjs          # S10：只跟随宿主 / 面板新布局 / SVC 双引�
 test/model-guide.mjs     # S11：音色模型获取指引 / 引擎预设 / 动态导入格式 / 四引擎导入-列表-删除目录一致性测试（T1–T10）
 test/train.mjs           # S12：RVC·Applio 面板训练测试（T1–T11，离线 mock；T9 已按 S13 新训练卡同步）
 test/ui-s13.mjs          # S13：分步安装 / 本机文件复用 / 结构化进度与恢复 / 标签页界面 / 训练改走引擎界面测试（T1–T12，离线 mock）
+test/cloud.mjs           # S14：云端引擎（自定义 HTTP 接口，cover/convert）+ runtime.json 测试（T1–T13，离线 mock；lib/engines/cloud.mjs）
 ```
 
 ## 许可

@@ -352,3 +352,54 @@ createQueue(opts) -> {
   - 训练卡（`#trainCard`）改为提示 + `<button id="btn-open-ui" data-role="open-ui">打开 Applio 界面</button>` + `<button id="btn-copy-ui" data-role="copy-ui" disabled>复制界面地址</button>` + `#trainTitle/#trainHint/#trainEngineHint/#uiMsg`；移除旧 12 个训练控件与 `#trainBar/#trainSteps/#trainLogTail`（后端 `lib/train.mjs` 与 `voices` 的 `train-*` op 保留）。`ROLES` 增 `panel-tab`、`open-ui`、`copy-ui`、`voice-path`、`local-applio`、`local-prereqs`、`local-separator`、`install-step`，移除旧 train-* 角色。脚本：`renderInstall(p)`（幂等；idle/running/done/error；结构化 detail 显示 `label · 已下载 X / Y · 速度`；旧格式无 plan/percent 时 percent = min(90, steps.length×10) 且 `#installDetail` 显示「旧版安装进度（仅日志）」；running 时 2000ms `setInterval` 轮询；done 时刷新状态）、`doInstall(step)`（`action('install', { confirm: true, step: stepKey, local })`，不写展开语法）、`pollInstall(quiet)`、`doOpenUi()`（`window.open('', '_blank')` 预占窗口 → `action('install', { ui: true })` → 1.5s `setInterval` `action('install', { uiPoll: true })` 至 ready/error，180s 超时；`#btn-copy-ui` 复制 `uiUrl`）。`boot()` 末尾 `void pollInstall(true)`；`visibilitychange` 激活分支 `void loadStatus(); void pollTrain(true); void pollInstall(true);`。
   - CSS 重写（浅色卡片、标签页胶囊、就绪 chip 网格、10px 圆角进度条、大号等宽百分比、圆形步骤状态点），仍只映射 15 个 `--dsw-alias-*` 宿主 token，`--sc-ink: var(--dsw-alias-label-primary…)`，无失效 token / `localStorage` / 外观切换。
 - 文档与测试：`README.md` 补分步安装 / 本机文件复用 / 进度恢复 / 标签页 / 安装位置 / 训练改走 Applio 界面（`gradio`）与 `test/ui-s13.mjs`；新增 `test/ui-s13.mjs`（T1–T12 离线 mock，T11 干净 HEAD worktree 回归锁）；`test/train.mjs` 仅重写 T9 为新训练卡断言（其余 T1–T8/T10/T11 不动）；既有九套测试与 `align.mjs` 零修改。
+
+## S14 追加（2026-12-19）
+
+> 以下为 S14 新增的「云端引擎（自定义 HTTP 接口，可自选）+ 扩展运行时清单 runtime.json」约定，既有段落与签名文字不变（只增不改）；`plugin.json` 的 9 actions / version 0.1.0 / scopes 四项 / ui.commands 不变。
+
+- `plugin.json`：`config.engine.options` 扩为 `["rvc","svc","cloud"]`；config 末尾（`neteaseCookie` 之后）新增 4 键（总 23 键，既有 19 键顺序/内容不变）：`cloudApiUrl`（string，默认 `""`，maxLength 2048）、`cloudApiKey`（string，`secret:true`，无 default，maxLength 4096）、`cloudModel`（string，默认 `""`，maxLength 120）、`cloudMode`（select，默认 `cover`，options `["cover","convert"]`）。
+- 云端接口契约（README「云端引擎（自定义 HTTP 接口，S14）」逐字一致）：
+  - 请求：`POST <cloudApiUrl>`，头 `Content-Type: application/json`、`Accept: application/json, audio/*`；若 `cloudApiKey` 非空加 `Authorization: Bearer <cloudApiKey>`；并带 `X-Song-Cover-Task: cover|convert`。body JSON：
+
+```json
+{
+  "task": "cover | convert",
+  "model": "<cloudModel>",
+  "voice": "<voice id 或空串>",
+  "pitch": 0,
+  "format": "wav",
+  "filename": "song.wav",
+  "audioBase64": "<输入音频（wav/mp3）的 base64>"
+}
+```
+
+  - `cover`：`audioBase64` 是截好的整首歌（截段后）；云端返回成品翻唱音频（含伴奏混音），本地不再分离/混音。`cover` 不支持自动变调（用 `pitch` 手动/配置默认）。
+  - `convert`：`audioBase64` 是本地分离出的人声；云端返回换声后的人声；本地仍混音/淡出/编码。
+  - 响应（任一即算成功，HTTP 2xx）：① JSON：`{ "audio": "<base64>", "format"?: "wav"|"mp3"|... }` 或 `{ "audioBase64": "<base64>" }`；② 非 JSON（`Content-Type: audio/*` 或 `application/octet-stream`）：响应体即音频二进制。
+  - 音频校验：base64 解码或二进制必须非空，且魔数像音频（`RIFF` / `ID3` / `OggS` / `fLaC` / `FF F?` / `ftyp`）；否则报错「云端返回的内容不是有效音频」。保存为 `<work>/cloud.<ext>`（按魔数定扩展名，ffmpeg 兼容）。
+  - 错误：非 2xx → 尽量解析 body JSON 的 `error`/`message`（截 200 字、去路径/密钥），映射中文：`400` 参数/请求不对、`401`/`403` 密钥无效或无权限、`404` 地址不对、`413` 音频太大、`429` 调用太频繁/额度不足、`5xx` 云端服务异常；网络错误「云端接口连不上」；超时「云端接口超时」（超时用既有 `timeoutMin` 分钟数，默认 20 分钟）。任何错误消息不得包含 `cloudApiKey` 原文。
+  - 隐私/合规：音频会上传到你填写的第三方接口，请确认你有权处理并信任该服务；API Key 只存本机、不回显（不写日志、不进错误消息）。
+- 新增 `lib/engines/cloud.mjs`（默认导出形状同四引擎 `{ id:'cloud', engine:'cloud', voices, importVoice, probe, convert, explainError, installSteps, install }`，另命名导出纯函数）：
+  - `buildCloudPayload({ task, model, voice, pitch, audioBuf, filename, apiKey }) -> { json, headers }`：headers 含 `Content-Type`、`Accept`、`X-Song-Cover-Task`，`Authorization` 仅在传入 key 非空时出现；body 字段 `task/model/voice/pitch/format/filename/audioBase64`；`voice` 默认空串，`pitch` 取整夹 `-24..24`，`audioBase64` 为 `Buffer.toString('base64')`。
+  - `parseCloudResponse({ status, contentType, buf }) -> { ok, audio, ext, message }`：支持 JSON `{ audio }` / `{ audioBase64 }`（含 `data:audio/...;base64,` 前缀）与 raw binary；按魔数定 `ext`（wav/mp3/ogg/flac/m4a）；空 / 坏 base64 / 非音频 → `ok:false` 且 message「云端返回的内容不是有效音频」。
+  - `explainCloudError({ status, bodyText, network, timeout, hasKey, key? }) -> string`：中文人话映射（400/401/403/404/413/429/5xx/网络/超时）；`bodyText` 里出现的 key、`Bearer`、URL query key 与路径一律抹掉、截 200 字。
+  - 默认对象：`voices: () => []`；`importVoice: () => ({ ok:false, added:[], message:'云端引擎不需要导入本地音色；请在「云端接口」里填写模型/音色名' })`；`probe: () => ({ ready:true, parts:{}, message:'' })`；`installSteps: ['填写云端接口地址', '测试连接', '保存设置']`；`install: async () => ({ ok:false, message:'云端引擎不需要本地安装，请在面板填好云端接口后点「测试连接」' })`；`explainError: (msg) => 中文消息原样返回`；`convert({ input, output, voice, pitch, cfg, log, timeoutMin, fetchImpl })`：从 `cfg` 读 `cloudApiUrl/cloudApiKey/cloudModel/cloudMode`，`task = cfg.cloudMode === 'convert' ? 'convert' : 'cover'`，读输入 → `buildCloudPayload` → `fetchImpl(url, { method:'POST', headers, body, signal: AbortSignal.timeout(timeoutMin 分钟) })`（缺省全局 `fetch`，测试注入 mock）→ 读 `arrayBuffer()` + `headers.get('content-type')` → `parseCloudResponse` → 按魔数定扩展名写 `output`（`cloud.<ext>`）并返回实际路径；失败 `throw new Error(中文原因)`。不依赖 `root`、不读本地环境。
+- `lib/pipeline.mjs`：
+  - `engines` 表加入 `cloud`（`deps.engines` 仍可覆盖）；`pickEngine(c)`：`c.engine === 'cloud'` → `engines.cloud`，其余逻辑不变；辅助 `isCloud(c)` / `cloudMode(c)` / `cloudCfg(c)`。
+  - `status()`：`isCloud(c)` 时走 `cloudStatus`：`cover` → `parts = { cloud, ffmpeg }`、`ready = cloud && ffmpeg`、`missing` 列 `云端接口`/`FFmpeg`、未配置 message「云端接口还没配置：请在面板「环境与安装 → 云端接口」填好地址并保存」；`convert` → `parts = { cloud, ffmpeg, python, separator, separatorModel }`、`ready` 需全部为真、`missing` 相应列出、缺件 message 含「仅换声模式需要本地 Python 与人声分离环境，请先点『一键安装』或改用整首翻唱模式」；`voices: []`，`ffmpegSource/ffmpegPath/envRoot/rootCheck/drives/current/queue/history` 照常。非 cloud 分支一字不改。
+  - `produceOnce`：cloud 不要求本地音色，`cloudCfg(c).model` 为空抛「云端模型/音色名还没填：请在面板「云端接口」里填写并保存」，`voice` 语义为 `{ id: model }`（缓存 meta `voice: model`）；`cacheKey` 仅在 `engine==='cloud'` 时纳入 `cloudMode` 与 `cloudApiUrl` 的 host+path（不含 key/query），`cloudModel` 经 `voiceId` 已参与；cloud + `cover` 跳过 `separator.separate` / `meanVolume` / 无人声判定 / `autoPitch`，`setStage('上传云端翻唱')`，`eng.convert({ input: part.file, output: <work>/cloud.wav, voice: null, pitch, root, log, timeoutMin, cfg: c, fetchImpl })`，产物为云端输出（`part.cut` 时仍淡出、不混音），随后走既有 `encodeSilk` / 缓存 / 清理；cloud + `convert` 保持 分离→meanVolume→autoPitch→`eng.convert({ ..., cfg: c, fetchImpl })`→混音→淡出→编码；非 cloud 仅 `eng.convert` 多传 `cfg: c`（无副作用）。顺带修复 `autoPitch` 中 `pitch.autoShift` 被局部变量遮蔽的问题（改用 `pitchLib.autoShift`，cloud convert 与非 cloud 自动变调均生效）。
+  - `convertVoice(input)`：cloud 时用 `cloud` 引擎 `convert`（强制 `cloudMode:'convert'`、`cfg` 传入、不要求本地 voice），缺 url/model 返回 `{ ok:false, message:中文 }` 不抛错；输出沿用 `<cacheDir>/convert-<id>.<ext>` 约定。
+  - 新增 `testCloud()`：读 `cfg()`；空 URL → `{ ok:false, message:'还没填云端接口地址' }`；非 `http(s)://` → `{ ok:false, message:'接口地址要以 http:// 或 https:// 开头' }`；`fetchImpl(url, { method:'HEAD', headers: key ? { Authorization:'Bearer '+key } : {}, signal: AbortSignal.timeout(8000) })`；异常 → `{ ok:false, message:'连不上云端接口：…' }`；`status < 500`（含 405/404/403）→ `{ ok:true, status, message:'地址可达（HTTP <status>）；保存后点试唱验证实际调用' }`；`status >= 500` → `{ ok:false, status, message:'云端接口返回 HTTP <status>，请检查服务状态' }`；`cloudModel` 为空时追加「别忘了填云端模型/音色名」；不泄露 key。
+  - `cloudApiKey` 为 secret：`lib/config.mjs` 不在 S14 白名单，`actions-v5` 的 `getConfig` 从宿主 `secrets` / 本机 secrets 文件 / `ROOST_EXT_SECRET_CLOUDAPIKEY` 补合，`pipeline.cfg()` 对缺失值再兜底一次。
+- `actions-v5.mjs`：
+  - 引擎表加 `cloud`（`deps.engines` 可覆盖）；`engineOf(c)` 识别 `engine==='cloud'`；`voicesOf()` 遍历加 `cloud`（`voices()` 为 `[]`）；`createPipeline` 透传 `deps.fetch`（测试注入）。
+  - `probe` 动作：`payload.testCloud === true` → 返回 `pipeline.testCloud()`（wrap 成 `{ ok:true, data }`）；无参行为不变；成功后写 `runtime.json`。
+  - `install` 动作：`must(payload.confirm === true, …)` 保留在前；`engineOf(c).id === 'cloud'` → 不写 `install.json`，返回 `{ started:false, message:'云端引擎不需要本地安装，请填好云端接口后点「测试连接」' }`。
+  - `voices` 动作：cloud 下 `import` 走 `pipeline.importModels`（`cloud.importVoice` 返回中文错误，wrap 转 `{ ok:false, message }`，不建音色目录）；`list` 返回 `[]`；其余不变。
+  - `runtime.json`（宿主功能包页只读展示，H1 `extRuntimes` 约定）：`writeRuntimeInfo(st)` 用 `atomicJson(join(dir, 'runtime.json'), { label:'翻唱引擎（Python / Applio / 模型）', dir: String(st.envRoot || envRootOf(getConfig())), components, updatedAt: Date.now() })`；`components` 由 `st.parts`/`st.voices` 生成：`python`→「Python 环境」、`applio`→「Applio 源码」、`rmvpe && contentvec`→「预训练文件」、`separator && separatorModel`→「人声分离模型」、有音色→「音色 × N」；云端引擎且 `cloudApiUrl` 非空追加「云端接口（自定义 HTTP）」；无任何组件写 `['尚未安装']`；只含上述字段、绝不写密钥；失败 try/catch 吞掉。写入点：`status({ bootstrap:true })`（算出 `merged`/`st` 后，返回形状不变）、`install` 后台 `.then` 写终态后 `writeRuntimeInfo(pipeline.status())`、`probe` 成功后。
+- 面板 `page.html`：
+  - `#cfg-engine` 增 `<option value="cloud">云端（自定义 HTTP 接口）</option>`；`#engine-preset` 增 `<option value="cloud">云端 · 自定义 HTTP 接口</option>`，change 监听同步 `cfg-engine='cloud'` 并调 `syncEngineUi()`（保留 `cfg-engine`/`cfg-rvcBackend`/`cfg-svcBackend`/`syncEngineUi` 字串与源码顺序）。
+  - 引擎区新增 `<div id="cloudFields" hidden>`：`#cfg-cloudApiUrl`（data-cfg `cloudApiUrl`，placeholder `https://example.com/api/cover`）、`#cfg-cloudApiKey`（data-cfg `cloudApiKey`，type=password，autocomplete=off，placeholder `可选，只存本机`）、`#cfg-cloudModel`（data-cfg `cloudModel`）、`#cfg-cloudMode`（data-cfg `cloudMode`，`cover`「整首翻唱（推荐，免本地 Python）」/`convert`「仅换声（需本地人声分离）」）、`#btn-cloud-test`（data-role `cloud-test`，文案「测试连接」）+ `#cloudTestMsg` + 接口短说明；`SECRET_KEYS` 加 `cloudApiKey`；`ROLES` 加 `cloud-test`；脚本有 `doCloudTest()`（草稿未保存先提示保存，调 `action('probe', { testCloud: true })`，成功 `message('cloudTestMsg', …, 'success')`、失败 `fail('cloudTestMsg', error)`）。
+  - `syncEngineUi()`：cloud 时显示 `#cloudFields`，隐藏 `#engineCardRvc/#engineCardSvc`、`#row-rvcBackend/#row-svcBackend/#row-rvcVoice/#row-svcVoice`、`#btn-install`、`#installSteps`、`#localFiles`；`#engineDesc` 显示云端说明（含「整首翻唱免本地 Python」「仅换声需本地人声分离」）；`#envRootHint` 显示「云端模式不需要本地环境（仅换声模式需要本地人声分离）」；预设反查同步 `cloud`；音色导入禁用并提示「云端引擎不需要导入本地音色：请在「云端接口」填模型/音色名」（`VOICE_IMPORT.cloud`，保留 `sovits` 映射字面量）；训练卡禁用 `#btn-open-ui` 并提示「云端引擎请到对应平台/自带界面训练；训练后按平台说明使用」；`LAMP_LABELS` 加 `cloud: '云端接口'`，`PART_HINTS` 加 `cloud: '在「云端接口」填好地址并保存'`。
+  - 试唱：cloud 且 `status.voices` 为空时音色区提示「云端模型：<cloudModel 或 未填写>」，`doTest` 未选 voice 时用 `cloudModel` 作为 voice 传给后端。
+- 文档与测试：`README.md` 更新为「三种引擎」并新增「云端引擎（自定义 HTTP 接口，S14）」小节（配置步骤、接口契约逐字、隐私合规、缓存键、故障排查、`runtime.json`）；`lib/CONTRACT.md` 追加本节；新增 `test/cloud.mjs`（T1–T13 离线 mock，T12 干净 HEAD worktree 回归锁）；预授权仅同步 `test/ui-s10.mjs` T10、`test/feedback.mjs` T12、`test/model-guide.mjs` T8、`test/train.mjs` T9、`test/ui-s13.mjs` T10 的 config 键列表/数量（19→23），其余断言零修改。

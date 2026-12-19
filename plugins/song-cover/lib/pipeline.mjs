@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync,
 import { basename, join } from 'node:path';
 
 import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
+import { launcherDir } from './config.mjs';
 import { createQueue } from './queue.mjs';
 import { createDelivery, normalizeTarget } from './delivery.mjs';
 import { rankCandidates } from './rank.mjs';
@@ -37,6 +38,7 @@ import applio from './engines/rvc-applio.mjs';
 import webui from './engines/rvc-webui.mjs';
 import ddsp from './engines/svc-ddsp.mjs';
 import sovits from './engines/sovits.mjs';
+import cloud from './engines/cloud.mjs';
 
 const VOCAL_MIN_DB = -50;
 const FAIL_NOTICE_GAP = 60_000;
@@ -188,6 +190,34 @@ function estimateChorusStart(pcm, { sampleRate = 8000, maxSec = 120 } = {}) {
   return Math.max(0, Math.min(best.start, latest));
 }
 
+/* ---------------- S14 云端引擎辅助（自定义 HTTP 接口） ---------------- */
+
+const isCloud = (c) => Boolean(c && c.engine === 'cloud');
+const cloudMode = (c) => (c && c.cloudMode === 'convert' ? 'convert' : 'cover');
+const cloudCfg = (c) => ({
+  url: String((c && c.cloudApiUrl) || '').trim(),
+  key: String((c && c.cloudApiKey) || '').trim(),
+  model: String((c && c.cloudModel) || '').trim(),
+});
+/** 缓存键只取接口 host+path，绝不把 URL query 里的 key 拼进去。 */
+function cloudHostPath(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    return `${u.host}${u.pathname}`;
+  } catch {
+    return raw.replace(/[?#].*$/, '');
+  }
+}
+function scrubSecret(text, key) {
+  let s = String(text || '');
+  const k = String(key || '').trim();
+  if (k) s = s.split(k).join('[已隐藏]');
+  return s.replace(/Bearer\s+\S+/gi, 'Bearer [已隐藏]')
+    .replace(/([?&](?:key|api_key|token|access_token)=)[^&\s"']*/gi, '$1[已隐藏]');
+}
+
 /* ---------------- 进程 / 分离 / 编码（真实默认实现） ---------------- */
 
 /** 默认外部进程：参数数组、禁 shell、stdout/stderr 逐行喂日志，超时 kill。 */
@@ -269,10 +299,11 @@ export function createPipeline(deps = {}) {
 
   const netease = deps.netease || neteaseMod;
   const audio = deps.audio || audioMod;
-  const pitch = deps.pitch || pitchMod;
+  const pitchLib = deps.pitch || pitchMod;
   const segment = deps.segment || segmentMod;
-  const engines = deps.engines || {
-    'rvc-applio': applio, 'rvc-webui': webui, 'svc-ddsp': ddsp, sovits,
+  const engines = {
+    cloud,
+    ...(deps.engines || { 'rvc-applio': applio, 'rvc-webui': webui, 'svc-ddsp': ddsp, sovits }),
   };
   const run = deps.run || deps.runProc || defaultRun;
   const fetchImpl = deps.fetch || deps.fetchImpl || ((...a) => fetch(...a));
@@ -307,9 +338,28 @@ export function createPipeline(deps = {}) {
     onDone() { /* history 已在 run 内落盘 */ },
   });
 
-  function cfg() { return getConfig() || {}; }
+  /**
+   * S14：cloudApiKey 是 secret 字段（不进 DEFAULTS）；lib/config.mjs 只合入 neteaseCookie，
+   * 这里在缺失时补读宿主 secrets 文件（安装后）或环境变量，保证 MCP 与面板两条路都能拿到。
+   */
+  function cloudSecretFromEnvOrDisk() {
+    try {
+      const file = join(launcherDir(env), 'secrets', 'song-cover.config.json');
+      if (existsSync(file)) {
+        const o = JSON.parse(readFileSync(file, 'utf8'));
+        if (o && typeof o.cloudApiKey === 'string') return o.cloudApiKey;
+      }
+    } catch { /* 读不到当空 */ }
+    return String((env && env.ROOST_EXT_SECRET_CLOUDAPIKEY) || '');
+  }
+  function cfg() {
+    const c = getConfig() || {};
+    if (c.cloudApiKey !== undefined) return c;
+    return { ...c, cloudApiKey: cloudSecretFromEnvOrDisk() };
+  }
   function rootOf(c) { return String(c.envRoot || '').trim() || p.envDir; }
   function pickEngine(c) {
+    if (c.engine === 'cloud') return engines.cloud;
     if (c.engine === 'svc') return c.svcBackend === 'sovits' ? engines.sovits : engines['svc-ddsp'];
     return c.rvcBackend === 'rvc-webui' ? engines['rvc-webui'] : engines['rvc-applio'];
   }
@@ -333,8 +383,13 @@ export function createPipeline(deps = {}) {
   }
   function cacheKey(eng, songKey, voiceId, auto, c, clip) {
     const pitchPart = auto ? `auto:${c.selfVoice === 'male' ? 'male' : 'female'}` : String(c.pitch || 0);
+    // S14：仅云端把 cloudMode 与接口 host+path（不含 key/query）纳入缓存键；非云端键不变
+    const cloudParts = c.engine === 'cloud'
+      ? ['cloud', cloudMode(c), cloudHostPath(c.cloudApiUrl)]
+      : [];
     return createHash('md5').update([
       'v1', eng.id, eng.engine || eng.id, String(songKey), String(voiceId || ''), pitchPart,
+      ...cloudParts,
       ...segment.clipCacheParts(clip || null, c),
       ...(c.acapella ? ['acapella'] : []),
     ].join('|')).digest('hex').slice(0, 16);
@@ -426,6 +481,8 @@ export function createPipeline(deps = {}) {
     const c = cfg();
     const eng = pickEngine(c);
     const root = rootOf(c);
+    const cloudOn = isCloud(c);
+    const mode = cloudMode(c);
     const work = join(p.cacheDir, `w-${job.taskId}-${randomUUID().slice(0, 8)}`);
     ensureDir(work);
     job.workDir = work;
@@ -435,12 +492,22 @@ export function createPipeline(deps = {}) {
     job.title = song.title;
     job.songKey = song.songKey;
 
-    const voice = currentVoice(c, eng);
-    if (!voice && !String(c.voiceFile || '')) throw new Error('还没有可用的音色模型，请在面板导入你有权使用的音色');
+    let voice;
+    if (cloudOn) {
+      // 云端不要求本地音色：cloudModel 即音色/模型名（缓存 meta 写 voice: model）
+      const model = cloudCfg(c).model;
+      if (!model) throw new Error('云端模型/音色名还没填：请在面板「云端接口」里填写并保存');
+      voice = { id: model, engine: 'cloud' };
+    } else {
+      voice = currentVoice(c, eng);
+      if (!voice && !String(c.voiceFile || '')) throw new Error('还没有可用的音色模型，请在面板导入你有权使用的音色');
+    }
     const manual = Number.isFinite(Number(job.pitch));
     const auto = !manual && c.autoPitch !== false;
+    // cover 模式不支持自动变调：按手动/配置默认 pitch 计算缓存键与元数据
+    const effectiveAuto = auto && !(cloudOn && mode === 'cover');
     let pitch = manual ? Math.max(-24, Math.min(24, Math.round(Number(job.pitch)))) : (Number(c.pitch) || 0);
-    const key = cacheKey(eng, song.songKey, voice && voice.id, auto, c, job.clip);
+    const key = cacheKey(eng, song.songKey, voice && voice.id, effectiveAuto, c, job.clip);
     const cached = join(p.cacheDir, `${key}.silk`);
     if (existsSync(cached)) {
       ctx?.setStage?.('命中缓存');
@@ -452,47 +519,70 @@ export function createPipeline(deps = {}) {
     }
 
     const part = await cutSong(song.file, work, c, ctx);
-    ctx?.setStage?.('分离人声和伴奏');
-    const sep = await separator.separate(part.file, join(work, 'sep'), c);
-    const vol = Number(await audio.meanVolume(sep.vocals, ffmpegBin()));
-    if (vol < VOCAL_MIN_DB) {
-      try { rmSync(work, { recursive: true, force: true }); } catch { /* 已清理 */ }
-      return { noVocal: true, vol, songKey: song.songKey };
-    }
-
-    if (auto) {
-      ctx?.setStage?.('听原唱定变调');
-      try {
-        const pcm = await audio.readPcm(sep.vocals, 8000, ffmpegBin());
-        const f0 = audio.medianF0(pcm, 8000);
-        const shift = pitch.autoShift(f0, c.selfVoice === 'male' ? 'male' : 'female');
-        if (shift !== null && shift !== undefined) pitch = shift;
-      } catch { /* 定调失败用配置默认变调 */ }
-    }
-
-    ctx?.setStage?.('换成她的声音');
-    const converted = join(work, 'converted.wav');
     const timeoutMs = Math.max(1, Number(c.timeoutMin) || 20) * 60_000;
-    await eng.convert({ input: sep.vocals, output: converted, voice, pitch, root, log, timeoutMin: c.timeoutMin });
+    let finalFile;
+    if (cloudOn && mode === 'cover') {
+      // S14：整首翻唱（cover）跳过本地分离 / 无人声判定 / 自动变调 / 混音，云端直接返回成品
+      ctx?.setStage?.('上传云端翻唱');
+      const cloudOut = join(work, 'cloud.wav');
+      const returned = await eng.convert({
+        input: part.file, output: cloudOut, voice: null, pitch, root, log,
+        timeoutMin: c.timeoutMin, cfg: c, fetchImpl,
+      });
+      finalFile = typeof returned === 'string' && returned ? returned : cloudOut;
+      if (!existsSync(finalFile) && existsSync(cloudOut)) finalFile = cloudOut;
+      if (part.cut) {
+        ctx?.setStage?.('淡入淡出');
+        const faded = join(work, 'voice.wav');
+        await run(ffmpegBin(), ['-y', '-hide_banner', '-loglevel', 'error', '-i', finalFile,
+          '-af', audio.fadeArgs(part.length), '-b:a', '128k', faded], { log, timeoutMs });
+        finalFile = faded;
+      }
+    } else {
+      ctx?.setStage?.('分离人声和伴奏');
+      const sep = await separator.separate(part.file, join(work, 'sep'), c);
+      const vol = Number(await audio.meanVolume(sep.vocals, ffmpegBin()));
+      if (vol < VOCAL_MIN_DB) {
+        try { rmSync(work, { recursive: true, force: true }); } catch { /* 已清理 */ }
+        return { noVocal: true, vol, songKey: song.songKey };
+      }
 
-    ctx?.setStage?.('混音');
-    const mixed = join(work, 'mixed.wav');
-    const mixArgs = audio.mixArgs({
-      vocals: converted,
-      inst: job.acapella ? null : sep.inst,
-      vol: Number(c.vocalVolume) || 1,
-      iv: Number(c.instVolume) || 0.8,
-      out: mixed,
-    });
-    await run(ffmpegBin(), mixArgs, { log, timeoutMs });
+      if (auto) {
+        ctx?.setStage?.('听原唱定变调');
+        try {
+          const pcm = await audio.readPcm(sep.vocals, 8000, ffmpegBin());
+          const f0 = audio.medianF0(pcm, 8000);
+          const shift = pitchLib.autoShift(f0, c.selfVoice === 'male' ? 'male' : 'female');
+          if (shift !== null && shift !== undefined) pitch = shift;
+        } catch { /* 定调失败用配置默认变调 */ }
+      }
 
-    let finalFile = mixed;
-    if (part.cut) {
-      ctx?.setStage?.('淡入淡出');
-      const faded = join(work, 'voice.wav');
-      await run(ffmpegBin(), ['-y', '-hide_banner', '-loglevel', 'error', '-i', mixed,
-        '-af', audio.fadeArgs(part.length), '-b:a', '128k', faded], { log, timeoutMs });
-      finalFile = faded;
+      ctx?.setStage?.('换成她的声音');
+      const converted = join(work, 'converted.wav');
+      await eng.convert({
+        input: sep.vocals, output: converted, voice, pitch, root, log, timeoutMin: c.timeoutMin, cfg: c,
+        ...(cloudOn ? { fetchImpl } : {}),
+      });
+
+      ctx?.setStage?.('混音');
+      const mixed = join(work, 'mixed.wav');
+      const mixArgs = audio.mixArgs({
+        vocals: converted,
+        inst: job.acapella ? null : sep.inst,
+        vol: Number(c.vocalVolume) || 1,
+        iv: Number(c.instVolume) || 0.8,
+        out: mixed,
+      });
+      await run(ffmpegBin(), mixArgs, { log, timeoutMs });
+
+      finalFile = mixed;
+      if (part.cut) {
+        ctx?.setStage?.('淡入淡出');
+        const faded = join(work, 'voice.wav');
+        await run(ffmpegBin(), ['-y', '-hide_banner', '-loglevel', 'error', '-i', mixed,
+          '-af', audio.fadeArgs(part.length), '-b:a', '128k', faded], { log, timeoutMs });
+        finalFile = faded;
+      }
     }
 
     ctx?.setStage?.('编码语音条');
@@ -500,7 +590,7 @@ export function createPipeline(deps = {}) {
     const enc = await audio.encodeSilk(wavBuf);
     ensureDir(p.cacheDir);
     writeFileSync(cached, enc.silk || Buffer.alloc(0));
-    try { atomicJson(cached + '.json', { pitch, auto, voice: voice && voice.id, at: now() }); } catch { /* 元数据非必需 */ }
+    try { atomicJson(cached + '.json', { pitch, auto: effectiveAuto, voice: voice && voice.id, at: now() }); } catch { /* 元数据非必需 */ }
     try { pruneCache(p.cacheDir, CACHE_MAX); } catch { /* 清理失败不影响出歌 */ }
     return { file: cached, voice: voice && voice.id, pitch, cached: false, dir: work };
   }
@@ -604,17 +694,72 @@ export function createPipeline(deps = {}) {
     };
   }
 
+  /** S14：云端引擎 status 分支（cover 只需 cloud+ffmpeg；convert 还需 python+separator+separatorModel）。 */
+  function cloudStatus(c, st, ffInfo) {
+    const cc = cloudCfg(c);
+    const cloudOk = Boolean(cc.url);
+    const mode = cloudMode(c);
+    const ffOk = ffInfo.ok;
+    const root = rootOf(c);
+    const missing = [];
+    let parts;
+    let ready;
+    let message;
+    if (mode === 'cover') {
+      parts = { cloud: cloudOk, ffmpeg: ffOk };
+      if (!cloudOk) missing.push('云端接口');
+      if (!ffOk) missing.push('FFmpeg');
+      ready = cloudOk && ffOk;
+      if (!cloudOk) message = '云端接口还没配置：请在面板「环境与安装 → 云端接口」填好地址并保存';
+      else if (!ffOk) message = `翻唱环境还没装好：还差 ${missing.join(' / ')}`;
+      else message = '可以点歌了（云端 · 整首翻唱）';
+    } else {
+      let py = false;
+      try { py = Boolean(applio.probe(root).parts.python); } catch { py = false; }
+      const separator = separatorOk(root);
+      const separatorModel = separatorModelOk(dir, String(c.separatorModel || DEFAULT_SEPARATOR_MODEL));
+      parts = { cloud: cloudOk, ffmpeg: ffOk, python: py, separator, separatorModel };
+      if (!cloudOk) missing.push('云端接口');
+      if (!ffOk) missing.push('FFmpeg');
+      if (!py) missing.push('Python 环境');
+      if (!separator) missing.push('人声分离');
+      if (!separatorModel) missing.push('分离模型');
+      ready = cloudOk && ffOk && py && separator && separatorModel;
+      if (!cloudOk) message = '云端接口还没配置：请在面板「环境与安装 → 云端接口」填好地址并保存';
+      else if (missing.length) message = `仅换声模式需要本地 Python 与人声分离环境，请先点『一键安装』或改用整首翻唱模式（还差 ${missing.join(' / ')}）`;
+      else message = '可以点歌了（云端 · 仅换声）';
+    }
+    return {
+      ready,
+      enabled: c.enabled !== false,
+      engine: 'cloud',
+      parts,
+      missing,
+      ffmpegSource: ffInfo.source,
+      ffmpegPath: ffInfo.path || '',
+      envRoot: root,
+      rootCheck: checkRoot(String(c.envRoot || '').trim()),
+      drives: listDrives(),
+      voices: [],
+      current: st.current || null,
+      queue: st.queue || [],
+      history: history.slice(0, 10),
+      message,
+    };
+  }
+
   function status() {
     const c = cfg();
     const eng = pickEngine(c);
     const root = rootOf(c);
+    const st = queue.status();
+    const ffInfo = resolveFfmpeg(env);
+    if (isCloud(c)) return cloudStatus(c, st, ffInfo);
     let probe = { ready: false, parts: {}, message: '' };
     try { probe = eng.probe(root) || probe; } catch (e) { probe = { ready: false, parts: {}, message: (e && e.message) || String(e) }; }
     let voices = [];
     try { voices = eng.voices(root) || []; } catch { /* 音色目录不存在当空 */ }
-    const st = queue.status();
     const model = String(c.separatorModel || DEFAULT_SEPARATOR_MODEL);
-    const ffInfo = resolveFfmpeg(env);
     const ffmpeg = ffInfo.ok;
     const separator = separatorOk(root);
     const separatorModel = separatorModelOk(dir, model);
@@ -661,6 +806,24 @@ export function createPipeline(deps = {}) {
       if (a.engine === 'svc' || a.engine === 'rvc') c.engine = a.engine;
       eng = pickEngine(c);
       const root = rootOf(c);
+      if (isCloud(c)) {
+        // S14：云端换声（task 固定 convert），不要求本地音色；缺 url/model 返回中文不抛错
+        const cc = cloudCfg(c);
+        if (!cc.url) return { ok: false, message: '云端接口还没配置：请在面板「环境与安装 → 云端接口」填好地址并保存' };
+        if (!cc.model) return { ok: false, message: '云端模型/音色名还没填：请在面板「云端接口」里填写并保存' };
+        const cloudPitch = Number.isInteger(a.pitch)
+          ? Math.max(-24, Math.min(24, a.pitch))
+          : (Number(c.pitch) || 0);
+        ensureDir(p.cacheDir);
+        const cloudOutput = join(p.cacheDir, `convert-${randomUUID().slice(0, 8)}.wav`);
+        const returned = await eng.convert({
+          input: inputPath, output: cloudOutput, voice: { id: cc.model }, pitch: cloudPitch, root, log,
+          timeoutMin: c.timeoutMin, cfg: { ...c, cloudMode: 'convert' }, fetchImpl,
+        });
+        const outFile = typeof returned === 'string' && returned && existsSync(returned) ? returned : cloudOutput;
+        if (!existsSync(outFile)) return { ok: false, message: '云端换声没有产出文件，请查看本机日志' };
+        return { ok: true, output: outFile, voice: cc.model, pitch: cloudPitch };
+      }
       let list = [];
       try { list = eng.voices(root) || []; } catch { list = []; }
       let voice = null;
@@ -690,6 +853,30 @@ export function createPipeline(deps = {}) {
 
   async function refreshStatus() {
     return status();
+  }
+
+  /**
+   * S14：面板「测试连接」。HEAD 请求只探地址可达（405/404/403 也算可达）；不泄露 key。
+   * 空地址 / 非 http(s) / 连不上 / HTTP 5xx 返回 { ok:false, message }；其余 { ok:true, status, message }。
+   */
+  async function testCloud() {
+    const c = cfg();
+    const cc = cloudCfg(c);
+    if (!cc.url) return { ok: false, message: '还没填云端接口地址' };
+    if (!/^https?:\/\//i.test(cc.url)) return { ok: false, message: '接口地址要以 http:// 或 https:// 开头' };
+    const modelNote = cc.model ? '' : '；别忘了填云端模型/音色名';
+    let res;
+    try {
+      const headers = cc.key ? { Authorization: 'Bearer ' + cc.key } : {};
+      res = await fetchImpl(cc.url, { method: 'HEAD', headers, signal: AbortSignal.timeout(8000) });
+    } catch (e) {
+      const raw = scrubSecret(String((e && e.message) || e || ''), cc.key).slice(0, 120);
+      return { ok: false, message: '连不上云端接口：' + (raw || '网络错误') };
+    }
+    const status = Number(res && res.status) || 0;
+    if (status >= 500) return { ok: false, status, message: '云端接口返回 HTTP ' + status + '，请检查服务状态' + modelNote };
+    if (status > 0) return { ok: true, status, message: '地址可达（HTTP ' + status + '）；保存后点试唱验证实际调用' + modelNote };
+    return { ok: false, message: '连不上云端接口：没有拿到 HTTP 状态' + modelNote };
   }
 
   async function request(input = {}, permitted = () => true) {
@@ -736,6 +923,7 @@ export function createPipeline(deps = {}) {
     refreshStatus,
     request,
     convertVoice,
+    testCloud,
     voices() {
       const c = cfg();
       return (pickEngine(c).voices(rootOf(c)) || []).map((v) => ({ ...v }));
@@ -767,6 +955,7 @@ export function createPipeline(deps = {}) {
         }
         const name = raw;
         const root = rootOf(c);
+        if (eng.id === 'cloud') return eng.importVoice('', name, buf);
         const targetDir = voiceDirOfLocal(eng, root);
         ensureDir(targetDir);
         const r = eng.importVoice(targetDir, name, buf);

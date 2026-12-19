@@ -17,7 +17,7 @@ import { join, basename, isAbsolute } from 'node:path';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { atomicJson, ensureDir } from './lib/store.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
-import { currentConfig, dataDir, ROOT } from './lib/config.mjs';
+import { currentConfig, dataDir, launcherDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
@@ -26,6 +26,7 @@ import applio, { INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi } from './lib/en
 import webui from './lib/engines/rvc-webui.mjs';
 import ddsp from './lib/engines/svc-ddsp.mjs';
 import sovits from './lib/engines/sovits.mjs';
+import cloud from './lib/engines/cloud.mjs';
 
 const wrap = (fn) => async (payload = {}, invocation = null) => {
   try {
@@ -37,24 +38,72 @@ const wrap = (fn) => async (payload = {}, invocation = null) => {
 const must = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT, log = () => {}, deps = {} } = {}) {
-  const getConfig = () => currentConfig({ config, secrets, env, root });
+  // S14：cloudApiKey 是 secret 字段（lib/config.mjs 只合入 neteaseCookie，不在本次白名单内），
+  // 这里在归一化配置上补合：优先宿主传入的 secrets，其次安装后的 secrets 文件 / 环境变量。
+  const cloudKeyOf = () => {
+    if (secrets && typeof secrets.cloudApiKey === 'string') return secrets.cloudApiKey;
+    try {
+      const f = join(launcherDir(env, root), 'secrets', 'song-cover.config.json');
+      if (existsSync(f)) {
+        const o = JSON.parse(readFileSync(f, 'utf8'));
+        if (o && typeof o.cloudApiKey === 'string') return o.cloudApiKey;
+      }
+    } catch { /* 读不到当空 */ }
+    return String((env && env.ROOST_EXT_SECRET_CLOUDAPIKEY) || '');
+  };
+  const getConfig = () => {
+    const c = currentConfig({ config, secrets, env, root });
+    if (c.cloudApiKey !== undefined) return c;
+    return { ...c, cloudApiKey: cloudKeyOf() };
+  };
   const dir = dataDir(env);
   const paths = pathsOf(dir);
   const stateFile = join(paths.jobsDir, 'state.json');
   const pipeline = createPipeline({
+    ...(deps.fetch ? { fetch: deps.fetch } : {}),
+    ...(deps.engines ? { engines: deps.engines } : {}),
     ...(deps.pipelineDeps || {}),
     getConfig, dir, log, env, apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '',
   });
   // S12：训练音色（路线 B′：复用 voices 动作的 train-* op；deps.trainDeps 仅测试注入）
   const trainer = createTrainer({ getConfig, dir, env, root, log, deps: deps.trainDeps || {} });
 
-  // S13：引擎表可注入（仅测试）；默认四引擎行为不变
-  const engines = { 'rvc-applio': applio, 'rvc-webui': webui, 'svc-ddsp': ddsp, sovits, ...(deps.engines || {}) };
+  // S13：引擎表可注入（仅测试）；默认四引擎行为不变；S14 加 cloud
+  const engines = { 'rvc-applio': applio, 'rvc-webui': webui, 'svc-ddsp': ddsp, sovits, cloud, ...(deps.engines || {}) };
   const engineOf = (c) => {
+    if (c.engine === 'cloud') return engines.cloud;
     if (c.engine === 'svc') return c.svcBackend === 'sovits' ? engines.sovits : engines['svc-ddsp'];
     return c.rvcBackend === 'rvc-webui' ? engines['rvc-webui'] : engines['rvc-applio'];
   };
   const envRootOf = (c) => String(c.envRoot || '').trim() || paths.envDir;
+
+  /**
+   * S14：写 <dataDir>/runtime.json 供宿主功能包页只读展示（H1 extRuntimes 约定）。
+   * 只含 label/dir/components/updatedAt，绝不写 key 等密钥；失败一律吞掉，不影响 status/install。
+   */
+  const writeRuntimeInfo = (st) => {
+    try {
+      const s = st && typeof st === 'object' ? st : {};
+      const parts = s.parts && typeof s.parts === 'object' ? s.parts : {};
+      const voices = Array.isArray(s.voices) ? s.voices : [];
+      const components = [];
+      if (parts.python) components.push('Python 环境');
+      if (parts.applio) components.push('Applio 源码');
+      if (parts.rmvpe && parts.contentvec) components.push('预训练文件');
+      if (parts.separator && parts.separatorModel) components.push('人声分离模型');
+      if (voices.length) components.push('音色 × ' + voices.length);
+      const c = getConfig();
+      if (c.engine === 'cloud' && String(c.cloudApiUrl || '').trim()) components.push('云端接口（自定义 HTTP）');
+      const dirVal = String(s.envRoot || envRootOf(c));
+      ensureDir(dir);
+      atomicJson(join(dir, 'runtime.json'), {
+        label: '翻唱引擎（Python / Applio / 模型）',
+        dir: dirVal,
+        components: components.length ? components : ['尚未安装'],
+        updatedAt: Date.now(),
+      });
+    } catch { /* 运行时清单写入失败不影响主流程 */ }
+  };
   /** 两进程共享：stdio 进程写 state.json，这里只读文件，不碰内存队列。 */
   const diskState = () => readJson(stateFile, null);
   /** 一键安装进度文件：触发端原子写、面板端轮询读，两进程共享同一份。 */
@@ -73,7 +122,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   const voicesOf = () => {
     const root = envRootOf(getConfig());
     const out = [];
-    for (const eng of [engines['rvc-applio'], engines['rvc-webui'], engines['svc-ddsp'], engines.sovits]) {
+    for (const eng of [engines['rvc-applio'], engines['rvc-webui'], engines['svc-ddsp'], engines.sovits, engines.cloud]) {
       let list = [];
       try { list = eng && typeof eng.voices === 'function' ? eng.voices(root) || [] : []; } catch { /* 后端目录不存在当空 */ }
       for (const v of list) out.push({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) });
@@ -128,6 +177,8 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       const merged = { ...st, current, queue };
       // bootstrap 是面板进页预拉：即使没有任务也要把 ready/parts/voices/history 一次拉齐。
       if (payload && payload.bootstrap === true) {
+        // S14：bootstrap 时同步写宿主功能包页只读的 runtime.json（失败吞掉，不改变返回形状）
+        writeRuntimeInfo(st);
         // S08：顺带读宿主可选回传目标（无凭据 / 失败时给 []，不报错）。
         const ht = await fetchTargets({
           apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '', fetchImpl: deps.fetch,
@@ -138,9 +189,11 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       return merged;
     }),
 
-    probe: wrap(async () => {
+    probe: wrap(async (payload) => {
+      if (payload && payload.testCloud === true) return pipeline.testCloud();
       const st = await pipeline.refreshStatus();
       must(st.ready, st.message || '翻唱环境还没装好，请在面板点「一键安装」');
+      writeRuntimeInfo(st);
       return st;
     }),
 
@@ -194,9 +247,12 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         return { started: true, status: 'running', message: '正在启动 Applio 界面…' };
       }
       must(payload && payload.confirm === true, '一键安装要下载好几个 GB，确认后才会开始');
+      const c = getConfig();
+      if (engineOf(c).id === 'cloud') {
+        return { started: false, message: '云端引擎不需要本地安装，请填好云端接口后点「测试连接」' };
+      }
       const running = installState();
       if (running && running.status === 'running') return { ...running, started: true, message: '安装已在后台进行中' };
-      const c = getConfig();
       ensureDir(paths.dataDir);
       const step = String(payload.step || '').trim();
       const rawLocal = payload.local && typeof payload.local === 'object' && !Array.isArray(payload.local) ? payload.local : {};
@@ -263,6 +319,8 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
             finishedAt: Date.now(),
             message: ok ? ((r && r.message) || '安装完成') : ((r && r.message) || '安装没完成，请看日志'),
           });
+          // S14：安装完成后刷新 runtime.json（宿主功能包页只读展示）
+          writeRuntimeInfo(pipeline.status());
         })
         .catch((e) => {
           const cur = installState() || {};
