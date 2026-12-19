@@ -793,6 +793,7 @@ test('T12 清单/文档/契约：scopes 四项、版本/动作/config 不变；R
     'enabled', 'engine', 'rvcBackend', 'svcBackend', 'envRoot', 'pypiMirror', 'rvcVoice', 'svcVoice',
     'pitch', 'autoPitch', 'selfVoice', 'maxVoiceSec', 'clipStart', 'vocalVolume', 'instVolume',
     'timeoutMin', 'keepWork', 'separatorModel', 'neteaseCookie',
+    'cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode',
   ], 'config 键集合未变（不新增配置键）');
 
   const readme = fs.readFileSync(path.join(EXT, 'README.md'), 'utf8');

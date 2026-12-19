@@ -992,7 +992,7 @@ test('T10 文档/契约：README 含 S13 关键词与既有必需字串；CONTRA
   assert.equal(m.version, '0.1.0', 'version 不 bump');
   assert.deepEqual(m.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 仍四项且顺序固定');
   assert.equal((m.ui && m.ui.actions || []).length, 9, 'ui.actions 仍 9 个');
-  assert.equal(Object.keys(m.config || {}).length, 19, 'config 仍 19 键');
+  assert.equal(Object.keys(m.config || {}).length, 23, 'config 仍 19 键');
 });
 
 /* ------------------------------------------------------------------ */

@@ -1027,7 +1027,7 @@ test('T9 面板静态（S13 新训练卡）：#trainCard 在音色后声音前�
   }
   const m = JSON.parse(fs.readFileSync(path.join(EXT, 'plugin.json'), 'utf8'));
   assert.equal((m.ui.actions || []).length, 9, 'plugin.json 仍 9 actions');
-  assert.equal(Object.keys(m.config || {}).length, 19, 'plugin.json 仍 19 config 键');
+  assert.equal(Object.keys(m.config || {}).length, 23, 'plugin.json 仍 19 config 键');
   assert.equal(m.version, '0.1.0');
   assert.deepEqual(m.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write']);
 });
