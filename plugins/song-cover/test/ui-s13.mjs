@@ -1021,3 +1021,102 @@ test('T12 真机声明：真实浏览器目视/真实联网安装/真实 Applio 
   assert.ok((eol.stdout || '').trim().length > 0, 'git ls-files 应列出插件受控文件');
   assert.ok(!/crlf/i.test(eol.stdout || ''), `plugins/song-cover 存在 CRLF：\n${(eol.stdout || '').split('\n').filter((l) => /crlf/i.test(l)).slice(0, 10).join('\n')}`);
 });
+
+/* ------------------------------------------------------------------ */
+/* T13 安装 Python 版本选择                                             */
+/* ------------------------------------------------------------------ */
+test('T13 安装 Python 版本选择：parse/isSupported 边界；findSystemPython 只选 3.9–3.12；不兼容已有 venv 自动重建；支持版本跳过', async () => {
+  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const applio = mod.default;
+  assert.equal(typeof mod.parsePythonVersion, 'function', '应命名导出 parsePythonVersion');
+  assert.equal(typeof mod.isSupportedPython, 'function', '应命名导出 isSupportedPython');
+  assert.equal(typeof mod.findSystemPython, 'function', '应命名导出 findSystemPython');
+
+  assert.deepEqual(mod.parsePythonVersion('Python 3.15.0a8'), { major: 3, minor: 15 }, '应解析出 3.15');
+  assert.equal(mod.parsePythonVersion(''), null, '空串解析应为 null');
+  for (const ok of ['Python 3.12.7', 'Python 3.9.18']) {
+    assert.equal(mod.isSupportedPython(ok), true, `${ok} 应受支持`);
+  }
+  for (const bad of ['Python 3.15.0a8', 'Python 3.13.14', '']) {
+    assert.equal(mod.isSupportedPython(bad), false, `${bad || '(空串)'} 不应受支持`);
+  }
+
+  // findSystemPython(win32)：py -3.12 抛错、python 返回 3.12.7 → 选 python
+  {
+    const seen = [];
+    const fakeRunner = async (cmd, args) => {
+      seen.push({ cmd, args: args.map(String) });
+      if (cmd === 'py') throw new Error('no py launcher');
+      if (cmd === 'python' && args.includes('--version')) return 'Python 3.12.7';
+      return '';
+    };
+    const picked = await mod.findSystemPython(fakeRunner, 'win32');
+    assert.deepEqual(picked, { cmd: 'python', prefix: [] }, `应选中 python：${JSON.stringify(picked)}`);
+    assert.ok(seen.some((c) => c.cmd === 'py' && c.args.includes('-3.12') && c.args.includes('--version')), '应先试 py -3.12 --version');
+  }
+  // 全部 3.15 → null
+  {
+    const fakeRunner = async () => 'Python 3.15.0a8';
+    const none = await mod.findSystemPython(fakeRunner, 'win32');
+    assert.equal(none, null, '全部候选都是 3.15 时应返回 null');
+  }
+
+  await withoutPyOverride(async () => {
+    const savedUv = process.env.SONG_COVER_UV;
+    delete process.env.SONG_COVER_UV;
+    try {
+      // 已有 3.15 坏 venv → 自动重建为 3.12
+      {
+        const root = tmp('t13-rebuild');
+        writeFile(pyPathOf(root), 'PY');
+        const notes = [];
+        const runs = [];
+        const fakeRun = async (cmd, args) => {
+          const a = args.map(String);
+          runs.push({ cmd: String(cmd), args: a });
+          if (a.includes('--version')) {
+            if (String(cmd) === pyPathOf(root)) return 'Python 3.15.0a8';
+            if (String(cmd) === 'uv') return 'uv 0.13.5';
+            return '';
+          }
+          return '';
+        };
+        const fakeFetch = async () => { throw new Error('不应联网下载'); };
+        const r = await applio.install(root, {}, (s) => notes.push(String(s)), {
+          only: ['python'],
+          fetchHead: async () => { throw new Error('offline'); },
+          deps: { run: fakeRun, fetch: fakeFetch },
+        });
+        assert.equal(r.ok, true, `重建应成功：${JSON.stringify(r)}`);
+        assert.ok(notes.some((n) => n.includes('重建')), `notes 应含「重建」：\n${notes.join('\n')}`);
+        const venvCall = runs.find((c) => c.args.includes('venv'));
+        assert.ok(venvCall, `应调用 venv：${JSON.stringify(runs)}`);
+        assert.ok(venvCall.args.includes('--python') && venvCall.args.includes('3.12'), `venv 参数应含 --python 3.12：${JSON.stringify(venvCall.args)}`);
+      }
+      // 已存在支持版本 3.12.7 → 跳过、不跑 venv
+      {
+        const root = tmp('t13-ok');
+        writeFile(pyPathOf(root), 'PY');
+        const notes = [];
+        const runs = [];
+        const fakeRun = async (cmd, args) => {
+          const a = args.map(String);
+          runs.push({ cmd: String(cmd), args: a });
+          if (String(cmd) === pyPathOf(root) && a.includes('--version')) return 'Python 3.12.7';
+          return '';
+        };
+        const fakeFetch = async () => { throw new Error('不应联网下载'); };
+        const r = await applio.install(root, {}, (s) => notes.push(String(s)), {
+          only: ['python'],
+          fetchHead: async () => { throw new Error('offline'); },
+          deps: { run: fakeRun, fetch: fakeFetch },
+        });
+        assert.equal(r.ok, true, `跳过应成功：${JSON.stringify(r)}`);
+        assert.ok(notes.some((n) => n.includes('已经存在')), `notes 应含「已经存在」：\n${notes.join('\n')}`);
+        assert.ok(!runs.some((c) => c.args.includes('venv')), `支持版本不应跑 venv：${JSON.stringify(runs)}`);
+      }
+    } finally {
+      if (savedUv === undefined) delete process.env.SONG_COVER_UV; else process.env.SONG_COVER_UV = savedUv;
+    }
+  });
+});
