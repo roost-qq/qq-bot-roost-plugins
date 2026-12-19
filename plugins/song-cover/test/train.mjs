@@ -952,7 +952,7 @@ test('T8 actions-v5 集成：voices 的 train-* op + status(bootstrap).train；�
 /* ------------------------------------------------------------------ */
 /* T9 面板静态                                                          */
 /* ------------------------------------------------------------------ */
-test('T9 面板静态：#trainCard/data-panel=train、训练控件唯一 id+仅 data-role、ROLES 与脚本引用、合规文案、无外观/存储/失效 token、plugin.json 不变', () => {
+test('T9 面板静态（S13 新训练卡）：#trainCard 在音色后声音前、仅 data-role 控件、open-ui/copy-ui、合规与提示文案、无旧训练控件、脚本走 ui 动作、plugin.json 不变', () => {
   const html = page();
   const js = SCRIPTS_OF(html);
   const tags = tagsOf(html);
@@ -967,65 +967,53 @@ test('T9 面板静态：#trainCard/data-panel=train、训练控件唯一 id+仅 
   const trainIds = [];
   for (const tag of trainTags) {
     const id = attr(tag, 'id');
-    assert.ok(id && id.length > 1, `训练控件缺 id：${tag}`);
+    assert.ok(id && id.length > 1, `训练卡片控件缺 id：${tag}`);
     trainIds.push(id);
     const bind = ['data-cfg', 'data-act', 'data-role'].filter((k) => attr(tag, k));
-    assert.equal(bind.length, 1, `训练控件 ${id} 必须且只能有一种绑定，实际 ${bind.join(',') || '无'}`);
-    assert.equal(bind[0], 'data-role', `训练控件 ${id} 应只用 data-role 绑定`);
+    assert.equal(bind.length, 1, `训练卡片控件 ${id} 必须且只能有一种绑定，实际 ${bind.join(',') || '无'}`);
+    assert.equal(bind[0], 'data-role', `训练卡片控件 ${id} 应只用 data-role 绑定`);
     roles.add(attr(tag, 'data-role'));
   }
-  assert.equal(new Set(trainIds).size, trainIds.length, '训练控件 id 不许重复');
+  assert.equal(new Set(trainIds).size, trainIds.length, '训练卡片控件 id 不许重复');
   const allIds = tags.map((t) => attr(t, 'id')).filter(Boolean);
   assert.equal(new Set(allIds).size, allIds.length, '全页控件 id 不许重复');
 
-  for (const need of [
-    'train-preset', 'train-name', 'train-dataset', 'train-zip', 'train-sr', 'train-epochs',
-    'train-batch', 'train-lowvram', 'train-consent', 'train-start', 'train-cancel', 'train-copy-error',
-  ]) {
-    assert.ok(roles.has(need), `训练卡片缺少 data-role="${need}" 控件`);
-  }
+  assert.ok(roles.has('open-ui'), '训练卡片应有 data-role="open-ui" 按钮');
+  assert.ok(roles.has('copy-ui'), '训练卡片应有 data-role="copy-ui" 按钮');
+  const openBtn = trainTags.find((t) => attr(t, 'data-role') === 'open-ui');
+  assert.equal(attr(openBtn, 'id'), 'btn-open-ui', '#btn-open-ui 应 data-role="open-ui"');
+  const copyBtn = trainTags.find((t) => attr(t, 'data-role') === 'copy-ui');
+  assert.equal(attr(copyBtn, 'id'), 'btn-copy-ui', '#btn-copy-ui 应 data-role="copy-ui"');
+  assert.match(copyBtn, /\bdisabled\b/, '#btn-copy-ui 初始应 disabled');
+
   const rolesMatch = js.match(/const\s+ROLES\s*=\s*\[([^\]]*)\]/);
   assert.ok(rolesMatch, '脚本应有 ROLES 数组');
   for (const r of roles) {
     assert.ok(rolesMatch[1].includes(`'${r}'`) || rolesMatch[1].includes(`"${r}"`), `ROLES 应含 ${r}`);
     assert.match(js, new RegExp(`['"]${r}['"]`), `脚本应引用 ${r}`);
   }
-  assert.ok(!/data-act\s*=\s*"train"/.test(html), '不得出现 data-act="train"（路线 B′）');
+  assert.ok(!/data-act\s*=\s*"train"/.test(html), '不得出现 data-act="train"');
 
-  for (const id of ['trainTitle', 'trainEngineHint', 'trainHint', 'trainBar', 'trainSteps', 'trainMsg', 'trainLogTail']) {
+  for (const id of ['trainTitle', 'trainEngineHint', 'trainHint', 'uiMsg']) {
     assert.ok(html.includes(`id="${id}"`), `应有 #${id}`);
   }
-  assert.match(cardMatch[0], /<progress\b[^>]*id="trainBar"/, '#trainBar 应为 progress');
-  assert.match(cardMatch[0], /<ol\b[^>]*id="trainSteps"/, '#trainSteps 应为 ol');
-
   for (const kw of [
     '训练音色', '只训练你有权使用的声音（自己或已获明确授权）', '不得用于冒充他人或违法用途',
-    '只支持 RVC · Applio', '10–30 分钟', '1–6 小时', '不要关机/睡眠', '训练期间请勿',
+    '只支持 RVC · Applio', 'Applio 界面', 'gradio', '自带',
   ]) {
     assert.ok(html.includes(kw), `page.html 应含关键词「${kw}」`);
   }
-  assert.ok(js.includes('当前引擎/后端不是 RVC · Applio'), '脚本应含训练引擎不匹配提示');
-
-  const presetBlock = cardMatch[0].match(/<select\b[^>]*id="train-preset"[^>]*>[\s\S]*?<\/select>/);
-  assert.ok(presetBlock, '应有 #train-preset select');
-  const presetOpts = [...presetBlock[0].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)].map((m) => ({ attrs: m[1], text: m[2] }));
-  const appOpt = presetOpts.find((o) => /value="rvc-applio"/.test(o.attrs));
-  assert.ok(appOpt && !/\bdisabled\b/.test(appOpt.attrs) && /\bselected\b/.test(appOpt.attrs), 'rvc-applio 选项应可选且默认选中');
-  for (const v of ['rvc-webui', 'ddsp', 'sovits']) {
-    const o = presetOpts.find((x) => new RegExp(`value="${v}"`).test(x.attrs));
-    assert.ok(o && /\bdisabled\b/.test(o.attrs), `${v} 选项应 disabled`);
+  for (const gone of [
+    'train-preset', 'train-sr', 'train-epochs', 'train-batch', 'train-lowvram', 'train-consent',
+    'train-start', 'train-cancel', 'trainBar', 'trainSteps', 'trainLogTail',
+  ]) {
+    assert.ok(!html.includes(gone), `page.html 不应再含旧训练控件「${gone}」`);
   }
-  const srBlock = cardMatch[0].match(/<select\b[^>]*id="train-sr"[^>]*>[\s\S]*?<\/select>/);
-  assert.ok(srBlock, '应有 #train-sr select');
-  const srOpts = [...srBlock[0].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)].map((m) => ({ attrs: m[1], text: m[2] }));
-  const enabledSr = srOpts.filter((o) => !/\bdisabled\b/.test(o.attrs));
-  assert.equal(enabledSr.length, 1, 'train-sr 只应有一个可选采样率');
-  assert.match(enabledSr[0].attrs, /value="40000"/, '唯一可选采样率应为 40000');
 
-  assert.match(js, /action\(\s*'voices'\s*,\s*\{\s*op:\s*'train-poll'\s*\}/, "脚本应轮询 action('voices', { op: 'train-poll' })");
-  assert.ok(js.includes("'train-preflight'") && js.includes("'train-start'") && js.includes("'train-cancel'"), '脚本应调用 train-preflight/start/cancel');
-  assert.match(js, /setInterval\([\s\S]{0,200}?,\s*2000\)/, '训练轮询应为 2000ms setInterval');
-  assert.match(js, /async function boot\s*\([\s\S]*?pollTrain\(/, 'boot() 应调 pollTrain');
+  assert.ok(js.includes("action('install', { ui: true })"), "脚本应含 action('install', { ui: true })");
+  assert.ok(js.includes('uiPoll'), '脚本应轮询 uiPoll');
+  assert.ok(js.includes('window.open'), '脚本应用 window.open 打开 Applio 界面');
+  assert.match(js, /async function boot\s*\([\s\S]*?pollInstall\(/, 'boot() 应调 pollInstall 恢复安装进度');
 
   for (const gone of ['localStorage', 'appearance-pick', 'data-appearance', 'roost:theme', 'roost-themed', '--dsw-alias-background-secondary', 'value="self"']) {
     assert.ok(!html.includes(gone), `page.html 不应含「${gone}」`);
