@@ -147,7 +147,7 @@ test('public aggregate responses and the page template never leak private object
   const html = await fs.readFile(new URL('../page.html', import.meta.url), 'utf8');
   const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
   assert.doesNotThrow(() => new Function(script));
-  assert.match(html, /v0\.7\.0/);
+  assert.match(html, /v0\.8\.1/);
   assert.match(html, /登录后可设置私信、互动提醒和接收目标/);
   assert.match(html, /dm-login-start/);
   assert.match(html, /\/bili\/dm\/status/);

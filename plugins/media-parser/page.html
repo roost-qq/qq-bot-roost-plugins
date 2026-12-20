@@ -40,7 +40,7 @@
 <main>
   <div class="top">
     <div><h1>流媒体聚合解析</h1><div class="muted">分享链接解析 · 三平台私信 · B站与抖音互动提醒</div></div>
-    <div class="row"><button id="shortcut-access" class="shortcut" type="button">平台接入</button><span class="badge">Roost 原生插件 · v0.7.0</span></div>
+    <div class="row"><button id="shortcut-access" class="shortcut" type="button">平台接入</button><span class="badge">Roost 原生插件 · v0.8.1</span></div>
   </div>
   <div id="feedback" role="status"></div>
 
@@ -54,6 +54,7 @@
         <div class="metric"><strong id="cache">—</strong><small>缓存 MiB</small></div>
       </div>
       <div id="engine-detail" class="status-line muted"></div>
+      <div id="subscription-status" class="status-line muted" style="margin-top:6px">订阅中心：读取中</div>
       <div id="restart-notice" class="notice" hidden>配置已保存。等待任务空闲后点击「空闲重启」使引擎设置生效。</div>
       <div class="actions">
         <button data-op="prepare" class="primary">准备依赖</button><button data-op="repair">修复依赖</button><button data-op="start">启动</button><button data-op="stop" class="danger">停止</button><button data-op="restart">空闲重启</button><button data-op="clean">清理未占用缓存</button><button id="refresh">刷新</button>
@@ -1377,6 +1378,16 @@ async function loadStatus() {
   }
   if (isSectionOpen('logs-section')) renderLogs(data);
 }
+async function loadSubscriptionStatus() {
+  const node = $('subscription-status');
+  if (!node) return;
+  try {
+    const data = await api('/subscription/status');
+    node.textContent = '订阅中心：' + (textValue(data && data.label) || '状态未知');
+  } catch {
+    node.textContent = '订阅中心：状态不可用';
+  }
+}
 async function loadTasks() {
   const data = await api('/tasks?page=' + currentPage + '&pageSize=20');
   totalPages = data.pages;
@@ -1514,6 +1525,7 @@ for (const id of ['settings-form','engine-form']) {
       const data = await api('/config','PUT',{ config: formValues($(id)) });
       $('restart-notice').hidden = !data.restartRequired;
       feedback(data.restartRequired ? '设置已保存，空闲重启后使引擎配置生效。' : '设置已保存。');
+      if (id === 'settings-form') await loadSubscriptionStatus();
       if (id === 'engine-form') $('advanced').value = JSON.stringify((await api('/config')).advanced,null,2);
     });
   });
@@ -1932,6 +1944,7 @@ async function boot() {
   try { await loadConfig(); } catch (error) { feedback(error.message,true); }
   await loadProviders().catch(() => {});
   await loadStatus().catch((error) => feedback(error.message,true));
+  await loadSubscriptionStatus();
   if (isSectionOpen('dm-card')) {
     await refreshAccessAndGroups({ fillForm: true }, selectedProviderId, viewGeneration, accountRevision).catch(() => {});
   }

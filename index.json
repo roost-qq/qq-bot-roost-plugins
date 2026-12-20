@@ -2,7 +2,7 @@
   "schema": 4,
   "repo": "roost-qq/qq-bot-roost-plugins",
   "branch": "main",
-  "updated": "2026-12-18",
+  "updated": "2026-12-20",
   "plugins": [
     {
       "id": "ai-native",
@@ -85,7 +85,36 @@
         "page": "ui/index.html",
         "runtime": "inprocess"
       },
-      "verified": "official"
+      "verified": "official",
+      "versions": [
+        {
+          "version": "0.12.0",
+          "path": "plugins/bili",
+          "sha256": "704e758ea466dacc21031a83d2812c11efc72de87ccc2db0ff04902a9d0f2097",
+          "sha256_v2": "2afcdb128bcf4fe095cac2a989d15a927a4f58be4ca56230f7c0b140178808be"
+        },
+        {
+          "version": "0.11.11",
+          "path": "archive/bili/0.11.11",
+          "sha256": "790296be7396c1c9ca4ed471784deadc7af47a840757e889e7c9f4f44d668495",
+          "sha256_v2": "9f2fcb9534e5ada4d345df2d249aa28f884003d955ecf7a7e4d90ce34735d552",
+          "releasedAt": "2026-11-21"
+        },
+        {
+          "version": "0.11.10",
+          "path": "archive/bili/0.11.10",
+          "sha256": "5c706652c3c2a5cc2319d23bd859f8a2b3c84b0b849e9056cbce9561ba4dcda3",
+          "sha256_v2": "0ee7dbd53938d0fb1d70bdc196fbcef738e20461fb5877bc2e2cd498e9742827",
+          "releasedAt": "2026-11-18"
+        },
+        {
+          "version": "0.11.9",
+          "path": "archive/bili/0.11.9",
+          "sha256": "5a61331db06a7049265ceb9f8bd6ed6fca33bf4f296e35bda083b34407ee6881",
+          "sha256_v2": "35765701f03e9ab2c0f84ee5ea1930b19997ee7f9caca33ad8ba521ad9a031a5",
+          "releasedAt": "2026-11-17"
+        }
+      ]
     },
     {
       "id": "comfy-draw",
@@ -126,7 +155,22 @@
       "sha256": "098373fc50c036b02b50c4e326800e2823d12599a9b03279a21852585db17ac9",
       "category": "开发示例",
       "sha256_v2": "58374bfbca8062c65e89d8f4dbf577801a894b9b6dbcfbf03b4e27f64c7d75d0",
-      "verified": "official"
+      "verified": "official",
+      "versions": [
+        {
+          "version": "0.1.1",
+          "path": "plugins/demo-ext",
+          "sha256": "098373fc50c036b02b50c4e326800e2823d12599a9b03279a21852585db17ac9",
+          "sha256_v2": "58374bfbca8062c65e89d8f4dbf577801a894b9b6dbcfbf03b4e27f64c7d75d0"
+        },
+        {
+          "version": "0.1.0",
+          "path": "archive/demo-ext/0.1.0",
+          "sha256": "83977ab1611da340723a9b43fa35bb4d3c66a0ef34ee0a68379cfd1fd1fe68d8",
+          "sha256_v2": "3888ef96b937ed68dc8b50ca21959c3fb9565d9f44767f5a3e83c51410279bc2",
+          "releasedAt": "2026-11-12"
+        }
+      ]
     },
     {
       "id": "demo-x",
@@ -215,7 +259,22 @@
       "path": "plugins/douyin",
       "sha256": "789e13a7b15f8e2f143a9e0f7652842e05c978f1b408a5b101cf6fdc8763c2ef",
       "sha256_v2": "3567708378119f45dbaab408155701d46478842149c280a483c46798f0e421d3",
-      "category": "媒体与内容"
+      "category": "媒体与内容",
+      "versions": [
+        {
+          "version": "1.1.0",
+          "path": "plugins/douyin",
+          "sha256": "789e13a7b15f8e2f143a9e0f7652842e05c978f1b408a5b101cf6fdc8763c2ef",
+          "sha256_v2": "3567708378119f45dbaab408155701d46478842149c280a483c46798f0e421d3"
+        },
+        {
+          "version": "1.0.0",
+          "path": "archive/douyin/1.0.0",
+          "sha256": "50e761a1ce68824d3287f074a41af4c271e7b23056b5c5385bb36ffd9a66fcd9",
+          "sha256_v2": "6ef79ca007db7e5d22ff2308964516a5f48c766fbc2c3997f17afb4be82f2358",
+          "releasedAt": "2026-11-29"
+        }
+      ]
     },
     {
       "id": "echo",
@@ -306,7 +365,22 @@
       "ui": {
         "page": "ui/index.html",
         "runtime": "inprocess"
-      }
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "path": "plugins/imagegen",
+          "sha256": "2f8a2b956ad1e83abe1a5ae2c9902573de86f62a59221ea7eb1dde8a26d6688c",
+          "sha256_v2": "d5d1be38a535f6ed633026f1d688fde8a317302378e657dd3af8256d11af5f2a"
+        },
+        {
+          "version": "0.1.0",
+          "path": "archive/imagegen/0.1.0",
+          "sha256": "4d4442d0cb86707c32edc27e13566ccae1f234afd7433d72a91aa28f34840f44",
+          "sha256_v2": "d487da8712deda30c98c0ae8956e5db614b9a7ea94c2943f199c935daef2d402",
+          "releasedAt": "2026-11-14"
+        }
+      ]
     },
     {
       "id": "imgbed",
@@ -436,7 +510,7 @@
     {
       "id": "media-parser",
       "name": "流媒体聚合解析",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "description": "自动解析分享链接，支持B站与抖音互动通知、B站/小黑盒/抖音私信提醒",
       "tags": [
         "视频",
@@ -445,8 +519,8 @@
       "frameworkVersion": ">=1.1.5",
       "runtime": "node",
       "path": "plugins/media-parser",
-      "sha256": "96c9a45c2002c0f7e01cdd7ba37c310a9ad6d96d643e65bd51643c6f7c4f91bd",
-      "sha256_v2": "b6ac8291a9ea612369be4a95f1a72e944bc6402add31d603f68f5ed826ed03bf",
+      "sha256": "2644873a594050476c8b09ca641dba525b2f19e5b8f6a1b27d94b26ff8676f6d",
+      "sha256_v2": "6f7641ec3b1b9a3e44e27ff47aef9c1637ef65749b2d52ec75f5b73bfa8ab0e4",
       "verified": "official",
       "commands": [],
       "category": "媒体与内容"
@@ -513,7 +587,29 @@
       "path": "plugins/novel-writer",
       "sha256": "d6dc524c238790343dfb0193406a827641ae624b7c6f495c2164392a0bc51031",
       "sha256_v2": "ad24ff5e3eae2e2d93f3cda0f0f0344b28ec6644ff9cee92c7cab8b4d0cacdbc",
-      "category": "人格与人设"
+      "category": "人格与人设",
+      "versions": [
+        {
+          "version": "1.2.2",
+          "path": "plugins/novel-writer",
+          "sha256": "d6dc524c238790343dfb0193406a827641ae624b7c6f495c2164392a0bc51031",
+          "sha256_v2": "ad24ff5e3eae2e2d93f3cda0f0f0344b28ec6644ff9cee92c7cab8b4d0cacdbc"
+        },
+        {
+          "version": "1.2.1",
+          "path": "archive/novel-writer/1.2.1",
+          "sha256": "4391f479d952c41274192582051c3a072d6f25c94a7a9c84f8216d4874491bbf",
+          "sha256_v2": "868155a646b892ea05b8900e4035cfaf464718b32b0614f68cdf0295b8357253",
+          "releasedAt": "2026-11-25"
+        },
+        {
+          "version": "1.2.0",
+          "path": "archive/novel-writer/1.2.0",
+          "sha256": "0d06676f119e8a8fa23fee22828ad89a948200762315bf8cb7e2e3d77eac2f5d",
+          "sha256_v2": "e9d33e50d07224aff49208eebad6fd7b1d63c009630e3183c1ff100c0419a8ef",
+          "releasedAt": "2026-11-25"
+        }
+      ]
     },
     {
       "id": "persona-grow",
@@ -544,7 +640,22 @@
         "page": "page.html",
         "runtime": "inprocess"
       },
-      "verified": "official"
+      "verified": "official",
+      "versions": [
+        {
+          "version": "0.5.1",
+          "path": "plugins/persona-grow",
+          "sha256": "028402c16f3b63ef961a476834d20a9bae1340665159794d68ec9292e5eb28e8",
+          "sha256_v2": "dfeb691f6c7710ed5f0aadd594fcf56329ca9aba9553f2429ae9fdda5095d464"
+        },
+        {
+          "version": "0.5.0",
+          "path": "archive/persona-grow/0.5.0",
+          "sha256": "ede8353d78af05813264e837081ca32937cc86044146483d2e103ac3d06f505b",
+          "sha256_v2": "c1e84d73233f4e7a0edf3ebdcc1d1c1f3b213e9bd30d23a19b96ea041117c6f1",
+          "releasedAt": "2026-11-17"
+        }
+      ]
     },
     {
       "id": "persona-scope",
@@ -590,7 +701,36 @@
         "page": "page.html",
         "runtime": "inprocess"
       },
-      "verified": "official"
+      "verified": "official",
+      "versions": [
+        {
+          "version": "0.8.3",
+          "path": "plugins/persona-scope-ext",
+          "sha256": "53e906100df370576a5a21b6beacceebdc495385c7d0e15003bdfc2f0b59d2cf",
+          "sha256_v2": "99122afecb087c9705c18544654afd8e823a3f66af510c518379666d1681fd88"
+        },
+        {
+          "version": "0.8.2",
+          "path": "archive/persona-scope-ext/0.8.2",
+          "sha256": "543576967dde5f03230aff5c6e26f7750c9720277ffec1ce09905e11fb6b5715",
+          "sha256_v2": "3f9c07c774feb7d06f0233868941a5944d7fd7164d675d9e01fcfb866eb4d3c6",
+          "releasedAt": "2026-11-18"
+        },
+        {
+          "version": "0.8.0",
+          "path": "archive/persona-scope-ext/0.8.0",
+          "sha256": "7b53e0241e9e527e91a02dc90f4739fbc8581dae007da2e5d0028e34b7d06cb6",
+          "sha256_v2": "467b6cf2831df309f5359b8d92ef2a92b2967a364fde4ef878505d531252b398",
+          "releasedAt": "2026-11-18"
+        },
+        {
+          "version": "0.7.1",
+          "path": "archive/persona-scope-ext/0.7.1",
+          "sha256": "99c12671d39535aa0eb8b42549972ae3d081f2e83cfb05bdd438492cbe23b5a1",
+          "sha256_v2": "41f11e5838ec8c31c5fe659485a9902e69a4f9971cb27e5931a6034bee90a622",
+          "releasedAt": "2026-11-17"
+        }
+      ]
     },
     {
       "id": "pixiv-pid",
@@ -661,7 +801,29 @@
         "page": "page.html",
         "runtime": "inprocess"
       },
-      "verified": "official"
+      "verified": "official",
+      "versions": [
+        {
+          "version": "0.2.10",
+          "path": "plugins/sticker-reply",
+          "sha256": "516a26ecc9947376a36d93b6bb91b18db5608ae87075a9f638fa34b00613dc53",
+          "sha256_v2": "598b9ed3a322a0cd0122052bef1a9f786917f2045f8e837a41aa30d84f28c96e"
+        },
+        {
+          "version": "0.2.9",
+          "path": "archive/sticker-reply/0.2.9",
+          "sha256": "2056d936a33581592cf375c6d7a6ae3303712d25e0ee3fca6b03f4508db35366",
+          "sha256_v2": "b3b3c28488059a0631536c47b9c43d03449e57c27ce7b82c3ef80929836b62e5",
+          "releasedAt": "2026-11-20"
+        },
+        {
+          "version": "0.2.7",
+          "path": "archive/sticker-reply/0.2.7",
+          "sha256": "e36e60646409ef46ec29a61239fdc49290f2bda63c77e2282f31353ff4929cef",
+          "sha256_v2": "6c2ff6901be1f0c9000b171311ca6742e2ff905bf39fe49ba9d5ca9b3494206b",
+          "releasedAt": "2026-11-18"
+        }
+      ]
     },
     {
       "id": "trpg-forwarder",
@@ -705,7 +867,22 @@
         "runtime": "inprocess"
       },
       "verified": "official",
-      "category": "人格与人设"
+      "category": "人格与人设",
+      "versions": [
+        {
+          "version": "1.1.8",
+          "path": "plugins/voice-reply",
+          "sha256": "af842dfa963ef1092ac22b0b9ae2d6ee3f1be6c65cb15928dde0c2d184eda0c0",
+          "sha256_v2": "916855f03c807f526750a18195f9abcbad0931733d36af29a3d663253f1ad371"
+        },
+        {
+          "version": "1.1.6",
+          "path": "archive/voice-reply/1.1.6",
+          "sha256": "a366825d4965b378b3d4690241f6a601546e9a5ef8a75a69da06fbb9e2850a0a",
+          "sha256_v2": "1e7cb362a38b2fccdeb56b38371b206e927469310cfbc25a288608bc4cc49107",
+          "releasedAt": "2026-11-22"
+        }
+      ]
     },
     {
       "id": "weather-card",

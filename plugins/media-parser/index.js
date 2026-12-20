@@ -18,10 +18,10 @@ import { createPrivateMessageRequestPolicy } from './private-message-request-pol
 import { ACCEPTANCE_EVENTS } from './dm-acceptance.js';
 import { attachBiliInteraction } from './bili-interaction-integration.js';
 import {
-  createSubscriptionCenter, bindSubscriptionCenter,
+  createSubscriptionCenter, bindSubscriptionCenter, describeSubscriptionCenter,
 } from './subscription-center.js';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 
 export function engineStatus(engine) {
   const status = typeof engine?.status === 'function' ? engine.status() : engine?.status;
@@ -1329,7 +1329,7 @@ function makeRuntime(ctx, state, {
     generation, settings, active: true, engineEnabled: true, restartRequired: false,
     previews: new Map(), operations: new Map(), boundaries: null,
     prepareError: '', unavailableLogged: false,
-    subscriptionCenter,
+    subscriptionCenter, subscriptionActiveLogged: false,
     dm: null, dmStore: null, dmDelivery: null, biliLogin: null,
     dmLoadError: '', dmFatal: false, dmLoading: true, dmReady: null,
     dmGroups: null, cookieUnsubscribe: null, requestPolicy,
@@ -1459,16 +1459,28 @@ function makeRuntime(ctx, state, {
     throw new Error(runtime.prepareError);
   });
   runtime.applySubscriptionCenter = () => {
+    let run;
     try {
-      return Promise.resolve(subscriptionCenter.configure(settings.current().useSubscriptionCenter === true))
-        .catch(() => {});
+      run = Promise.resolve(subscriptionCenter.configure(settings.current().useSubscriptionCenter === true))
+        .then((state) => {
+          if (state === 'active' && !runtime.subscriptionActiveLogged) {
+            runtime.subscriptionActiveLogged = true;
+            try { ctx.logger?.info?.('订阅中心已接入：media-parser'); } catch { /* 状态日志失败不影响流程 */ }
+          }
+          return state;
+        })
+        .catch(() => subscriptionCenter.status);
     } catch {
-      return Promise.resolve();
+      run = Promise.resolve(subscriptionCenter.status);
     }
+    runtime.subscriptionPending = run;
+    return run;
   };
   runtime.subscriptionReady = runtime.ready
     .then(() => runtime.applySubscriptionCenter())
     .catch(() => {});
+  /** 只读摘要：active 时按需 list() 取计数；失败降级安全，不抛不打扰。 */
+  runtime.subscriptionSummary = () => describeSubscriptionCenter(subscriptionCenter);
   runtime.requireDm = () => {
     if (runtime.dmLoadError) throw dmFailure(runtime.dmLoadError);
     if (!runtime.dm) throw dmFailure('DM_MODULE_UNAVAILABLE');
@@ -2951,7 +2963,7 @@ export function createPlugin({
   return {
     id: 'media-parser',
     name: '流媒体聚合解析',
-    version: '0.8.0',
+    version: '0.8.1',
     description: '自动解析分享链接，支持B站与抖音互动通知、B站/小黑盒/抖音私信提醒',
     shortDesc: '31 个平台入口，三平台私信提醒，B站与抖音点赞、回复及关注通知',
     tags: ['视频', '工具'],
