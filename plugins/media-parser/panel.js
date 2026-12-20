@@ -104,6 +104,10 @@ export function registerPanel(ctx, runtime) {
     }
   });
   route('GET', '/status', async () => runtime.publicStatus());
+  route('GET', '/subscription/status', async () => {
+    try { await runtime.subscriptionPending; } catch { /* 状态机自行兜底 */ }
+    return runtime.subscriptionSummary();
+  });
   route('GET', '/config', async () => ({
     config: runtime.settings.publicConfig(), advanced: runtime.settings.advanced(),
     credentials: runtime.settings.credentialHints(), restartRequired: runtime.restartRequired,

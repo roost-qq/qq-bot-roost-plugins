@@ -88,6 +88,59 @@ function errorTextOf(reply) {
   return String(raw).slice(0, 200);
 }
 
+/** list 失败文案：去换行/控制符、遮罩常见密钥样式、截断 200，绝不抛。 */
+function safeListError(raw) {
+  let text = String(raw ?? 'unknown')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim();
+  text = text.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]');
+  text = text.replace(/\b(token|secret|password|passwd|authorization|cookie|api[_-]?key|key)\b\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]');
+  if (!text) text = 'unknown';
+  return text.slice(0, 200);
+}
+
+function listText(value, max = 120) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+}
+
+/**
+ * 宿主 `subscriptions.list` 回执的只读白名单提取。
+ * 宿主返回 `{ ok, room?, sources:[{ id, name?, features:[{id,name,...}], targets, reports }] }`；
+ * 这里只保留展示所需的结构字段（id / name / feature id+name / 目标数），
+ * `reports`、正文、未知键一律丢弃，不原样透传。
+ */
+function sanitizeListResult(result) {
+  const sourceRows = Array.isArray(result?.sources) ? result.sources
+    : Array.isArray(result?.rows) ? result.rows
+      : Array.isArray(result?.items) ? result.items
+        : [];
+  const rows = [];
+  for (const raw of sourceRows) {
+    if (!isPlainObject(raw)) continue;
+    const id = listText(raw.id, 80);
+    if (!id) continue;
+    const features = [];
+    if (Array.isArray(raw.features)) {
+      for (const feature of raw.features) {
+        if (!isPlainObject(feature)) continue;
+        const featureId = listText(feature.id, 64);
+        if (!featureId) continue;
+        features.push({ id: featureId, name: listText(feature.name, 80) });
+        if (features.length >= 32) break;
+      }
+    }
+    const targets = Array.isArray(raw.targets) ? raw.targets : [];
+    const targetCount = targets.filter((target) => typeof target === 'string' && target.length > 0).length;
+    rows.push({ id, name: listText(raw.name, 80), features, targetCount });
+    if (rows.length >= 20) break;
+  }
+  const declared = Number(result?.total ?? result?.count);
+  const total = Number.isFinite(declared) && declared >= 0 ? Math.floor(declared) : rows.length;
+  return { rows, total };
+}
+
 export function createSubscriptionCenter({
   ctx,
   pluginId = SOURCE_ID,
@@ -98,6 +151,7 @@ export function createSubscriptionCenter({
   let attemptedAvailable = false;
   let registered = false;
   let failureLogged = false;
+  let listFailureLogged = false;
   let disposed = false;
 
   const say = (message) => {
@@ -232,6 +286,39 @@ export function createSubscriptionCenter({
     }
   }
 
+  /**
+   * 只读查询当前登记项（`subscriptions.list` 白名单动作）。
+   *   · query 必须是 plain object（缺省 {}），否则 bad-params 且零调用；
+   *   · 未启用 / 宿主不可用 → inactive / unavailable 且零调用；
+   *   · 失败或抛错不抛、截断 ≤200 且只记一次日志；不改变状态机、不写盘、不重试。
+   */
+  async function list(query = {}) {
+    if (!isPlainObject(query)) return { ok: false, attempted: false, error: 'bad-params' };
+    if (status === 'unavailable') return { ok: false, attempted: false, error: 'unavailable' };
+    if (status !== 'active') return { ok: false, attempted: false, error: 'inactive' };
+    if (!extAvailable()) return { ok: false, attempted: false, error: 'unavailable' };
+    try {
+      const reply = await callHost('subscriptions.list', { pluginId, query });
+      if (replyOk(reply)) {
+        listFailureLogged = false;
+        return { ok: true, attempted: true, data: sanitizeListResult(reply.result) };
+      }
+      const error = safeListError(errorTextOf(reply));
+      if (!listFailureLogged) {
+        listFailureLogged = true;
+        say(`订阅明细读取失败：${error}`);
+      }
+      return { ok: false, attempted: true, error };
+    } catch (error) {
+      const safe = safeListError(error?.message || error || 'list_failed');
+      if (!listFailureLogged) {
+        listFailureLogged = true;
+        say(`订阅明细读取异常：${safe}`);
+      }
+      return { ok: false, attempted: true, error: safe };
+    }
+  }
+
   async function dispose() {
     disposed = true;
     const wasRegistered = registered || status === 'active';
@@ -255,6 +342,7 @@ export function createSubscriptionCenter({
     get status() { return status; },
     configure,
     register,
+    list,
     publish,
     wantsPublish,
     dispose,
@@ -279,4 +367,22 @@ export function resolveSubscriptionCenter(center, ctx) {
   if (center) return center;
   if (!ctx || (typeof ctx !== 'object' && typeof ctx !== 'function')) return null;
   return CENTER_BY_CONTEXT.get(ctx) || null;
+}
+
+/**
+ * 管理页只读状态摘要（不改状态机、不抛）：
+ *   off → 未启用；unavailable → 宿主不支持；active → list() 取计数，
+ *   失败降级为「已接入（明细不可用）」。
+ */
+export async function describeSubscriptionCenter(center) {
+  const current = center?.status || 'off';
+  if (current === 'off') return { ok: true, status: 'off', label: '未启用' };
+  if (current !== 'active') return { ok: true, status: 'unavailable', label: '宿主不支持' };
+  let result = null;
+  try { result = await center.list(); } catch { result = null; }
+  if (result && result.ok === true) {
+    const total = Number.isInteger(result.data?.total) ? result.data.total : 0;
+    return { ok: true, status: 'active', label: `已接入 ${total} 项`, total };
+  }
+  return { ok: true, status: 'active', label: '已接入（明细不可用）' };
 }
