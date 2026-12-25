@@ -18,13 +18,14 @@ function pythonCandidates(preferred) {
 }
 
 /** 依次尝试可用解释器；只有 ENOENT 才换下一个，脚本自身的失败照常返回退出码。 */
-function runPython(args, { python, timeoutMs } = {}) {
+function runPython(args, { python, timeoutMs, onSpawn } = {}) {
   const candidates = pythonCandidates(python);
   const attempt = (i) => new Promise((resolve, reject) => {
     const c = spawn(candidates[i], [FETCH_SCRIPT, ...args], {
       windowsHide: true,
       env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
     });
+    try { onSpawn?.(c); } catch { /* 回调失败不影响下载 */ }
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -51,14 +52,18 @@ function runPython(args, { python, timeoutMs } = {}) {
 }
 
 export async function fetchFile(dest, urls, opts) {
-  const { sha256, onProgress, python, timeoutMs } = opts || {};
+  const { sha256, onProgress, python, timeoutMs, onSpawn, isCancelled } = opts || {};
+  const cancelled = () => typeof isCancelled === 'function' && Boolean(isCancelled());
   if (!dest) throw new Error('下载目标路径不能为空');
   if (!Array.isArray(urls) || !urls.length) throw new Error('没有可用的下载地址');
+  // 取消补丁：已取消时直接失败，不 spawn 下载子进程
+  if (cancelled()) throw new Error('已取消安装');
   // 已有文件直接跳过；断点续传交给 Python 脚本的 .download 临时文件
   if (existsSync(dest) && statSync(dest).size > 0) return;
 
   const args = [...(sha256 ? ['--sha256', String(sha256)] : []), dest, ...urls.map(String)];
-  const { code, stdout, stderr } = await runPython(args, { python, timeoutMs });
+  const { code, stdout, stderr } = await runPython(args, { python, timeoutMs, onSpawn });
+  if (cancelled()) throw new Error('已取消安装');
   for (const line of String(stdout).split(/\r?\n/)) {
     const m = line.match(/^progress\s+(\d+)\s+(\d+)/);
     if (m && Number(m[2])) { onProgress?.(Number(m[1]), Number(m[2])); continue; }

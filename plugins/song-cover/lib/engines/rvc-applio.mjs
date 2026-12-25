@@ -458,7 +458,10 @@ export async function findSystemPython(runner, platform = process.platform) {
 }
 
 /** 下 uv：按 aliyun / pythonhosted / github 源依次试（S16：按下载源模式重排），有 sha 的校验；readZip 取 scripts/uv(.exe)。 */
-async function downloadUv(fetchImpl, root, py, platform, note, mode = 'auto') {
+async function downloadUv(fetchImpl, root, py, platform, note, mode = 'auto', fetchExtra = null) {
+  const cancelled = () => {
+    try { return Boolean(fetchExtra && typeof fetchExtra.isCancelled === 'function' && fetchExtra.isCancelled()); } catch { return false; }
+  };
   const win = platform === 'win32';
   const rawSources = uvSources(platform, process.arch);
   if (!rawSources.length) throw new Error('此平台请先安装 uv 或指定 SONG_COVER_UV');
@@ -468,12 +471,14 @@ async function downloadUv(fetchImpl, root, py, platform, note, mode = 'auto') {
   mkdirSync(dirname(dest), { recursive: true });
   let lastErr = null;
   for (let i = 0; i < sources.length; i++) {
+    if (cancelled()) throw new Error('已取消安装');
     const src = sources[i];
     const tmp = join(root, 'bin', `uv-download-${i}.whl`);
     try {
       rmSync(tmp, { force: true });
       note(`下载 uv（第 ${i + 1} 个源）…`);
-      await fetchImpl(tmp, [src.url], { sha256: src.sha256, python: py, timeoutMs: 10 * 60_000 });
+      await fetchImpl(tmp, [src.url], { sha256: src.sha256, python: py, timeoutMs: 10 * 60_000, ...(fetchExtra || {}) });
+      if (cancelled()) throw new Error('已取消安装');
       const entries = readZip(readFileSync(tmp));
       const exact = `${UV_ENTRY_DIR}/${win ? 'uv.exe' : 'uv'}`;
       const picked = entries.find((f) => f.name.replace(/\\/g, '/') === exact)
@@ -485,6 +490,8 @@ async function downloadUv(fetchImpl, root, py, platform, note, mode = 'auto') {
     } catch (e) {
       lastErr = e;
       try { rmSync(tmp, { force: true }); } catch { /* 尽力 */ }
+      // 取消后不再尝试下一个下载源
+      if (cancelled()) throw new Error('已取消安装');
     }
   }
   throw new Error(`uv 下载失败：${(lastErr && lastErr.message) || '未知原因'}`);
@@ -601,6 +608,8 @@ export default {
     };
     const loggedRunner = (cmd, args, o) => runner(cmd, args, pipeOpts(o));
     const fetchImpl = deps.fetch || fetchFile;
+    // 取消补丁：所有 fetchImpl 调用透传 onSpawn（让 actions 能杀下载子进程）与 isCancelled
+    const fetchExtra = { ...(onSpawn ? { onSpawn } : {}), isCancelled };
     const verifySha = typeof deps.verifySha === 'function' ? deps.verifySha : (file, sha) => sha256File(file) === sha;
     const platform = process.platform;
     const win = platform === 'win32';
@@ -744,7 +753,7 @@ export default {
               await loggedRunner(sysPy.cmd, [...sysPy.prefix, '-m', 'venv', join(root, 'env')], { timeoutMs: 30 * 60_000 });
               note('Python 环境已建好（venv）');
             } else {
-              uv = await downloadUv(fetchImpl, root, py, platform, note, mode);
+              uv = await downloadUv(fetchImpl, root, py, platform, note, mode, fetchExtra);
               await loggedRunner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
               note('Python 环境已建好（uv venv）');
             }
@@ -803,7 +812,7 @@ export default {
             note(`使用本机 Applio 压缩包：${basename(localZip)}`);
           } else {
             try {
-              await fetchImpl(zip, APPLIO_ZIP_URLS, { python: py, onProgress: progressOf('Applio'), timeoutMs: 30 * 60_000 });
+              await fetchImpl(zip, APPLIO_ZIP_URLS, { python: py, onProgress: progressOf('Applio'), timeoutMs: 30 * 60_000, ...fetchExtra });
             } catch (e) {
               return { ok: false, message: `下载 Applio 源码失败：${explainInstallError(e && e.message)}` };
             }
@@ -1043,7 +1052,7 @@ export default {
           }
           if (reused) continue;
           try {
-            await fetchImpl(dest, urls, { sha256: sha, python: py, onProgress: progressOf(basename(rel), i, PREREQS.length), timeoutMs: 60 * 60_000 });
+            await fetchImpl(dest, urls, { sha256: sha, python: py, onProgress: progressOf(basename(rel), i, PREREQS.length), timeoutMs: 60 * 60_000, ...fetchExtra });
           } catch (e) {
             note(`预训练文件 ${basename(rel)} 未就绪`);
             return { ok: false, message: `预训练文件 ${basename(rel)} 下载失败：${explainInstallError(e && e.message)}` };
@@ -1081,7 +1090,7 @@ export default {
               }
             }
             if (reused) continue;
-            await fetchImpl(dest, sourceUrls(urls, mode), { sha256: sha || undefined, python: py, onProgress: progressOf(name, i, files.length), timeoutMs: 60 * 60_000 });
+            await fetchImpl(dest, sourceUrls(urls, mode), { sha256: sha || undefined, python: py, onProgress: progressOf(name, i, files.length), timeoutMs: 60 * 60_000, ...fetchExtra });
           }
           note('人声分离模型已就位');
         } catch (e) {

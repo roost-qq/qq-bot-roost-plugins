@@ -111,10 +111,13 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   /** 一键安装进度文件：触发端原子写、面板端轮询读，两进程共享同一份。 */
   const installFile = paths.installFile;
   // S16：实时安装日志（install.log）、当前写入器 / 子进程 pid / 取消标记（同一时间只允许一个安装任务）
+  // 取消补丁：installRunSeq 每次 install / cancel 递增，旧任务的回调与结算凭 runId 立即失效；
+  // cancelState 按 run 独立，不再用模块级单个布尔（避免新任务重置旧任务的取消标记）。
   const installLogFile = join(dir, 'install.log');
   let installWriter = null;
   let currentInstallPid = 0;
-  let cancelRequested = false;
+  let installRunSeq = 0;
+  let currentCancel = null;
   const killTree = typeof deps.killTree === 'function' ? deps.killTree : (pid) => {
     const p = Number(pid) || 0;
     if (!p) return;
@@ -232,9 +235,13 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       if (payload && payload.cancel === true) {
         const cur = installState();
         must(cur && cur.status === 'running', '当前没有正在进行的安装');
-        cancelRequested = true;
+        if (currentCancel) currentCancel.cancelled = true;
         const pid = Number(currentInstallPid) || 0;
         if (pid) { try { killTree(pid); } catch { /* 忽略 */ } }
+        // 推进 runId 并清掉当前 pid/取消状态：旧任务的所有回调与结算立即失效
+        installRunSeq += 1;
+        currentInstallPid = 0;
+        currentCancel = null;
         const now = installState() || cur;
         atomicJson(installFile, {
           ...now,
@@ -295,7 +302,9 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       const running = installState();
       if (running && running.status === 'running') return { ...running, started: true, message: '安装已在后台进行中' };
       ensureDir(paths.dataDir);
-      cancelRequested = false;
+      const runId = ++installRunSeq;
+      const cancelState = { cancelled: false };
+      currentCancel = cancelState;
       currentInstallPid = 0;
       const step = String(payload.step || '').trim();
       const rawLocal = payload.local && typeof payload.local === 'object' && !Array.isArray(payload.local) ? payload.local : {};
@@ -329,12 +338,14 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         writer?.push(step ? `开始安装：仅「${INSTALL_STEPS[INSTALL_STEP_KEYS.indexOf(step)]}」` : '开始安装：一键安装');
       } catch { /* 日志失败不影响安装 */ }
       const pushStep = (s) => {
+        if (runId !== installRunSeq) return;
         const cur = installState() || {};
         const steps = Array.isArray(cur.steps) ? cur.steps : [];
         atomicJson(installFile, { ...cur, steps: [...steps, String(s)].slice(-80) });
       };
       let lastStateAt = 0;
       const onState = (patch) => {
+        if (runId !== installRunSeq) return;
         if (!patch || typeof patch !== 'object') return;
         const cur = installState() || {};
         const immediate = Boolean(patch.plan) || Boolean(patch.current) || patch.detail === null || Number(patch.percent) >= 100;
@@ -351,8 +362,10 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       const finish = () => {
         try { if (writer) writer.close(); } catch { /* 忽略 */ }
         if (installWriter === writer) installWriter = null;
-        cancelRequested = false;
-        currentInstallPid = 0;
+        if (runId === installRunSeq) {
+          currentInstallPid = 0;
+          currentCancel = null;
+        }
       };
       const writeCancelled = () => {
         const cur = installState() || {};
@@ -370,8 +383,12 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
           ...(step ? { only: [step] } : {}),
           ...(hasLocal ? { local } : {}),
           onState,
-          onLog: (line) => { try { if (writer) writer.push(String(line)); } catch { /* 日志失败不影响安装 */ } },
+          onLog: (line) => {
+            if (runId !== installRunSeq) return;
+            try { if (writer) writer.push(String(line)); } catch { /* 日志失败不影响安装 */ }
+          },
           onSpawn: (child) => {
+            if (runId !== installRunSeq) return;
             try {
               const p = Number(child && child.pid) || 0;
               if (!p) return;
@@ -380,10 +397,14 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
               atomicJson(installFile, { ...cur, pid: p });
             } catch { /* 忽略 */ }
           },
-          isCancelled: () => cancelRequested,
+          isCancelled: () => cancelState.cancelled || runId !== installRunSeq,
         }))
         .then((r) => {
-          const cancelled = cancelRequested || Boolean(r && r.cancelled);
+          if (runId !== installRunSeq) {
+            try { if (writer) writer.close(); } catch { /* 忽略 */ }
+            return;
+          }
+          const cancelled = cancelState.cancelled || Boolean(r && r.cancelled);
           if (cancelled) { writeCancelled(); finish(); return; }
           const cur = installState() || {};
           const ok = Boolean(r && r.ok !== false);
@@ -403,7 +424,11 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
           finish();
         })
         .catch((e) => {
-          if (cancelRequested) { writeCancelled(); finish(); return; }
+          if (runId !== installRunSeq) {
+            try { if (writer) writer.close(); } catch { /* 忽略 */ }
+            return;
+          }
+          if (cancelState.cancelled) { writeCancelled(); finish(); return; }
           const cur = installState() || {};
           atomicJson(installFile, {
             ...cur,
