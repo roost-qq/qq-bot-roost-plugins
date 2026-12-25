@@ -90,6 +90,84 @@ const SEPARATOR_LIST = [
   ],
 ];
 
+/**
+ * S16：解析 pip / uv 的稳定输出行（纯函数，大小写不敏感，不抛错，无法识别返回 null）。
+ * 返回 { kind: 'resolve'|'download'|'collect'|'install'|'done', pkg?, bytes?, count? }。
+ */
+export function parseInstallLine(line) {
+  try {
+    const s = String(line === null || line === undefined ? '' : line).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trim();
+    if (!s) return null;
+    let m = s.match(/^Resolved\s+(\d+)\s+packages?\b/i);
+    if (m) return { kind: 'resolve', count: Number(m[1]) };
+    if (/^Resolving dependencies\b/i.test(s)) return { kind: 'resolve' };
+    m = s.match(/^Downloaded\s+(\d+)\s+packages?\b/i);
+    if (m) return { kind: 'download', count: Number(m[1]) };
+    // pip: Downloading <name>... (123.4 MB) / uv: Downloading <name> (12.3 MB)
+    m = s.match(/^Downloading\s+(.+?)(?:\.\.\.)?\s*\(([\d.]+)\s*(k?b|kb|mb|gb|b)\)/i);
+    if (m) {
+      let pkg = String(m[1]).trim();
+      if (/^https?:\/\//i.test(pkg)) pkg = pkg.split('/').pop() || pkg;
+      pkg = pkg.replace(/\.whl$/i, '').replace(/\.\.\.$/, '').trim();
+      const val = Number(m[2]);
+      const unit = String(m[3]).toLowerCase();
+      const mul = unit === 'gb' ? 1024 ** 3 : unit === 'mb' ? 1024 ** 2 : unit === 'kb' ? 1024 : 1;
+      const bytes = Number.isFinite(val) ? Math.round(val * mul) : 0;
+      return bytes > 0 ? { kind: 'download', pkg, bytes } : { kind: 'download', pkg };
+    }
+    m = s.match(/^Collecting\s+(.+?)(?:\.\.\.)?$/i);
+    if (m) {
+      const pkg = String(m[1]).replace(/\.\.\.$/, '').trim();
+      if (pkg) return { kind: 'collect', pkg };
+    }
+    m = s.match(/^Installed\s+(\d+)\s+packages?\b/i);
+    if (m) return { kind: 'install', count: Number(m[1]) };
+    m = s.match(/^Prepared\s+(\d+)\s+packages?\b/i);
+    if (m) return { kind: 'install', count: Number(m[1]) };
+    if (/^Installing collected packages\b/i.test(s)) return { kind: 'install' };
+    if (/^Successfully installed\b/i.test(s)) return { kind: 'done' };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** S16：下载源模式：'cn' → 'cn'；'off' → 'official'；其它（auto）探 aliyun 成功则 'cn' 否则 'official'。 */
+export async function sourceMode(mode, fetchImpl = fetch) {
+  if (mode === 'cn') return 'cn';
+  if (mode === 'off') return 'official';
+  try {
+    const cn = await shouldUseCnMirror(mode, fetchImpl);
+    return cn ? 'cn' : 'official';
+  } catch {
+    return 'official';
+  }
+}
+
+const MIRROR_HOST_RE = /(?:^|[/.@])(?:mirrors\.aliyun\.com|hf-mirror\.com|registry\.npmmirror\.com|ghfast\.top)|jsdelivr/i;
+
+function isMirrorUrl(url) {
+  try { return MIRROR_HOST_RE.test(String(url || '')); } catch { return false; }
+}
+
+/**
+ * S16：按下载源模式重排候选 URL（纯函数，保持各自相对顺序）：
+ * - 'official'：非镜像（官方）URL 排前、镜像排后；
+ * - 'cn'：镜像 URL 排前、其余排后；
+ * - 其它（auto）：返回原顺序副本。
+ */
+export function sourceUrls(urls, mode) {
+  const list = Array.isArray(urls) ? urls.slice() : [];
+  if (mode !== 'official' && mode !== 'cn') return list;
+  const mirrors = [];
+  const rest = [];
+  for (const u of list) {
+    if (isMirrorUrl(u)) mirrors.push(u);
+    else rest.push(u);
+  }
+  return mode === 'official' ? [...rest, ...mirrors] : [...mirrors, ...rest];
+}
+
 /** uv 0.13.5 各平台 wheel（照 aurabot python/uv.ts + uv-sources.ts 迁入）。 */
 const UV_WHEELS = {
   x64: {
@@ -248,17 +326,23 @@ function safeName(name) {
  * 子进程运行器：参数数组、禁 shell、stdout/stderr 逐行喂 log；超时 kill 后 reject。
  * @returns {Promise<string>} 末尾输出（仅用于错误诊断，不外泄给聊天）
  */
-function run(cmd, args, { cwd, log, env, timeoutMs = 20 * 60_000 } = {}) {
+function run(cmd, args, { cwd, log, env, timeoutMs = 20 * 60_000, onLine, onSpawn } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
       child = spawn(cmd, args, { cwd, env: { ...process.env, ...(env || {}) }, windowsHide: true });
     } catch (e) { reject(e); return; }
+    try { onSpawn?.(child); } catch { /* 回调失败不影响安装 */ }
     let tail = '';
     const feed = (buf) => {
       const s = String(buf);
       tail = (tail + s).slice(-4000);
-      for (const line of s.split(/\r?\n|\r/)) if (line.trim()) log?.(line.trim());
+      for (const raw of s.split(/\r?\n|\r/)) {
+        if (!raw.trim()) continue;
+        const line = raw.trim();
+        try { log?.(line); } catch { /* 忽略 */ }
+        try { onLine?.(line); } catch { /* 回调失败不影响安装 */ }
+      }
     };
     child.stdout?.on('data', feed);
     child.stderr?.on('data', feed);
@@ -373,11 +457,13 @@ export async function findSystemPython(runner, platform = process.platform) {
   return null;
 }
 
-/** 下 uv：按 aliyun / pythonhosted / github 源依次试，有 sha 的校验；readZip 取 scripts/uv(.exe)。 */
-async function downloadUv(fetchImpl, root, py, platform, note) {
+/** 下 uv：按 aliyun / pythonhosted / github 源依次试（S16：按下载源模式重排），有 sha 的校验；readZip 取 scripts/uv(.exe)。 */
+async function downloadUv(fetchImpl, root, py, platform, note, mode = 'auto') {
   const win = platform === 'win32';
-  const sources = uvSources(platform, process.arch);
-  if (!sources.length) throw new Error('此平台请先安装 uv 或指定 SONG_COVER_UV');
+  const rawSources = uvSources(platform, process.arch);
+  if (!rawSources.length) throw new Error('此平台请先安装 uv 或指定 SONG_COVER_UV');
+  const byUrl = new Map(rawSources.map((s) => [s.url, s]));
+  const sources = sourceUrls(rawSources.map((s) => s.url), mode).map((u) => byUrl.get(u)).filter(Boolean);
   const dest = join(root, 'bin', win ? 'uv.exe' : 'uv');
   mkdirSync(dirname(dest), { recursive: true });
   let lastErr = null;
@@ -498,11 +584,22 @@ export default {
   installSteps: INSTALL_STEPS,
 
   async install(root, cfg, onProgress, opts = {}) {
-    const note = (s) => { try { onProgress?.(String(s)); } catch { /* 回调失败不影响安装 */ } };
+    // S16：onLog 收 note 摘要与子进程原始输出行（异常吞掉）；onSpawn 透传 run（取消用）；isCancelled 取消检查
+    const onLog = (line) => { try { opts.onLog?.(String(line)); } catch { /* 日志回调失败不影响安装 */ } };
+    const note = (s) => { try { onProgress?.(String(s)); } catch { /* 回调失败不影响安装 */ } onLog(String(s)); };
     const step = (name) => { note(`▶ ${name}`); };
+    const onSpawn = typeof opts.onSpawn === 'function' ? opts.onSpawn : null;
+    const isCancelled = () => { try { return Boolean(opts.isCancelled && opts.isCancelled()); } catch { return false; } };
+    const cancelledResult = () => ({ ok: false, cancelled: true, message: '已取消安装' });
     const c = cfg && typeof cfg === 'object' ? cfg : {};
     const deps = opts.deps || {};
     const runner = deps.run || run;
+    const pipeOpts = (o = {}) => {
+      const out = { ...o, onLine: (line) => onLog(line) };
+      if (onSpawn) out.onSpawn = onSpawn;
+      return out;
+    };
+    const loggedRunner = (cmd, args, o) => runner(cmd, args, pipeOpts(o));
     const fetchImpl = deps.fetch || fetchFile;
     const verifySha = typeof deps.verifySha === 'function' ? deps.verifySha : (file, sha) => sha256File(file) === sha;
     const platform = process.platform;
@@ -584,10 +681,15 @@ export default {
 
     const runBlock = async (key, fn) => {
       if (only && !only.includes(key)) { setStep(key, 'skipped'); return null; }
+      if (isCancelled()) return cancelledResult();
       step(INSTALL_STEPS[INSTALL_STEP_KEYS.indexOf(key)]);
       setStep(key, 'running');
       let res = null;
-      try { res = await fn(); } catch (e) { res = { ok: false, message: `安装中断：${explainInstallError(e && e.message)}` }; }
+      try { res = await fn(); } catch (e) {
+        if (isCancelled()) return cancelledResult();
+        res = { ok: false, message: `安装中断：${explainInstallError(e && e.message)}` };
+      }
+      if (isCancelled()) return cancelledResult();
       if (res && res.ok === false) { setStep(key, 'error'); return res; }
       setStep(key, 'done');
       return null;
@@ -597,7 +699,11 @@ export default {
       mkdirSync(root, { recursive: true });
       mkdirSync(join(root, 'models'), { recursive: true });
       let cn = false;
-      try { cn = await shouldUseCnMirror(c.pypiMirror, opts.fetchHead || fetch); } catch { cn = false; }
+      let mode = 'official';
+      try { mode = await sourceMode(c.pypiMirror, opts.fetchHead || fetch); } catch { mode = 'official'; }
+      cn = mode === 'cn';
+      const sourceLabel = c.pypiMirror === 'cn' ? '国内镜像' : c.pypiMirror === 'off' ? '官方源' : `自动（探测结果：${cn ? '国内镜像' : '官方源'}）`;
+      note(`下载源：${sourceLabel}`);
       const uvEnv = {
         UV_CACHE_DIR: cacheDir,
         UV_HTTP_TIMEOUT: '300',
@@ -614,7 +720,7 @@ export default {
           let out = '';
           let probed = false;
           try {
-            out = await runner(py, ['--version'], { timeoutMs: 5000 });
+            out = await loggedRunner(py, ['--version'], { timeoutMs: 5000 });
             probed = true;
           } catch { probed = false; }
           const ver = probed ? parsePythonVersion(out) : null;
@@ -628,18 +734,18 @@ export default {
         }
         if (!needCreate) return { ok: true };
         try {
-          uv = await findUv(runner, root, platform);
+          uv = await findUv(loggedRunner, root, platform);
           if (uv) {
-            await runner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
+            await loggedRunner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
             note('Python 环境已建好（uv venv）');
           } else {
-            const sysPy = await findSystemPython(runner, platform);
+            const sysPy = await findSystemPython(loggedRunner, platform);
             if (sysPy) {
-              await runner(sysPy.cmd, [...sysPy.prefix, '-m', 'venv', join(root, 'env')], { timeoutMs: 30 * 60_000 });
+              await loggedRunner(sysPy.cmd, [...sysPy.prefix, '-m', 'venv', join(root, 'env')], { timeoutMs: 30 * 60_000 });
               note('Python 环境已建好（venv）');
             } else {
-              uv = await downloadUv(fetchImpl, root, py, platform, note);
-              await runner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
+              uv = await downloadUv(fetchImpl, root, py, platform, note, mode);
+              await loggedRunner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
               note('Python 环境已建好（uv venv）');
             }
           }
@@ -705,7 +811,7 @@ export default {
           rmSync(tmpDir, { recursive: true, force: true });
           mkdirSync(tmpDir, { recursive: true });
           try {
-            await runner(py, ['-m', 'zipfile', '-e', zipPath, tmpDir], { timeoutMs: 10 * 60_000 });
+            await loggedRunner(py, ['-m', 'zipfile', '-e', zipPath, tmpDir], { timeoutMs: 10 * 60_000 });
           } catch (e) {
             rmSync(tmpDir, { recursive: true, force: true });
             // 坏包直接失败，不在坏 zip 上重试真下载
@@ -739,7 +845,7 @@ export default {
           let out = '';
           let probed = false;
           try {
-            out = await runner(py, ['--version'], { timeoutMs: 5000 });
+            out = await loggedRunner(py, ['--version'], { timeoutMs: 5000 });
             probed = true;
           } catch { probed = false; }
           const ver = probed ? parsePythonVersion(out) : null;
@@ -750,7 +856,7 @@ export default {
           }
           if (cn) note(c.pypiMirror === 'cn' ? '用国内镜像下载依赖' : '官方源连得慢，自动改用国内镜像下载依赖');
           else note('用官方源下载依赖');
-          if (!uv) uv = await findUv(runner, root, platform);
+          if (!uv) uv = await findUv(loggedRunner, root, platform);
           const reqPath = join(applio, 'requirements-engine.txt');
           const args = pipInstallArgs({ cn, platform, python: py, requirementsPath: reqPath, useUv: Boolean(uv) });
           const watchDir = uv ? cacheDir : (win ? join(root, 'env', 'Lib', 'site-packages') : join(root, 'env', 'lib'));
@@ -762,6 +868,79 @@ export default {
           let detailSent = false;
           const weightDeps = INSTALL_STEP_WEIGHTS.deps || 0;
           const basePercent = baseWeight();
+          // S16：解析 pip / uv 输出行 → 细粒度阶段 / 当前包 / 包序号 / 已解析累计字节
+          let phase = '解析依赖';
+          let currentPkg = '';
+          let pkgIndex = 0;
+          let pkgTotal = 0;
+          let parsedBytes = 0;
+          let lastSpeedBps = 0;
+          const lastKindAt = new Map();
+          const fmtSize = (b) => {
+            const v = Math.max(0, Number(b) || 0);
+            if (v >= 1024 * 1024 * 1024) return (v / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+            if (v >= 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + ' MB';
+            if (v >= 1024) return (v / 1024).toFixed(0) + ' KB';
+            return v.toFixed(0) + ' B';
+          };
+          const depsDetail = () => {
+            const dirDownloaded = Math.max(0, dirSizeOf(watchDir) - baseBytes);
+            const doneBytes = Math.max(dirDownloaded, parsedBytes);
+            const settled = phase === '安装到环境' || phase === '完成';
+            const depsPct = settled ? 100 : Math.min(85, (doneBytes / (2048 * 1024 * 1024)) * 100);
+            const d = {
+              label: '依赖包',
+              doneBytes,
+              totalBytes: 0,
+              percent: depsPct,
+              speedBps: lastSpeedBps,
+              indeterminate: !settled,
+              phase,
+            };
+            if (currentPkg) d.current = currentPkg;
+            if (pkgIndex > 0) d.pkgIndex = pkgIndex;
+            if (pkgTotal > 0) d.pkgTotal = pkgTotal;
+            return d;
+          };
+          const emitDeps = () => {
+            const d = depsDetail();
+            detailSent = true;
+            stepFraction = Math.max(0, Math.min(1, d.percent / 100));
+            emitState({ detail: d, percent: basePercent + weightDeps * stepFraction });
+          };
+          const handleLine = (line) => {
+            try {
+              const info = parseInstallLine(line);
+              if (!info) return;
+              if (info.kind === 'resolve') {
+                phase = '解析依赖';
+                if (info.count > 0) pkgTotal = info.count;
+              } else if (info.kind === 'collect') {
+                phase = '下载安装包';
+                if (info.pkg) currentPkg = info.pkg;
+              } else if (info.kind === 'download') {
+                phase = '下载安装包';
+                if (info.pkg) {
+                  pkgIndex += 1;
+                  currentPkg = info.bytes ? `${info.pkg} (${fmtSize(info.bytes)})` : info.pkg;
+                }
+                if (info.bytes) parsedBytes += info.bytes;
+                if (info.count > 0) pkgIndex = info.count;
+              } else if (info.kind === 'install') {
+                phase = '安装到环境';
+                if (info.count > 0) pkgIndex = info.count;
+              } else if (info.kind === 'done') {
+                phase = '完成';
+              } else {
+                return;
+              }
+              const nowL = Date.now();
+              const prevAt = lastKindAt.get(info.kind) || 0;
+              if (nowL - prevAt < 500) return;
+              lastKindAt.set(info.kind, nowL);
+              emitDeps();
+            } catch { /* 解析失败不影响安装 */ }
+          };
           const timer = setInterval(() => {
             try {
               const bytes = dirSizeOf(watchDir);
@@ -772,24 +951,21 @@ export default {
               const speed = speedBps / (1024 * 1024);
               lastAt = nowT;
               lastBytes = bytes;
+              lastSpeedBps = speedBps;
               if (delta > 0) {
                 emitted = true;
                 const downloadedBytes = Math.max(0, bytes - baseBytes);
                 note(`下载依赖：已下载 ${(downloadedBytes / (1024 * 1024)).toFixed(1)} MB（${speed.toFixed(1)} MB/s）`);
-                const depsPct = Math.min(85, (downloadedBytes / (2048 * 1024 * 1024)) * 100);
-                detailSent = true;
-                stepFraction = Math.max(0, Math.min(1, depsPct / 100));
-                emitState({
-                  detail: { label: '依赖包', doneBytes: downloadedBytes, totalBytes: 0, percent: depsPct, speedBps, indeterminate: false },
-                  percent: basePercent + weightDeps * (depsPct / 100),
-                });
+                emitDeps();
               }
             } catch { /* 统计失败不影响安装 */ }
           }, 1000);
           timer.unref?.();
           try {
-            if (uv) await runner(uv, args, { cwd: applio, env: uvEnv, timeoutMs: 120 * 60_000 });
-            else await runner(py, args, { cwd: applio, timeoutMs: 120 * 60_000 });
+            const depOpts = pipeOpts(uv ? { cwd: applio, env: uvEnv, timeoutMs: 120 * 60_000 } : { cwd: applio, timeoutMs: 120 * 60_000 });
+            depOpts.onLine = (line) => { onLog(line); handleLine(line); };
+            if (uv) await runner(uv, args, depOpts);
+            else await runner(py, args, depOpts);
           } finally {
             clearInterval(timer);
           }
@@ -798,14 +974,19 @@ export default {
             const elapsed = Math.max(0.1, (Date.now() - started) / 1000);
             note(`下载依赖：已下载 ${(total / (1024 * 1024)).toFixed(1)} MB（${(total / elapsed / (1024 * 1024)).toFixed(1)} MB/s）`);
           }
+          if (phase !== '完成' && phase !== '安装到环境') phase = '完成';
           if (!detailSent) {
             const total = Math.max(0, dirSizeOf(watchDir) - baseBytes);
             const elapsed = Math.max(0.1, (Date.now() - started) / 1000);
+            lastSpeedBps = total / elapsed;
             stepFraction = 1;
-            emitState({
-              detail: { label: '依赖包', doneBytes: total, totalBytes: 0, percent: 100, speedBps: total / elapsed, indeterminate: false },
-              percent: basePercent + weightDeps,
-            });
+            const d = depsDetail();
+            d.doneBytes = Math.max(d.doneBytes, total);
+            d.percent = 100;
+            d.indeterminate = false;
+            d.phase = '完成';
+            detailSent = true;
+            emitState({ detail: d, percent: basePercent + weightDeps });
           }
           note('推理与训练依赖（含 scikit-learn）已就位');
         } catch (e) {
@@ -843,7 +1024,7 @@ export default {
         for (let i = 0; i < PREREQS.length; i++) {
           const [rel, hfRel, sha] = PREREQS[i];
           const dest = join(applio, rel);
-          const urls = HF_HOSTS.map((h) => `${h}/IAHispano/Applio/resolve/main/Resources/${hfRel}`);
+          const urls = sourceUrls(HF_HOSTS.map((h) => `${h}/IAHispano/Applio/resolve/main/Resources/${hfRel}`), mode);
           let reused = false;
           if (localDir) {
             const found = findLocalFile(localDir, basename(rel), 3);
@@ -900,7 +1081,7 @@ export default {
               }
             }
             if (reused) continue;
-            await fetchImpl(dest, urls, { sha256: sha || undefined, python: py, onProgress: progressOf(name, i, files.length), timeoutMs: 60 * 60_000 });
+            await fetchImpl(dest, sourceUrls(urls, mode), { sha256: sha || undefined, python: py, onProgress: progressOf(name, i, files.length), timeoutMs: 60 * 60_000 });
           }
           note('人声分离模型已就位');
         } catch (e) {

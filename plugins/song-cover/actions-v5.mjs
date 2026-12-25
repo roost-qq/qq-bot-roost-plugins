@@ -15,7 +15,9 @@
  */
 import { join, basename, isAbsolute } from 'node:path';
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { atomicJson, ensureDir } from './lib/store.mjs';
+import { createLogWriter, readLogDelta } from './lib/install-log.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
 import { currentConfig, dataDir, launcherDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
@@ -108,6 +110,22 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   const diskState = () => readJson(stateFile, null);
   /** 一键安装进度文件：触发端原子写、面板端轮询读，两进程共享同一份。 */
   const installFile = paths.installFile;
+  // S16：实时安装日志（install.log）、当前写入器 / 子进程 pid / 取消标记（同一时间只允许一个安装任务）
+  const installLogFile = join(dir, 'install.log');
+  let installWriter = null;
+  let currentInstallPid = 0;
+  let cancelRequested = false;
+  const killTree = typeof deps.killTree === 'function' ? deps.killTree : (pid) => {
+    const p = Number(pid) || 0;
+    if (!p) return;
+    try {
+      if (process.platform === 'win32') {
+        spawnSync('taskkill', ['/PID', String(p), '/T', '/F'], { windowsHide: true });
+      } else {
+        try { process.kill(-p, 'SIGTERM'); } catch { try { process.kill(p, 'SIGKILL'); } catch { /* 已退出 */ } }
+      }
+    } catch { /* 杀进程失败不抛错 */ }
+  };
   const uiFile = join(dir, 'ui.json');
   const installState = () => readJson(installFile, null);
   const writeInstall = (patch) => {
@@ -199,10 +217,33 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
 
     install: wrap((payload) => {
       // 轮询：只读落盘进度，任何时刻都能应答（面板 2 秒一次，不受 20s 超时影响）。
+      // S16：仅当带 logFrom（number，含 0）或 log:true 时追加 log（readLogDelta），不带时不加 log 键（旧响应形状）。
       if (payload && payload.poll === true) {
-        return installState() || {
+        const base = installState() || {
           status: 'idle', mode: '', step: null, percent: 0, plan: [], steps: [], detail: null, current: null, message: '',
         };
+        const hasLogFrom = Object.prototype.hasOwnProperty.call(payload, 'logFrom')
+          && payload.logFrom !== null && payload.logFrom !== undefined && Number.isFinite(Number(payload.logFrom));
+        const wantLog = hasLogFrom || payload.log === true;
+        if (!wantLog) return base;
+        return { ...base, log: readLogDelta(installLogFile, hasLogFrom ? Number(payload.logFrom) : null) };
+      }
+      // S16：取消安装（杀子进程树、保留日志与已下载缓存）
+      if (payload && payload.cancel === true) {
+        const cur = installState();
+        must(cur && cur.status === 'running', '当前没有正在进行的安装');
+        cancelRequested = true;
+        const pid = Number(currentInstallPid) || 0;
+        if (pid) { try { killTree(pid); } catch { /* 忽略 */ } }
+        const now = installState() || cur;
+        atomicJson(installFile, {
+          ...now,
+          status: 'cancelled', ok: false, cancelled: true, detail: null, current: null,
+          finishedAt: Date.now(), message: '已取消安装（已下载的缓存会保留，可稍后重试）',
+        });
+        try { if (installWriter) installWriter.flush(); } catch { /* 忽略 */ }
+        try { writeRuntimeInfo(pipeline.status()); } catch { /* 忽略 */ }
+        return { ok: true, cancelled: true, message: '正在取消安装…' };
       }
       // S13：Applio 自带界面启动状态轮询
       if (payload && payload.uiPoll === true) {
@@ -254,6 +295,8 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       const running = installState();
       if (running && running.status === 'running') return { ...running, started: true, message: '安装已在后台进行中' };
       ensureDir(paths.dataDir);
+      cancelRequested = false;
+      currentInstallPid = 0;
       const step = String(payload.step || '').trim();
       const rawLocal = payload.local && typeof payload.local === 'object' && !Array.isArray(payload.local) ? payload.local : {};
       const local = {};
@@ -268,16 +311,23 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       must(!step || INSTALL_STEP_KEYS.includes(step), '未知的安装步骤：' + step);
       const isApplio = eng.id === 'rvc-applio';
       const hasLocal = Object.keys(local).length > 0;
+      try { if (installWriter) installWriter.close(); } catch { /* 忽略 */ }
+      let writer = null;
+      try { writer = createLogWriter({ file: installLogFile, truncate: true }); } catch { writer = null; }
+      installWriter = writer;
       atomicJson(installFile, {
         status: 'running', ok: undefined, mode: step ? 'step' : 'all', step: step || null,
         percent: 0, detail: null, current: null,
         plan: isApplio
           ? INSTALL_STEP_KEYS.map((k, i) => ({ key: k, label: INSTALL_STEPS[i], status: step ? (k === step ? 'pending' : 'skipped') : 'pending' }))
           : [],
-        steps: [], local: hasLocal ? local : null,
+        steps: [], local: hasLocal ? local : null, logFile: 'install.log',
         message: step ? `正在安装：${INSTALL_STEPS[INSTALL_STEP_KEYS.indexOf(step)]}` : '安装已开始，正在后台下载',
         startedAt: Date.now(), finishedAt: undefined,
       });
+      try {
+        writer?.push(step ? `开始安装：仅「${INSTALL_STEPS[INSTALL_STEP_KEYS.indexOf(step)]}」` : '开始安装：一键安装');
+      } catch { /* 日志失败不影响安装 */ }
       const pushStep = (s) => {
         const cur = installState() || {};
         const steps = Array.isArray(cur.steps) ? cur.steps : [];
@@ -298,6 +348,21 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         }
         atomicJson(installFile, next);
       };
+      const finish = () => {
+        try { if (writer) writer.close(); } catch { /* 忽略 */ }
+        if (installWriter === writer) installWriter = null;
+        cancelRequested = false;
+        currentInstallPid = 0;
+      };
+      const writeCancelled = () => {
+        const cur = installState() || {};
+        atomicJson(installFile, {
+          ...cur,
+          status: 'cancelled', ok: false, cancelled: true, detail: null, current: null,
+          finishedAt: Date.now(), message: '已取消安装（已下载的缓存会保留，可稍后重试）',
+        });
+        try { writeRuntimeInfo(pipeline.status()); } catch { /* 忽略 */ }
+      };
       // 真正下载数 GB 的部分后台跑，不 await——面板请求立刻返回，进度写 install.json。
       Promise.resolve()
         .then(() => eng.install(envRootOf(c), c, pushStep, {
@@ -305,14 +370,28 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
           ...(step ? { only: [step] } : {}),
           ...(hasLocal ? { local } : {}),
           onState,
+          onLog: (line) => { try { if (writer) writer.push(String(line)); } catch { /* 日志失败不影响安装 */ } },
+          onSpawn: (child) => {
+            try {
+              const p = Number(child && child.pid) || 0;
+              if (!p) return;
+              currentInstallPid = p;
+              const cur = installState() || {};
+              atomicJson(installFile, { ...cur, pid: p });
+            } catch { /* 忽略 */ }
+          },
+          isCancelled: () => cancelRequested,
         }))
         .then((r) => {
+          const cancelled = cancelRequested || Boolean(r && r.cancelled);
+          if (cancelled) { writeCancelled(); finish(); return; }
           const cur = installState() || {};
           const ok = Boolean(r && r.ok !== false);
           atomicJson(installFile, {
             ...cur,
             status: ok ? 'done' : 'error',
             ok,
+            cancelled: false,
             percent: ok ? 100 : (typeof cur.percent === 'number' ? cur.percent : 0),
             detail: null,
             current: null,
@@ -320,15 +399,18 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
             message: ok ? ((r && r.message) || '安装完成') : ((r && r.message) || '安装没完成，请看日志'),
           });
           // S14：安装完成后刷新 runtime.json（宿主功能包页只读展示）
-          writeRuntimeInfo(pipeline.status());
+          try { writeRuntimeInfo(pipeline.status()); } catch { /* 忽略 */ }
+          finish();
         })
         .catch((e) => {
+          if (cancelRequested) { writeCancelled(); finish(); return; }
           const cur = installState() || {};
           atomicJson(installFile, {
             ...cur,
-            status: 'error', ok: false, detail: null, current: null,
+            status: 'error', ok: false, cancelled: false, detail: null, current: null,
             finishedAt: Date.now(), message: String((e && e.message) || '安装失败'),
           });
+          finish();
         });
       return {
         started: true,

@@ -41,7 +41,7 @@
 - `engine` / `rvcBackend` / `svcBackend`：选 RVC（Applio / RVC-WebUI）、SVC（DDSP-SVC / so-vits-svc）或云端（`cloud`）。
 - `cloudApiUrl` / `cloudApiKey` / `cloudModel` / `cloudMode`：云端引擎（自定义 HTTP 接口）的地址、可选密钥（`secret`，只存本机、不回显）、模型/音色名与模式（`cover` 整首翻唱 / `convert` 仅换声）；详见下方「云端引擎（自定义 HTTP 接口）」。
 - `separatorModel`：人声分离模型，默认 `model_bs_roformer_ep_317_sdr_12.9755.ckpt`。
-- `pypiMirror`：依赖下载镜像（自动 / 国内 / 关闭镜像加速）。
+- `pypiMirror`：下载源（自动 / 国内镜像 / 官方源，在面板「环境与安装 → 下载源」里切换），统一作用于 pip / uv / Python 预训练文件 / 人声分离模型 / uv 下载源。
 - `timeoutMin`：单步制作超时分钟数（默认 20）。
 - 其余制作参数（默认变调、自动变调、声线、最长秒数、截取位置、人声音量、伴奏音量、保留工作目录、网易云 Cookie）都在面板「声音」「音源」里改。
 
@@ -117,6 +117,23 @@
 - **安装位置**：`pipeline.status()` 新增 `envRoot`（环境根绝对路径），面板 `#envRootHint` 显式显示「安装位置：…（由翻唱扩展管理，不显示在宿主「功能包」页）」。
 - **代码与测试**：`lib/engines/rvc-applio.mjs`、`actions-v5.mjs`、`page.html`、`test/ui-s13.mjs`（T1–T12 离线 mock）；`test/train.mjs` 的 T9 同步为新训练卡断言。
 
+## 安装日志与手动下载 / 离线安装（S16）
+
+- **实时安装日志**：一键安装 / 分步安装时，pip / uv 与各步骤的输出逐行写入 `<dataDir>/install.log`（默认 `extension-data/song-cover/install.log`，行格式 `[HH:MM:SS] 文本`，超过 2 MB 自动轮转保留后半），同时显示在面板「实时日志」控制台（`#installLogBox` / `#installLogLive`，默认展开、自动滚到底；手动上滚会暂停并出现「回到最新」；DOM 最多保留 400 行；支持「复制日志」「收起」；失败时自动展开并高亮最后一行；旧版无日志时回退显示 `steps` 摘要）。`poll` 仅在带 `logFrom` 或 `log: true` 时返回 `log` 增量（`{ lines, offset, size, reset }`）。
+- **依赖细粒度进度**：解析 pip / uv 输出行（`Resolving/Resolved`、`Collecting`、`Downloading`、`Installing collected packages`/`Prepared`/`Installed`、`Successfully installed`），`detail` 追加 `phase`（解析依赖 → 下载安装包 → 安装到环境 → 完成）、`current`（当前包与大小）、`pkgIndex/pkgTotal`、`indeterminate`；面板显示阶段、包序号、当前包、已下载字节、速度与「已用时 mm:ss」，拿不到总大小时进度条走条纹动画，超过 3 分钟无新输出提示「仍在运行…」。
+- **取消安装**：安装中显示「取消安装」（`#btn-install-cancel`，`data-role="install-cancel"`），确认后调 `action('install', { cancel: true })` 杀安装子进程树（Windows `taskkill /PID <pid> /T /F`；POSIX 进程组 kill），`install.json` 写 `status: 'cancelled'`、`cancelled: true`、`message: '已取消安装（已下载的缓存会保留，可稍后重试）'`，保留日志与已下载缓存（`uv-cache` 下次复用）。
+- **下载源切换**：面板「环境与安装 → 下载源」（`#cfg-pypiMirror`，复用 `pypiMirror` 配置键，不新增配置项）提供 自动（测速选择）/ 国内镜像（阿里云等）/ 官方源（直连 GitHub / PyPI / Hugging Face）；改完点「保存设置」生效。`sourceMode` / `sourceUrls` 统一作用于 pip / uv 参数、Python 预训练文件（`hf-mirror.com` ↔ `huggingface.co`）、人声分离模型、uv 下载源与 `UV_PYTHON_INSTALL_MIRROR`（仅国内镜像时设置）。
+- **手动下载 / 离线安装**（面板安装卡片折叠区 `#manualGuide`「网络不好？手动下载 / 离线安装」与本节一致）：
+  1. 安装位置：`<envRoot>` 默认 `<数据目录>/env`；`env/`（Python 3.9–3.12 虚拟环境）、`Applio/`（源码）、`models/`（音色模型）、`separator-models/`（分离模型）、`uv-cache/`（依赖缓存）。
+  2. Python 3.12 与 uv：python.org 下载页 `https://www.python.org/downloads/release/python-3129/`、uv 发布页 `https://github.com/astral-sh/uv/releases/latest`；本扩展只接受 Python 3.9–3.12；已有 venv 可放 `<envRoot>/env` 或设环境变量 `SONG_COVER_PYTHON`。
+  3. Applio 源码：固定 commit zip `https://github.com/IAHispano/Applio/archive/c817f1f83f689ef72e0dfeb1c17ae990b9248506.zip`；解压后把含 `core.py` 的目录放到 `<envRoot>/Applio`。
+  4. 依赖等价命令（Windows 示例）：`python.exe -m pip install -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5" -i https://mirrors.aliyun.com/pypi/simple --find-links https://mirrors.aliyun.com/pytorch-wheels/cu128/`；离线 wheel：联网机 `pip download -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5" -d wheels` → 拷贝 → 目标机 `pip install --no-index --find-links wheels -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5"`。
+  5. 预训练文件：`rmvpe.pt`、`contentvec/config.json`、`contentvec/pytorch_model.bin`、`f0G40k.pth`、`f0D40k.pth` 的 `https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/...` 与 `https://huggingface.co/...` 链接，目标相对路径 `Applio/rvc/models/...`（面板折叠区有完整表格）。
+  6. 人声分离模型：`model_bs_roformer_ep_317_sdr_12.9755.ckpt` / `.yaml` / `download_checks.json` 链接，放到 `<envRoot>/separator-models`。
+  7. FFmpeg：宿主功能包已自带；手动装放 PATH 或设 `SONG_COVER_FFMPEG`。
+  8. 装好后接回面板：放到默认目录 → 点「检查环境」；或展开「已有文件？指定本机路径」填目录，校验 sha256 后直接复用（不重下）。
+- **代码与测试**：`lib/install-log.mjs`（`createLogWriter` / `readLogDelta`）、`lib/engines/rvc-applio.mjs`（`parseInstallLine` / `sourceMode` / `sourceUrls` / `onLog` / `onSpawn` / `isCancelled`）、`actions-v5.mjs`（`install.log` / `poll logFrom` / `cancel`）、`page.html`；新增 `test/install-log.mjs`（T1–T14 离线 mock）。
+
 ## 云端引擎（自定义 HTTP 接口，S14）
 
 **何时用**：本机没有 GPU / 不想装 Python 时，可选云端引擎：`cover`（整首翻唱）只需 FFmpeg（宿主「功能包」可装），无需本地 Python 与人声分离；`convert`（仅换声）仍需本地人声分离环境（Python / 人声分离 / 分离模型）。接口完全自选——任何实现了下面契约的自定义 HTTP 接口或第三方服务都可以填。
@@ -181,7 +198,8 @@ plugin.json              # 清单：scopes ['state:read','message:write','mood:w
 server.mjs               # stdio MCP：song_cover / song_status / voice_convert
 actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支；把宿主 env 传进 pipeline 与 install；install 支持分步/本机文件/ui/uiPoll 与 install.json·ui.json；voices import 支持本机路径；删除音色按 voicesOf() 后端定位
 page.html                # 浅色卡片六标签页面板（只跟随宿主主题 / 分步安装与进度恢复 / 本机文件复用 / 音色模型指引与复制来源 / 动态导入格式 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关 / 训练改走 Applio 自带界面）
-lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07–S13 追加）
+lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07–S16 追加）
+lib/install-log.mjs      # S16：安装实时日志写入器（节流/2MB 轮转）与增量读取 readLogDelta
 lib/sing-command.mjs     # /sing 参数解析 parseSingCommand、会话目标 chatIdFromMsg
 lib/hoststate.mjs        # 宿主状态与接口：读 /v1/state 的 fetchTargets、调心情 nudgeMood、文本生成 llmText
 lib/feedback.mjs         # 失败提示 prompt 与清洗 failPrompt / cleanFailLine
@@ -214,6 +232,7 @@ test/model-guide.mjs     # S11：音色模型获取指引 / 引擎预设 / 动�
 test/train.mjs           # S12：RVC·Applio 面板训练测试（T1–T11，离线 mock；T9 已按 S13 新训练卡同步）
 test/ui-s13.mjs          # S13：分步安装 / 本机文件复用 / 结构化进度与恢复 / 标签页界面 / 训练改走引擎界面测试（T1–T12，离线 mock）
 test/cloud.mjs           # S14：云端引擎（自定义 HTTP 接口，cover/convert）+ runtime.json 测试（T1–T13，离线 mock；lib/engines/cloud.mjs）
+test/install-log.mjs     # S16：实时安装日志 / 依赖细粒度进度 / 取消安装 / 下载源切换 / 手动下载指南测试（T1–T14，离线 mock）
 ```
 
 ## 许可
