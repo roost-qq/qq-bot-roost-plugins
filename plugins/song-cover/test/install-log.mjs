@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * S16 · 安装实时日志 / 依赖细粒度进度 / 取消安装 / 下载源切换 / 手动下载指南测试（T1–T14）
+ * S16 · 安装实时日志 / 依赖细粒度进度 / 取消安装 / 下载源切换 / 手动下载指南测试（T1–T15）
  * ==================================================================================
  * 跑法：node plugins/song-cover/test/install-log.mjs
  *
@@ -802,4 +802,126 @@ test('T14 真机声明 + 无 CRLF：真实 pip 十多分钟日志滚动/真实�
   assert.equal(r.status, 0, `git ls-files --eol 应成功：${r.stderr || ''}`);
   const bad = String(r.stdout || '').split(/\r?\n/).filter((line) => line && /crlf/i.test(line));
   assert.deepEqual(bad, [], `plugins/song-cover 不应有 crlf 文件：\n${bad.join('\n')}`);
+});
+
+/* ------------------------------------------------------------------ */
+/* T15 取消补丁                                                        */
+/* ------------------------------------------------------------------ */
+test('T15 取消补丁：取消后重装不被旧任务覆盖；下载 opts 透传 onSpawn/isCancelled 且取消立即返回 cancelled；fetchFile 已取消时不 spawn', async () => {
+  /* (a) actions：取消后旧任务回调与结算不得覆盖新任务 */
+  const mod = await importFresh(path.join(EXT, 'actions-v5.mjs'));
+  const dataDir = tmp('t15-data');
+  const envRoot = tmp('t15-env');
+  const runOpts = [];
+  const kills = [];
+  let oldResolve = null;
+  let firstSpawned = false;
+  let calls = 0;
+  const fakeApplio = {
+    id: 'rvc-applio', engine: 'rvc',
+    voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
+    install: (root, cfg, onProgress, opts = {}) => {
+      calls += 1;
+      runOpts.push(opts);
+      if (calls === 1) {
+        return new Promise((resolve) => {
+          oldResolve = resolve;
+          try { opts.onSpawn?.({ pid: 5151 }); } catch { /* 忽略 */ }
+          firstSpawned = true;
+        });
+      }
+      return Promise.resolve({ ok: true, message: '新装好了' });
+    },
+  };
+  const actions = mod.createActions({
+    config: { engine: 'rvc', rvcBackend: 'applio', svcBackend: 'ddsp', envRoot },
+    secrets: {},
+    env: { SONG_COVER_DATA_DIR: dataDir, PATH: '' },
+    root: EXT,
+    deps: { engines: { 'rvc-applio': fakeApplio }, killTree: (pid) => kills.push(pid) },
+  });
+
+  const s1 = await actions.install({ confirm: true });
+  assert.equal(s1.ok, true, `第一次 install 应触发：${JSON.stringify(s1)}`);
+  assert.equal(s1.data.started, true);
+  await waitFor(() => firstSpawned);
+  const c = await actions.install({ cancel: true });
+  assert.equal(c.ok, true, `cancel 应 ok：${JSON.stringify(c)}`);
+  assert.equal(c.data.cancelled, true);
+  assert.deepEqual(kills, [5151], `应杀旧任务 pid：${JSON.stringify(kills)}`);
+
+  // 取消后立即重装
+  const s2 = await actions.install({ confirm: true });
+  assert.equal(s2.ok, true, `取消后应允许立即重装：${JSON.stringify(s2)}`);
+  assert.equal(s2.data.started, true, `第二次 install 应真正启动：${JSON.stringify(s2.data)}`);
+  const done = await waitFor(async () => {
+    const p = await actions.install({ poll: true });
+    return p.ok && p.data && p.data.status === 'done' ? p.data : null;
+  });
+  assert.equal(done.message, '新装好了');
+  assert.equal(runOpts.length, 2, '应记录到两次 run 的 opts');
+  const oldOpts = runOpts[0];
+  const newOpts = runOpts[1];
+  assert.equal(oldOpts.isCancelled(), true, '旧 run 的 isCancelled 应保持 true（不被新任务重置）');
+  assert.equal(newOpts.isCancelled(), false, '新 run 的 isCancelled 应为 false');
+
+  // 旧任务迟到回调 + 结算
+  oldOpts.onState({ percent: 99 });
+  oldOpts.onLog('旧日志行');
+  oldResolve({ ok: true, message: '旧完成' });
+  await new Promise((r) => setTimeout(r, 80));
+  const after = (await actions.install({ poll: true })).data;
+  assert.equal(after.status, 'done', `旧任务 resolve 后新任务状态应仍为 done：${JSON.stringify(after)}`);
+  assert.equal(after.message, '新装好了', `message 不应被旧任务覆盖：${after.message}`);
+  assert.equal(after.percent, 100, `percent 不应被旧 onState 改成 99：${after.percent}`);
+  const logText = fs.readFileSync(path.join(dataDir, 'install.log'), 'utf8');
+  assert.ok(!logText.includes('旧日志行'), `install.log 不应含旧任务迟到日志：\n${logText}`);
+
+  /* (b) 引擎：fetch opts 透传 onSpawn/isCancelled，取消后立即返回 cancelled 且不再下载 */
+  const emod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const applio = emod.default;
+  await withoutPyEnv(async () => {
+    const root = tmp('t15-eng');
+    writeFile(path.join(root, 'Applio', 'core.py'), '# fake');
+    let flag = false;
+    const spawned = [];
+    const fetchOpts = [];
+    const fakeFetch = async (dest, urls, opts = {}) => {
+      fetchOpts.push(opts);
+      if (typeof opts.onSpawn === 'function') opts.onSpawn({ pid: 777 });
+      if (fetchOpts.length === 1) flag = true;
+      if (typeof opts.isCancelled === 'function' && opts.isCancelled()) throw new Error('已取消安装');
+      writeFile(dest, 'X');
+    };
+    const r = await applio.install(root, { pypiMirror: 'off' }, () => {}, {
+      only: ['prereqs'],
+      separatorModelsDir: path.join(root, 'sep'),
+      isCancelled: () => flag,
+      onSpawn: (child) => { if (child && child.pid) spawned.push(child.pid); },
+      deps: { run: async () => '', fetch: fakeFetch, verifySha: () => true },
+    });
+    assert.equal(r.ok, false, `取消应 ok:false：${JSON.stringify(r)}`);
+    assert.equal(r.cancelled, true, '取消应 cancelled:true');
+    assert.ok(String(r.message || '').includes('取消'), `取消消息应含「取消」：${r.message}`);
+    assert.ok(spawned.includes(777), `onSpawn 应收到下载子进程 pid：${JSON.stringify(spawned)}`);
+    assert.equal(fetchOpts.length, 1, `取消后不应再发起后续 fetch：${fetchOpts.length}`);
+    assert.equal(typeof fetchOpts[0].onSpawn, 'function', 'fetch opts 应透传 onSpawn');
+    assert.equal(typeof fetchOpts[0].isCancelled, 'function', 'fetch opts 应透传 isCancelled');
+    assert.equal(fetchOpts[0].isCancelled(), true, 'fetch opts.isCancelled 应反映取消');
+  });
+
+  /* (c) fetchFile：已取消时立即 reject 且不 spawn 下载子进程 */
+  const dl = await importFresh(path.join(LIB, 'downloader.mjs'));
+  const dlDir = tmp('t15-dl');
+  const dest = path.join(dlDir, 'x.bin');
+  const t0 = Date.now();
+  await assert.rejects(
+    () => dl.fetchFile(dest, ['https://example.invalid/x'], { isCancelled: () => true }),
+    (e) => {
+      assert.match(String((e && e.message) || ''), /取消/, `错误信息应含「取消」：${e && e.message}`);
+      return true;
+    },
+  );
+  assert.ok(Date.now() - t0 < 5000, '已取消应立即 reject，不等待下载/超时');
+  assert.deepEqual(fs.readdirSync(dlDir), [], '已取消不应 spawn 下载子进程（目录不应出现目标/临时文件）');
 });
