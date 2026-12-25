@@ -296,6 +296,9 @@ function explainInstallError(msg) {
   const m = String(msg || '');
   if (/ENOENT/.test(m)) return '找不到需要的程序，请点「检查环境」后重新安装';
   if (/ENOSPC|No space|磁盘空间|not enough space/i.test(m)) return '磁盘空间不够了，换一个空间大的盘再试';
+  if (/Failed to build|Could not build wheels|No matching distribution|numpy|not supported on this platform/i.test(m)) {
+    return 'Python 版本或依赖轮子不兼容：请点「Python 环境」重建为 3.12 后再试';
+  }
   if (/timed? ?out|超时|operation timed/i.test(m)) return '网络太慢或处理超时了，换国内镜像或开着代理再试（已下好的不会重下）';
   if (/CERTIFICATE_VERIFY_FAILED|unable to get local issuer certificate|self[- ]signed certificate|certificate verify failed/i.test(m)) {
     return 'HTTPS 证书校验没通过，通常是代理或安全软件换了证书：先关掉它们再试';
@@ -604,41 +607,40 @@ export default {
       };
       let uv = null;
 
-      /* 第 1 步：创建 Python 环境 */
-      const r1 = await runBlock('python', async () => {
-        try {
-          let needCreate = !existsSync(py);
-          if (!needCreate) {
-            let out = '';
-            let probed = false;
-            try {
-              out = await runner(py, ['--version'], { timeoutMs: 5000 });
-              probed = true;
-            } catch { probed = false; }
-            const ver = probed ? parsePythonVersion(out) : null;
-            if (ver && !isSupportedPython(out)) {
-              note(`现有 Python 环境版本不兼容（${ver.major}.${ver.minor}），正在重建为 3.12…`);
-              rmSync(join(root, 'env'), { recursive: true, force: true });
-              needCreate = true;
-            } else {
-              note('Python 环境已经存在，跳过');
-            }
+      // S15：确保 Python 环境可用（旧 venv 版本不兼容自动删重建 3.12；解析不出版本按已存在跳过）
+      const ensurePythonEnv = async () => {
+        let needCreate = !existsSync(py);
+        if (!needCreate) {
+          let out = '';
+          let probed = false;
+          try {
+            out = await runner(py, ['--version'], { timeoutMs: 5000 });
+            probed = true;
+          } catch { probed = false; }
+          const ver = probed ? parsePythonVersion(out) : null;
+          if (ver && !isSupportedPython(out)) {
+            note(`现有 Python 环境版本不兼容（${ver.major}.${ver.minor}），正在重建为 3.12…`);
+            rmSync(join(root, 'env'), { recursive: true, force: true });
+            needCreate = true;
+          } else {
+            note('Python 环境已经存在，跳过');
           }
-          if (needCreate) {
-            uv = await findUv(runner, root, platform);
-            if (uv) {
+        }
+        if (!needCreate) return { ok: true };
+        try {
+          uv = await findUv(runner, root, platform);
+          if (uv) {
+            await runner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
+            note('Python 环境已建好（uv venv）');
+          } else {
+            const sysPy = await findSystemPython(runner, platform);
+            if (sysPy) {
+              await runner(sysPy.cmd, [...sysPy.prefix, '-m', 'venv', join(root, 'env')], { timeoutMs: 30 * 60_000 });
+              note('Python 环境已建好（venv）');
+            } else {
+              uv = await downloadUv(fetchImpl, root, py, platform, note);
               await runner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
               note('Python 环境已建好（uv venv）');
-            } else {
-              const sysPy = await findSystemPython(runner, platform);
-              if (sysPy) {
-                await runner(sysPy.cmd, [...sysPy.prefix, '-m', 'venv', join(root, 'env')], { timeoutMs: 30 * 60_000 });
-                note('Python 环境已建好（venv）');
-              } else {
-                uv = await downloadUv(fetchImpl, root, py, platform, note);
-                await runner(uv, ['venv', '--allow-existing', join(root, 'env'), '--python', '3.12'], { env: uvEnv, timeoutMs: 30 * 60_000 });
-                note('Python 环境已建好（uv venv）');
-              }
             }
           }
         } catch (e) {
@@ -646,6 +648,13 @@ export default {
           note(`创建 Python 环境失败：${why}`);
           return { ok: false, message: `创建 Python 环境失败：${why}` };
         }
+        return { ok: true };
+      };
+
+      /* 第 1 步：创建 Python 环境 */
+      const r1 = await runBlock('python', async () => {
+        const envRes = await ensurePythonEnv();
+        if (envRes && envRes.ok === false) return envRes;
         return null;
       });
       if (r1) return r1;
@@ -725,7 +734,20 @@ export default {
         if (only && (!existsSync(py) || !existsSync(join(applio, 'core.py')))) {
           return { ok: false, message: '请先安装「创建 Python 环境」和「下载 Applio」后再安装依赖' };
         }
+        if (!existsSync(py)) return { ok: false, message: '请先安装「创建 Python 环境」后再安装依赖' };
         try {
+          let out = '';
+          let probed = false;
+          try {
+            out = await runner(py, ['--version'], { timeoutMs: 5000 });
+            probed = true;
+          } catch { probed = false; }
+          const ver = probed ? parsePythonVersion(out) : null;
+          if (ver && !isSupportedPython(out)) {
+            note(`当前 Python 环境版本不兼容（${ver.major}.${ver.minor}），先重建为 3.12 再装依赖…`);
+            const envRes = await ensurePythonEnv();
+            if (envRes && envRes.ok === false) return envRes;
+          }
           if (cn) note(c.pypiMirror === 'cn' ? '用国内镜像下载依赖' : '官方源连得慢，自动改用国内镜像下载依赖');
           else note('用官方源下载依赖');
           if (!uv) uv = await findUv(runner, root, platform);
@@ -891,6 +913,9 @@ export default {
       try { rmSync(cacheDir, { recursive: true, force: true }); } catch { /* 清理缓存失败不影响安装 */ }
       const minutes = Math.max(1, Math.round((Date.now() - startedAll) / 60000));
       emitState({ plan: plan.map((x) => ({ ...x })), current: null, detail: null, percent: 100 });
+      if (only && only.length === 1) {
+        return { ok: true, message: `「${INSTALL_STEPS[INSTALL_STEP_KEYS.indexOf(only[0])]}」已完成（用时约 ${minutes} 分钟）` };
+      }
       return { ok: true, message: `装好了（用时约 ${minutes} 分钟）；点「检查环境」确认各项绿灯` };
     } catch (e) {
       return { ok: false, message: `安装中断：${explainInstallError(e && e.message)}` };

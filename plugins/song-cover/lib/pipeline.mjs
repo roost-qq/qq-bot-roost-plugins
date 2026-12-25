@@ -286,6 +286,29 @@ function makeNotice({ apiUrl, token, fetchImpl, log }) {
 
 /* ---------------- 主工厂 ---------------- */
 
+/**
+ * S15：本地 RVC 引擎依赖是否装好（仅信息位，不参与 ready/missing）。
+ * win 查 <root>/env/Lib/site-packages；其它平台扫 <root>/env/lib/python*。
+ */
+export function depsInstalled(root) {
+  try {
+    const envDir = join(root, 'env');
+    let sps = [];
+    if (process.platform === 'win32') {
+      sps = [join(envDir, 'Lib', 'site-packages')];
+    } else {
+      let entries = [];
+      try { entries = readdirSync(join(envDir, 'lib')); } catch { entries = []; }
+      sps = entries.filter((n) => n.startsWith('python')).map((n) => join(envDir, 'lib', n, 'site-packages'));
+    }
+    return sps.some((sp) => existsSync(join(sp, 'torch'))
+      && existsSync(join(sp, 'audio_separator'))
+      && existsSync(join(sp, 'sklearn')));
+  } catch {
+    return false;
+  }
+}
+
 export function createPipeline(deps = {}) {
   const getConfig = deps.getConfig || (() => ({}));
   const dir = deps.dir || '';
@@ -764,6 +787,7 @@ export function createPipeline(deps = {}) {
     const separator = separatorOk(root);
     const separatorModel = separatorModelOk(dir, model);
     const parts = { ...(probe.parts || {}), ffmpeg, separator, separatorModel };
+    if (eng.id === 'rvc-applio' || eng.id === 'rvc-webui') parts.deps = depsInstalled(root);
     const missing = [];
     if (!ffmpeg) missing.push('FFmpeg');
     if (!separator) missing.push('人声分离');

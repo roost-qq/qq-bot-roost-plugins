@@ -9,7 +9,7 @@
 :root{
   font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
   color-scheme:light dark;
-  --sc-own-ink:#1f2430;--sc-own-muted:#5f6878;--sc-own-tertiary:#8a93a5;--sc-own-edge:#e2e6ee;--sc-own-surface:#fff;--sc-own-base:#f5f6fa;--sc-own-field:#f1f3f8;--sc-own-accent:#3b5bdb;--sc-own-error:#c0392b;--sc-own-success:#1a8a52;--sc-own-primary-fg:#fff;--sc-own-primary-fill:#3b5bdb;
+  --sc-own-ink:#1f2430;--sc-own-muted:#5f6878;--sc-own-tertiary:#8a93a5;--sc-own-edge:#e2e6ee;--sc-own-surface:#fff;--sc-own-base:#fff;--sc-own-field:#f1f3f8;--sc-own-accent:#3b5bdb;--sc-own-error:#c0392b;--sc-own-success:#1a8a52;--sc-own-primary-fg:#fff;--sc-own-primary-fill:#3b5bdb;
   --sc-ink:var(--dsw-alias-label-primary,var(--sc-own-ink));
   --sc-muted:var(--dsw-alias-label-secondary,var(--sc-own-muted));
   --sc-tertiary:var(--dsw-alias-label-tertiary,var(--sc-own-tertiary));
@@ -26,7 +26,7 @@
   --sc-hover-bg:var(--dsw-alias-interactive-bg-hover,var(--sc-own-field));
   color:var(--sc-ink);background:var(--sc-base-bg);
 }
-@media(prefers-color-scheme:dark){:root{--sc-own-ink:#e8eaf0;--sc-own-muted:#b3bac8;--sc-own-tertiary:#8e97a8;--sc-own-surface:#232733;--sc-own-base:#1a1d26;--sc-own-edge:#3a4052;--sc-own-field:#2b3040;--sc-own-accent:#a7baff;--sc-own-error:#ff9caa;--sc-own-success:#8ed8b1;--sc-own-primary-fg:#151823;--sc-own-primary-fill:#a7baff}}
+@media(prefers-color-scheme:dark){:root{--sc-own-ink:#e8eaf0;--sc-own-muted:#b3bac8;--sc-own-tertiary:#8e97a8;--sc-own-surface:#232733;--sc-own-base:#16181c;--sc-own-edge:#3a4052;--sc-own-field:#2b3040;--sc-own-accent:#a7baff;--sc-own-error:#ff9caa;--sc-own-success:#8ed8b1;--sc-own-primary-fg:#151823;--sc-own-primary-fill:#a7baff}}
 *{box-sizing:border-box}
 [hidden]{display:none !important}
 html,body{margin:0}
@@ -375,6 +375,7 @@ ul{margin:6px 0 0;padding-left:20px}
   let searchRows = [];
   let lastError = '';
   let lastInstallStatus = 'idle';
+  let lastPlan = null;
   let uiUrl = '';
   let uiTimer = null;
   let cfgDirty = false;
@@ -466,7 +467,7 @@ ul{margin:6px 0 0;padding-left:20px}
     { key: 'prereqs', label: '预训练文件' },
     { key: 'separator', label: '人声分离模型' },
   ];
-  const STEP_PARTS = { python: ['python'], applio: ['applio'], deps: [], ffmpeg: ['ffmpeg'], prereqs: ['rmvpe', 'contentvec'], separator: ['separator', 'separatorModel'] };
+  const STEP_PARTS = { python: ['python'], applio: ['applio'], deps: ['deps'], ffmpeg: ['ffmpeg'], prereqs: ['rmvpe', 'contentvec'], separator: ['separator', 'separatorModel'] };
   const ENGINE_DESC = {
     rvc: 'RVC 把原唱人声换成目标音色：Applio 支持面板一键安装（约 8 GB 磁盘 + 预留显存），RVC-WebUI 需按官方 README 手动部署。',
     svc: 'SVC 歌声转换需自带模型（DDSP-SVC 用 .pt + .yaml；so-vits-svc 用 G_*.pth + config.json）。DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。',
@@ -613,31 +614,32 @@ ul{margin:6px 0 0;padding-left:20px}
     if (!box) return;
     box.replaceChildren();
     const parts = lastStatus && plain(lastStatus.parts) ? lastStatus.parts : {};
+    const src = Array.isArray(plan) ? plan : (Array.isArray(lastPlan) ? lastPlan : []);
     const map = new Map();
-    if (Array.isArray(plan)) for (const it of plan) if (it && it.key) map.set(String(it.key), String(it.status || 'pending'));
+    for (const it of src) if (it && it.key) map.set(String(it.key), String(it.status || 'pending'));
     const modeKey = engineModeKey();
+    const running = lastInstallStatus === 'running';
     for (const meta of STEP_META) {
       let st = map.get(meta.key);
-      if (!st) {
-        const need = STEP_PARTS[meta.key] || [];
-        if (need.length) st = need.every((k) => Boolean(parts[k])) ? 'done' : 'pending';
-        else st = (parts.python && parts.applio && parts.rmvpe && parts.contentvec) ? 'done' : 'pending';
-      }
+      const need = STEP_PARTS[meta.key] || [];
+      const ready = need.length ? need.every((k) => Boolean(parts[k])) : false;
+      if (!st || st === 'skipped') st = ready ? 'done' : 'pending';
+      else if (st === 'pending' && !running) st = ready ? 'done' : 'pending';
       const li = document.createElement('li');
       li.className = 'step step-' + st;
       const dot = document.createElement('span');
       dot.className = 'step-dot';
-      dot.textContent = st === 'done' ? '✓' : st === 'error' ? '!' : st === 'running' ? '…' : st === 'skipped' ? '–' : '';
+      dot.textContent = st === 'done' ? '✓' : st === 'error' ? '!' : st === 'running' ? '…' : '';
       const name = document.createElement('span');
       name.className = 'step-name';
       name.textContent = meta.label;
       const state = document.createElement('span');
       state.className = 'step-state';
-      state.textContent = st === 'done' ? '已就绪' : st === 'error' ? '失败' : st === 'running' ? '进行中' : st === 'skipped' ? '已跳过' : '待安装';
+      state.textContent = st === 'done' ? '已就绪' : st === 'error' ? '失败' : st === 'running' ? '进行中' : '待安装';
       li.appendChild(dot);
       li.appendChild(name);
       li.appendChild(state);
-      if (modeKey === 'rvc-applio' && st !== 'running') {
+      if (modeKey === 'rvc-applio' && lastInstallStatus !== 'running' && st !== 'running') {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'step-btn';
@@ -945,12 +947,14 @@ ul{margin:6px 0 0;padding-left:20px}
     const detailEl = $('installDetail');
     const msgEl = $('installMsg');
     const logEl = $('installLogTail');
+    if (Array.isArray(s.plan)) lastPlan = s.plan.map((x) => ({ ...x }));
     if (status === 'idle') {
       if (wrap) wrap.hidden = true;
       if (installTimer) { clearInterval(installTimer); installTimer = null; }
       if (detailEl) detailEl.textContent = '';
       if (msgEl) msgEl.textContent = '';
       lastInstallStatus = 'idle';
+      $('btn-install').disabled = false;
       renderStepList(null);
       return;
     }
@@ -981,6 +985,7 @@ ul{margin:6px 0 0;padding-left:20px}
     if (logEl) logEl.textContent = steps.join('\n');
     if (status === 'running') {
       lastInstallStatus = 'running';
+      $('btn-install').disabled = true;
       if (msgEl) { msgEl.textContent = s.message || '正在安装…'; msgEl.className = 'hint'; }
       renderStepList(Array.isArray(s.plan) ? s.plan : null);
       if (!installTimer) installTimer = setInterval(() => { if (active) void pollInstall(); }, 2000);
@@ -991,14 +996,21 @@ ul{margin:6px 0 0;padding-left:20px}
     message('installMsg', s.message || (status === 'done' ? '安装完成' : '安装失败'), kind);
     if (Array.isArray(s.plan)) renderStepList(s.plan);
     if (installTimer) { clearInterval(installTimer); installTimer = null; }
-    if (status === 'done' && prev !== 'done') void loadStatus();
+    if (status === 'done' || status === 'error') {
+      $('btn-install').disabled = false;
+      if (prev !== status) void loadStatus();
+    }
   }
   async function doInstall(step) {
     const svc = engineIsSvc();
     const stepKey = typeof step === 'string' ? step : '';
     if (svc && stepKey) return;
     const local = { applio: ($('local-applio').value || '').trim(), prereqs: ($('local-prereqs').value || '').trim(), separator: ($('local-separator').value || '').trim() };
-    const ask = stepKey ? '开始安装所选步骤？有本机已有文件会优先复用，其余可能下载。' : '一键安装会下载好几个 GB 的依赖与模型（已装好的会跳过），确认现在开始？';
+    const stepMeta = STEP_META.find((m) => m.key === stepKey);
+    const stepLabel = stepMeta ? stepMeta.label : stepKey;
+    const ask = stepKey
+      ? `只安装「${stepLabel}」这一步，其它步骤不会运行、已装好的保持不变。继续？`
+      : '一键安装会依次安装还没就绪的步骤（已装好的会跳过；可能下载好几个 GB），确认现在开始？';
     if (!window.confirm(ask)) return;
     lastError = '';
     $('installWrap').hidden = false;
