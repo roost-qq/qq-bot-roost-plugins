@@ -23,6 +23,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -50,10 +51,14 @@ const extIds = fs
  */
 function probe(id) {
   return new Promise((resolve) => {
+    // Windows 终止握手子进程时不会执行退出钩子。把发现文件、锁与后续面板测试隔离。
+    const dir = fs.mkdtempSync(path.join(tmpdir(), 'ext-contract-'));
     const child = spawn(process.execPath, [path.join(ROOT, 'plugins', id, 'server.mjs')], {
       cwd: ROOT,
+      env: { ...process.env, NOVEL_WRITER_DATA_DIR: dir, ROOST_API_URL: '', ROOST_API_TOKEN: '' },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
+    child.once('close', () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
     const waiting = new Map();
     let buf = '';
     let settled = false;
