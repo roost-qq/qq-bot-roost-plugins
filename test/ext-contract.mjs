@@ -23,8 +23,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,65 +44,79 @@ const extIds = fs
   .map((d) => d.name)
   .filter((id) => manifestOf(id)?.kind === 'dsh-extension');
 
-/**
- * 拉起一个扩展，走标准 MCP 握手 + tools/list。
- *
- * 用 `initialize` 而不是 `--list`：`persona-scope-ext` / `persona-grow`
- * 根本没有 `--list` 这个口，拿它当通用冒烟会直接挂到超时。
- */
-function probe(id) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(ROOT, 'plugins', id, 'server.mjs')], {
+function startProbe(id) {
+  // Windows 终止握手子进程时不会执行退出钩子，把发现文件和锁放入独立目录。
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'ext-contract-'));
+  const cleanup = () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  try {
+    const source = path.join(ROOT, 'plugins', id);
+    // douyin 在入口旁写 ui-data.json，直接探测会污染旧版市场指纹。
+    const entry = id === 'douyin' ? path.join(dir, 'extensions', id) : source;
+    if (entry !== source) fs.cpSync(source, entry, { recursive: true });
+    const child = spawn(process.execPath, [path.join(entry, 'server.mjs')], {
       cwd: ROOT,
-      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, NOVEL_WRITER_DATA_DIR: dir, ROOST_API_URL: '', ROOST_API_TOKEN: '' },
+      stdio: ['pipe', 'pipe', 'ignore'],
     });
-    const waiting = new Map();
-    let buf = '';
-    let settled = false;
+    child.once('close', cleanup);
+    return child;
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+}
 
-    const finish = (v) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(hard);
-      try { child.kill(); } catch { /* 已退出 */ }
-      resolve(v);
-    };
-    /** 整个会话的总闸：某个扩展卡住不能拖死整个测试文件 */
-    const hard = setTimeout(() => finish({ error: '整个握手超过 20s' }), 20000);
-
-    const ask = (msg) =>
-      new Promise((res, rej) => {
-        const t = setTimeout(() => rej(new Error(`${msg.method} 无响应`)), 12000);
-        waiting.set(msg.id, (m) => { clearTimeout(t); res(m); });
-        child.stdin.write(`${JSON.stringify(msg)}\n`);
-      });
-
-    child.stdout.on('data', (d) => {
-      buf += d;
-      let nl;
-      while ((nl = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        if (!line) continue;
-        let msg;
-        try { msg = JSON.parse(line); } catch { continue; }
-        const cb = waiting.get(msg.id);
-        if (cb) { waiting.delete(msg.id); cb(msg); }
-      }
-    });
-    child.stderr.on('data', () => { /* 日志全走 stderr，忽略 */ });
-    child.on('exit', (code) => finish({ error: `进程提前退出（code ${code}）` }));
-    child.on('error', (e) => finish({ error: `起不来：${e.message}` }));
-
-    (async () => {
-      const init = await ask({
-        jsonrpc: '2.0', id: 1, method: 'initialize',
-        params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'contract', version: '0' } },
-      });
-      const tools = await ask({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
-      finish({ init, tools });
-    })().catch((e) => finish({ error: e.message }));
+/** 两次请求严格串行。逐行解码允许 JSON 和多字节字符跨 stdout 数据块。 */
+function ask(child, lines, { id, method, params }) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${method} 无响应`)), 12000);
+    function closed() {
+      clearTimeout(timer);
+      reject(new Error(`${method} 返回前输出流已关闭`));
+    }
+    function receive(line) {
+      let msg;
+      try { msg = JSON.parse(line); } catch { return; }
+      if (msg?.id !== id) return;
+      clearTimeout(timer);
+      lines.off('line', receive);
+      lines.off('close', closed);
+      resolve(msg);
+    }
+    lines.on('line', receive);
+    lines.once('close', closed);
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
   });
+}
+
+async function handshake(child, lines) {
+  const init = await ask(child, lines, { id: 1, method: 'initialize', params: {
+    protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'contract', version: '0' },
+  } });
+  const tools = await ask(child, lines, { id: 2, method: 'tools/list', params: {} });
+  return { init, tools };
+}
+
+/** 所有扩展都走标准 MCP 握手，包括不支持 --list 的扩展。 */
+async function probe(id) {
+  const child = startProbe(id);
+  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  let hard;
+  const failed = new Promise(resolve => {
+    hard = setTimeout(() => resolve({ error: '整个握手超过 20s' }), 20000);
+    child.once('exit', code => resolve({ error: `进程提前退出（code ${code}）` }));
+    child.once('error', e => resolve({ error: `起不来：${e.message}` }));
+    child.stdin.once('error', e => resolve({ error: e.message }));
+  });
+  try {
+    return await Promise.race([handshake(child, lines), failed]);
+  } catch (e) {
+    return { error: e.message };
+  } finally {
+    clearTimeout(hard);
+    lines.close();
+    try { child.kill(); } catch { /* 已退出 */ }
+  }
 }
 
 for (const id of extIds) {
