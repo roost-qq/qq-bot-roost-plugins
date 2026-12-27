@@ -35,40 +35,31 @@ const ok = (name, cond, detail = '') => {
 const seen = [];
 let redirect = false;
 let followed = 0;
+async function replyToCall(req, res) {
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  const body = JSON.parse(raw || '{}');
+  seen.push(body);
+  if (body.method === 'boom') {
+    res.writeHead(400, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ ok: false, error: '这个接口炸了' }));
+  }
+  res.writeHead(200, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({ ok: true, result: { id: 'msg-1', method: body.method } }));
+}
+
 const fake = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/unexpected') {
+  const { pathname } = new URL(req.url, 'http://x');
+  if (pathname === '/unexpected') {
     followed++;
-    res.writeHead(200).end('{}');
-    return;
+    return res.writeHead(200).end('{}');
   }
-  if (redirect) {
-    res.writeHead(307, { location: '/unexpected' }).end();
-    return;
-  }
-
-  if (url.pathname === '/api/qq/capabilities') {
+  if (redirect) return res.writeHead(307, { location: '/unexpected' }).end();
+  if (pathname === '/api/qq/capabilities') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify([{ api: 'sendGroup', risk: 'write', group: '消息·群' }]));
-    return;
+    return res.end(JSON.stringify([{ api: 'sendGroup', risk: 'write', group: '消息·群' }]));
   }
-
-  if (url.pathname === '/api/qq/call' && req.method === 'POST') {
-    let s = '';
-    for await (const c of req) s += c;
-    const body = JSON.parse(s || '{}');
-    seen.push(body);
-
-    if (body.method === 'boom') {
-      res.writeHead(400, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: false, error: '这个接口炸了' }));
-      return;
-    }
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, result: { id: 'msg-1', method: body.method } }));
-    return;
-  }
-
+  if (pathname === '/api/qq/call' && req.method === 'POST') return replyToCall(req, res);
   res.writeHead(404).end();
 });
 
