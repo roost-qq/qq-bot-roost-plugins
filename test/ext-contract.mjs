@@ -53,7 +53,11 @@ function probe(id) {
   return new Promise((resolve) => {
     // Windows 终止握手子进程时不会执行退出钩子。把发现文件、锁与后续面板测试隔离。
     const dir = fs.mkdtempSync(path.join(tmpdir(), 'ext-contract-'));
-    const child = spawn(process.execPath, [path.join(ROOT, 'plugins', id, 'server.mjs')], {
+    const source = path.join(ROOT, 'plugins', id);
+    // douyin 在入口旁写 ui-data.json，污染旧版市场指纹。隔离实际插件副本。
+    const entryDir = id === 'douyin' ? path.join(dir, 'extensions', id) : source;
+    if (entryDir !== source) fs.cpSync(source, entryDir, { recursive: true });
+    const child = spawn(process.execPath, [path.join(entryDir, 'server.mjs')], {
       cwd: ROOT,
       env: { ...process.env, NOVEL_WRITER_DATA_DIR: dir, ROOST_API_URL: '', ROOST_API_TOKEN: '' },
       stdio: ['pipe', 'pipe', 'pipe'],
