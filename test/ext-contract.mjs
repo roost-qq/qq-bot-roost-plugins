@@ -67,7 +67,7 @@ function startProbe(id) {
 }
 
 /** 两次请求严格串行。逐行解码允许 JSON 和多字节字符跨 stdout 数据块。 */
-function ask(child, lines, id, method, params) {
+function ask(child, lines, { id, method, params }) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${method} 无响应`)), 12000);
     function closed() {
@@ -90,10 +90,10 @@ function ask(child, lines, id, method, params) {
 }
 
 async function handshake(child, lines) {
-  const init = await ask(child, lines, 1, 'initialize', {
+  const init = await ask(child, lines, { id: 1, method: 'initialize', params: {
     protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'contract', version: '0' },
-  });
-  const tools = await ask(child, lines, 2, 'tools/list', {});
+  } });
+  const tools = await ask(child, lines, { id: 2, method: 'tools/list', params: {} });
   return { init, tools };
 }
 
