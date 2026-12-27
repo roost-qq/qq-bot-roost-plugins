@@ -33,8 +33,19 @@ const ok = (name, cond, detail = '') => {
 /* ---------------- 假 Roost ---------------- */
 
 const seen = [];
+let redirect = false;
+let followed = 0;
 const fake = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/unexpected') {
+    followed++;
+    res.writeHead(200).end('{}');
+    return;
+  }
+  if (redirect) {
+    res.writeHead(307, { location: '/unexpected' }).end();
+    return;
+  }
 
   if (url.pathname === '/api/qq/capabilities') {
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -149,6 +160,18 @@ ok('未知方法返回 -32601', noMethod?.error?.code === -32601);
 send({ jsonrpc: '2.0', id: 8, method: 'ping' });
 const pong = await waitFor(8);
 ok('ping 有回应', pong?.result !== undefined);
+
+redirect = true;
+for (const [id, name] of [[9, 'qq_capabilities'], [10, 'qq_api']]) {
+  send({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: { method: 'sendGroup' } } });
+  const result = await waitFor(id);
+  ok(`${name} 拒绝面板重定向`, result?.result?.isError === true);
+}
+ok('不把鉴权头和操作请求重新发到跳转地址', followed === 0);
+redirect = false;
+send({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'qq_api', arguments: { method: 'probe', confirm: 'true' } } });
+const recovered = await waitFor(11);
+ok('拒绝后仍可调用，字符串不算确认', recovered?.result?.content && seen.at(-1)?.method === 'probe' && !seen.at(-1).confirm);
 
 /* ---------------- 收尾 ---------------- */
 

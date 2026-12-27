@@ -47,6 +47,8 @@ async function call(method, args = {}, confirm = false) {
 
   const res = await fetch(`${BASE}/api/qq/call`, {
     method: 'POST',
+    // X-Access-Key 只交给显式配置的面板，307/308 也不能重放操作。
+    redirect: 'error',
     headers: authHeaders(),
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(20000),
@@ -166,6 +168,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
     async run() {
       const res = await fetch(`${BASE}/api/qq/capabilities`, {
+        redirect: 'error',
         headers: authHeaders(),
         signal: AbortSignal.timeout(10000),
       });
