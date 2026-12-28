@@ -246,6 +246,7 @@ lib/downloader.mjs       # 断点续传下载（vendor/fetch_file.py）
 lib/rank.mjs             # 挑歌排序（伴奏/纯音乐排后）
 lib/envcheck.mjs         # ffmpeg/分离器/模型/目录检查；resolveFfmpeg / sharedFfmpegPath 解析宿主共享功能包 FFmpeg
 lib/engines/*.mjs        # rvc-applio / rvc-webui / svc-ddsp / sovits 四个本地引擎适配器 + cloud（云端自定义 HTTP 接口，S14）
+lib/applio-prereqs.mjs   # S25：Applio 预检清单（RVC 17 + HSVC/HSPE 6）与 3.7.2 布局映射（rvc/models → models）、下载源重排
 vendor/                  # fetch_file.py 与 silk-wasm（第三方，许可见 THIRD-PARTY.md）
 test/contract.mjs        # 清单/握手/工具/动作契约测试
 test/audio-layer.mjs     # 音源与音频层测试
@@ -264,6 +265,7 @@ test/install-log.mjs     # S16：实时安装日志 / 依赖细粒度进度 / �
 test/applio-ui.mjs       # S18：Applio 界面无窗启动 / 日志落盘 / 启动预检补齐 / 超时清理与日志尾测试（T1–T12，离线 mock）
 test/ui-s19.mjs          # S19：Applio 启动补齐清单补全（refinegan 4 件）/ 活动超时 / 补齐阶段实时日志 / 防重入测试（T1–T12，离线 mock）
 test/ui-s20.mjs          # S20：Applio 一键更新 / 关闭界面 / 链接指南修整 / 网易云 Cookie 教程测试（T1–T12，离线 mock）
+test/ui-s25.mjs          # S25：Applio 3.7.2 布局适配（models/）+ HSVC/HSPE 预检补齐（T1–T11，离线 mock）
 ```
 
 ## 许可
@@ -288,3 +290,12 @@ test/ui-s20.mjs          # S20：Applio 一键更新 / 关闭界面 / 链接指�
 - `lib/dl-progress.mjs`（新）：`createProgressParser` 把 `fetch_file.py` 每 2 秒 flush 的 `progress <done> <total>` 行按块实时解析并去重；`createLineSplitter` 把原始 stdout 按行切分；`parseProgressLine`/`safeCall`。
 - `lib/downloader.mjs`：`runPython` 增加 `onStdout` 流式回调；`fetchFile` 同时喂给进度 parser 与原始行 splitter，并支持 `onRawLine`。**大文件下载期间每 2 秒就有新进度**（不再等文件下完才一次性报进度），面板活动超时不再误报「180 秒没有新进展」。
 - **原始输出进日志**：`ensureUiPrereqs` 把下载器原始行（`progress ...` / `retry ...` 等）经 `opts.onLog` 写入 `applio-ui.log`，面板实时日志里同时能看到原始行与「补齐 i/N：文件（%）」摘要。
+
+## Applio 3.7.2 布局适配与 HSVC/HSPE 预检补齐（S25）
+
+- **背景**：Applio 3.7.2 把权重从 `rvc/models/` 迁到 `models/`（`models/pretraineds/rvc/hifi-gan`、`models/pretraineds/rvc/refinegan`、`models/pretraineds/hsvc`、`models/predictors`、`models/embedders/contentvec`），预检脚本迁到 `backend/lib/tools/prerequisites_download.py`。旧清单仍认 `rvc/models/`，导致更新后重复下载 15 个文件；HSVC 训练（`hsvc.cli prepare` 默认 `--f0-method hspe` + `ensure_pretrained('HSVC')`）还缺 HSPE 2 件与 HSVC/HSTTS 预训练 4 件，缺失时 hsvc 包直连 huggingface.co 超时 → 训练报「Preparation failed for HSVC model …」。
+- **新模块 `lib/applio-prereqs.mjs`**：`PREREQS`（RVC 17 项 win / 15 项非 win，不变）+ `HSVC_PREREQS`（6 项：`hspe_offline.onnx`、`hspe_fast.onnx` 来自 `IAHispano/HSPE`，`HSVC-Base-48k_v5_21M.pth`、`_d.pth`、`_ref_encoder.pth`、`HSTTS-Base-48k_v5_31M.pth` 来自 `IAHispano/Applio` 的 `Resources/hsvc/`，sha256 均与 hsvc 包 `hub.py` 官方值一致）。`prereqLayout(root)`（存在 `<root>/Applio/models` → `'models'` 新布局，否则 `'legacy'`）、`mapPrereqRel(rel, layout)`（5 类前缀映射，`ffmpeg.exe`/`ffprobe.exe` 留在 Applio 根）、`prereqUrls(hfRel, repo, mode)`（按条目仓库拼 URL + 下载源重排）、`prereqRows(root)`（新布局 = PREREQS + HSVC_PREREQS）、`missingPrereqs(root)`、`sourceUrls`、`prereqCompatNote`；`rvc-applio.mjs` 原样再导出，既有导入路径不变。
+- **`lib/engines/rvc-applio.mjs`**：`ensureUiPrereqs` 与安装第 5 步 `prereqs` 按布局映射目标路径与 URL（新布局写 `models/…`，不再写 `rvc/models`；HSVC 扩展项仅新布局下载）；`probe(root)` 按布局看 `rmvpe`/`contentvec`；`checkApplioCompat` 两处预检脚本位置都认，且只把清单里真正列出的远端目录算「新增项」（3.7.2 不再误报）；`updateApplio` 保留用户数据时新增 `models`（与 `rvc/models` 并存）。
+- **`lib/train.mjs`**：训练 preflight 的 `rmvpe`/`contentvec`/`pretrainedG`/`pretrainedD` 按布局取路径。
+- **怎么用**：更新到 Applio 3.7.2 后点「一键安装」或「打开 Applio 界面」（带 `prefetch`）即会自动把缺失的 HSPE/HSVC 文件经 hf-mirror 补齐（约 245 MB，带 sha256 校验）；补齐后 HSVC 训练（prepare/train）不再访问 huggingface.co。
+- **测试**：新增 `test/ui-s25.mjs`（T1–T11 离线 mock：布局检测与映射 / HSVC_PREREQS 内容与官方 sha / missingPrereqs 新旧布局 / prereqUrls / ensureUiPrereqs 补齐与失败 / 安装第 5 步落盘 / probe / 更新兼容与 `models` 保留 / 干净 HEAD 回归锁 / 真机声明 + 无 CRLF）。

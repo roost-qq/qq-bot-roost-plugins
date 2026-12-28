@@ -524,3 +524,17 @@ createQueue(opts) -> {
 - `lib/engines/rvc-applio.mjs`：`ensureUiPrereqs` 调 `fetchImpl` 时传 `onRawLine: (line) => forwardRawLine(opts, line)`（转给 `opts.onLog`）。
 - `actions-v5.mjs`：`{ ui:true }` 的 `ensureUiPrereqs` 调用传 `onLog: (line) => uiLog(line)`，下载器原始行进 `applio-ui.log`。
 - 新增 `test/ui-s24.mjs`（T1–T6：parser/splitter/源码接线/进度文案/actions 原始行进日志/回归锁/真机声明+无 CRLF）。
+
+## S25 追加（2026-12-29）
+
+- 新模块 `lib/applio-prereqs.mjs`（纯函数 + 文件存在性检查，不联网不起进程）：
+  - `PREREQS`（内容/顺序不变，win32 17 项 / 非 win 15 项）、`HSVC_PREREQS`（6 项 `[旧布局相对路径, HuggingFace 路径, sha256, 仓库?]`：`hspe_offline.onnx`/`hspe_fast.onnx` 仓库 `IAHispano/HSPE`，sha `a511f83d…`/`a0866aeb…`；`hsvc/HSVC-Base-48k_v5_21M.pth`、`_d.pth`、`_ref_encoder.pth`、`HSTTS-Base-48k_v5_31M.pth` 仓库缺省即 Applio Resources，sha `aa37d08b…`/`c463d0f0…`/`c53e15ef…`/`8729537e…`）、`HF_HOSTS`。
+  - `prereqLayout(root)`：`<root>/Applio/models` 为目录 → `'models'`，否则 `'legacy'`。
+  - `mapPrereqRel(rel, layout = 'legacy')`：`'models'` 时按前缀映射 `rvc/models/predictors/`→`models/predictors/`、`rvc/models/embedders/`→`models/embedders/`、`rvc/models/pretraineds/hifi-gan/`→`models/pretraineds/rvc/hifi-gan/`、`rvc/models/pretraineds/refinegan/`→`models/pretraineds/rvc/refinegan/`、`rvc/models/pretraineds/hsvc/`→`models/pretraineds/hsvc/`；不匹配（`ffmpeg.exe`/`ffprobe.exe`）原样返回；其它 layout 原样返回。
+  - `prereqUrls(hfRel, repo, mode)`：`repo` 为空 → `${host}/IAHispano/Applio/resolve/main/Resources/${hfRel}`；否则 `${host}/${repo}/resolve/main/${hfRel}`；host 序 `HF_HOSTS` 经 `sourceUrls(..., mode)` 重排。
+  - `prereqRows(root)`：新布局 `[...PREREQS, ...HSVC_PREREQS]`，旧布局 `PREREQS`。
+  - `missingPrereqs(root)`：返回当前布局下 `<root>/Applio/<mapPrereqRel(rel, layout)>` 不存在或 0 字节的清单行（元素形状不变）。
+  - `sourceUrls` 由本模块导出（行为不变）；`prereqCompatNote(dir)`：优先读 `rvc/lib/tools/prerequisites_download.py`，没有则读 `backend/lib/tools/prerequisites_download.py`；只把清单里真正列出的远端目录（`("predictors/", [` 这类）与 `PREREQS`/`HSVC_PREREQS` 的 `hfRel` 前缀比较，缺的才算「新版预检清单新增 N 项」。
+- `lib/engines/rvc-applio.mjs`：再导出 `PREREQS`/`HSVC_PREREQS`/`sourceUrls`/`prereqLayout`/`mapPrereqRel`/`prereqUrls`/`prereqRows`/`missingPrereqs`（导出形状不变）；`ensureUiPrereqs` 按 `prereqLayout` 映射 dest 与 `prereqUrls(hfRel, repo, mode)`；安装第 5 步 `prereqs` 遍历 `prereqRows(root)`，dest = 映射后路径、URL 走 `prereqUrls`、进度分母为行数；`probe(root)` 的 `rmvpe`/`contentvec` 按布局取路径；`checkApplioCompat` 改调 `prereqCompatNote`；`UPDATE_USER_DATA` 增加 `models`（保留 3.7.2+ 用户权重）。
+- `lib/train.mjs`：`preflight` 的 `rmvpe`/`contentvec`/`pretrainedG`/`pretrainedD` 用 `prereqLayout(rootDir)` + `mapPrereqRel` 取路径（从 `./engines/rvc-applio.mjs` 导入）。
+- 测试：新增 `test/ui-s25.mjs`（T1–T11 离线 mock）；既有测试零修改。

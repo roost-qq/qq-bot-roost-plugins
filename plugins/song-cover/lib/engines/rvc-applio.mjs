@@ -26,6 +26,9 @@ import { fetchFile } from '../downloader.mjs';
 import { resolveFfmpeg } from '../envcheck.mjs';
 import { readLogDelta } from '../install-log.mjs';
 import { sleepSync } from '../applio-proc.mjs';
+import {
+  sourceUrls, prereqLayout, mapPrereqRel, prereqUrls, prereqRows, missingPrereqs, prereqCompatNote,
+} from '../applio-prereqs.mjs';
 
 /** Applio 固定 commit（aurabot 已验证的可用版本；S20 作为未记录 commit.json 时的默认版本）。 */
 export const APPLIO_COMMIT = 'c817f1f83f689ef72e0dfeb1c17ae990b9248506';
@@ -41,46 +44,10 @@ export const CN_PYPI = 'https://mirrors.aliyun.com/pypi/simple';
 export const CN_TORCH = 'https://mirrors.aliyun.com/pytorch-wheels/cu128/';
 export const CN_PYTHON = 'https://registry.npmmirror.com/-/binary/python-build-standalone';
 
-/** RVC 预训练文件：[Applio 内相对路径, HuggingFace 相对路径, sha256]。 */
-export const PREREQS = [
-  ['rvc/models/predictors/rmvpe.pt', 'predictors/rmvpe.pt', '6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193'],
-  ['rvc/models/embedders/contentvec/config.json', 'embedders/contentvec/config.json', '2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b'],
-  ['rvc/models/embedders/contentvec/pytorch_model.bin', 'embedders/contentvec/pytorch_model.bin', 'd8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e'],
-  // S12：训练预训练（40k 采样率固定；Applio ensure_pretrained 要求 hifi-gan/f0G40k.pth + f0D40k.pth）
-  ['rvc/models/pretraineds/hifi-gan/f0G40k.pth', 'pretrained_v2/f0G40k.pth', '3b2c44035e782c4b14ddc0bede9e2f4a724d025cd073f736d4f43708453adfcb'],
-  ['rvc/models/pretraineds/hifi-gan/f0D40k.pth', 'pretrained_v2/f0D40k.pth', '6b6ab091e70801b28e3f41f335f2fc5f3f35c75b39ae2628d419644ec2b0fa09'],
-  // S18：Applio app.py 启动预检（prerequisites_download.py）会无条件检查/下载的文件；sha 为空表示只校验落盘存在
-  ['rvc/models/pretraineds/hifi-gan/f0D32k.pth', 'pretrained_v2/f0D32k.pth', ''],
-  ['rvc/models/pretraineds/hifi-gan/f0G32k.pth', 'pretrained_v2/f0G32k.pth', ''],
-  ['rvc/models/pretraineds/hifi-gan/f0D48k.pth', 'pretrained_v2/f0D48k.pth', ''],
-  ['rvc/models/pretraineds/hifi-gan/f0G48k.pth', 'pretrained_v2/f0G48k.pth', ''],
-  ['rvc/models/predictors/fcpe.pt', 'predictors/fcpe.pt', ''],
-  ['rvc/models/predictors/swift.onnx', 'predictors/swift.onnx', ''],
-  ['rvc/models/pretraineds/refinegan/f0D24k.pth', 'refinegan/f0D24k.pth', ''],
-  ['rvc/models/pretraineds/refinegan/f0G24k.pth', 'refinegan/f0G24k.pth', ''],
-  // S19：prerequisites_download.py 的 pretraineds_refinegan_list 共 4 个（补 f0D32k/f0G32k）
-  ['rvc/models/pretraineds/refinegan/f0D32k.pth', 'refinegan/f0D32k.pth', ''],
-  ['rvc/models/pretraineds/refinegan/f0G32k.pth', 'refinegan/f0G32k.pth', ''],
-  // Applio 只在 Windows（os.name == 'nt'）下载 exe；folder_mapping_list 无 "" 键 → 落到 Applio/ffmpeg.exe、Applio/ffprobe.exe
-  ...(process.platform === 'win32' ? [
-    ['ffmpeg.exe', 'ffmpeg.exe', ''],
-    ['ffprobe.exe', 'ffprobe.exe', ''],
-  ] : []),
-];
-const HF_HOSTS = ['https://hf-mirror.com', 'https://huggingface.co'];
-
-/** S18：返回 PREREQS 中 `<root>/Applio/<rel>` 不存在或 0 字节的条目。 */
-export function missingPrereqs(root) {
-  const applio = join(root, 'Applio');
-  return PREREQS.filter(([rel]) => {
-    const f = join(applio, rel);
-    try {
-      return !existsSync(f) || statSync(f).size === 0;
-    } catch {
-      return true;
-    }
-  });
-}
+// S25：预检清单与布局映射抽到 ../applio-prereqs.mjs（纯函数，便于单测与复用）；此处原样再导出，既有导入路径不变
+export {
+  PREREQS, HSVC_PREREQS, sourceUrls, prereqLayout, mapPrereqRel, prereqUrls, prereqRows, missingPrereqs,
+} from '../applio-prereqs.mjs';
 
 function forwardRawLine(opts, line) {
   try { opts.onLog?.(String(line)); } catch { /* 忽略 */ }
@@ -105,13 +72,15 @@ export async function ensureUiPrereqs(root, cfg, opts = {}) {
   const verifySha = typeof opts.verifySha === 'function'
     ? opts.verifySha
     : (typeof deps.verifySha === 'function' ? deps.verifySha : null);
+  const layout = prereqLayout(root);
   let downloaded = 0;
   // S19：补齐开始/完成提示进 onProgress（actions 会同步写 ui.json.message 与 applio-ui.log）
   note(`开始补齐 Applio 启动预检文件：缺 ${total} 个`);
   for (let i = 0; i < total; i++) {
-    const [rel, hfRel, sha] = missing[i];
+    const [rawRel, hfRel, sha, repo] = missing[i];
+    const rel = mapPrereqRel(rawRel, layout);
     const dest = join(root, 'Applio', rel);
-    const urls = sourceUrls(HF_HOSTS.map((h) => `${h}/IAHispano/Applio/resolve/main/Resources/${hfRel}`), mode);
+    const urls = prereqUrls(hfRel, repo, mode);
     const label = `补齐 Applio 启动预检文件 ${i + 1}/${total}：${basename(rel)}`;
     note(label);
     let lastAt = 0;
@@ -244,30 +213,6 @@ export async function sourceMode(mode, fetchImpl = fetch) {
   }
 }
 
-const MIRROR_HOST_RE = /(?:^|[/.@])(?:mirrors\.aliyun\.com|hf-mirror\.com|registry\.npmmirror\.com|ghfast\.top)|jsdelivr/i;
-
-function isMirrorUrl(url) {
-  try { return MIRROR_HOST_RE.test(String(url || '')); } catch { return false; }
-}
-
-/**
- * S16：按下载源模式重排候选 URL（纯函数，保持各自相对顺序）：
- * - 'official'：非镜像（官方）URL 排前、镜像排后；
- * - 'cn'：镜像 URL 排前、其余排后；
- * - 其它（auto）：返回原顺序副本。
- */
-export function sourceUrls(urls, mode) {
-  const list = Array.isArray(urls) ? urls.slice() : [];
-  if (mode !== 'official' && mode !== 'cn') return list;
-  const mirrors = [];
-  const rest = [];
-  for (const u of list) {
-    if (isMirrorUrl(u)) mirrors.push(u);
-    else rest.push(u);
-  }
-  return mode === 'official' ? [...rest, ...mirrors] : [...mirrors, ...rest];
-}
-
 /** S20：读当前 Applio 版本与 commit（无 applio-commit.json 时视作固定 APPLIO_COMMIT）。 */
 export function applioVersion(root) {
   let version = '';
@@ -308,7 +253,8 @@ export async function fetchLatestApplioCommit(opts = {}) {
   }
 }
 
-const UPDATE_USER_DATA = ['rvc/models', 'logs', 'assets/config.json', 'ffmpeg.exe', 'ffprobe.exe'];
+// S25：新布局（3.7.2+）把权重放在 models/，更新时一并保留；旧布局仍保留 rvc/models
+const UPDATE_USER_DATA = ['models', 'rvc/models', 'logs', 'assets/config.json', 'ffmpeg.exe', 'ffprobe.exe'];
 const APPLIO_CLICK_CMDS = ['preprocess', 'extract', 'train', 'index'];
 
 /** S22：Windows 上目录被进程短暂占用时 rename 会 EBUSY/EPERM，识别这类可重试错误。 */
@@ -367,21 +313,7 @@ function checkApplioCompat(dir) {
     if (!coreText.includes(cmd)) return { ok: false, missing: `core.py 的 ${cmd} 子命令` };
   }
   if (!existsSync(reqFile)) return { ok: false, missing: 'requirements-engine.txt' };
-  let note = '';
-  const pre = join(dir, 'rvc', 'lib', 'tools', 'prerequisites_download.py');
-  if (existsSync(pre)) {
-    try {
-      const txt = readFileSync(pre, 'utf8');
-      const i = txt.indexOf('folder_mapping_list');
-      if (i >= 0) {
-        const seg = txt.slice(i, i + 6000);
-        const mapped = new Set([...seg.matchAll(/["']([^"'\n]+)["']\s*:/g)].map((m) => basename(m[1])));
-        const extra = [...mapped].filter((k) => k && !PREREQS.some(([rel]) => basename(rel) === k));
-        if (extra.length) note = `；新版预检清单新增 ${extra.length} 项，更新后请点「一键安装」补齐`;
-      }
-    } catch { /* 提示失败不阻断 */ }
-  }
-  return { ok: true, note };
+  return { ok: true, note: prereqCompatNote(dir) };
 }
 
 /**
@@ -937,11 +869,13 @@ export default {
   probe(root) {
     const py = pythonOf(root);
     const applio = join(root, 'Applio');
+    const layout = prereqLayout(root);
+    const at = (rel) => join(applio, mapPrereqRel(rel, layout));
     const parts = {
       python: existsSync(py),
       applio: existsSync(join(applio, 'core.py')),
-      rmvpe: existsSync(join(applio, 'rvc', 'models', 'predictors', 'rmvpe.pt')),
-      contentvec: existsSync(join(applio, 'rvc', 'models', 'embedders', 'contentvec', 'pytorch_model.bin')),
+      rmvpe: existsSync(at('rvc/models/predictors/rmvpe.pt')),
+      contentvec: existsSync(at('rvc/models/embedders/contentvec/pytorch_model.bin')),
     };
     const ready = Object.values(parts).every(Boolean);
     return { ready, parts, message: ready ? 'Applio 环境齐备' : 'Applio 环境未装好，请在面板点「一键安装」' };
@@ -1402,10 +1336,13 @@ export default {
         if (localPrereqs && existsSync(localPrereqs)) {
           try { if (statSync(localPrereqs).isDirectory()) localDir = localPrereqs; } catch { localDir = ''; }
         }
-        for (let i = 0; i < PREREQS.length; i++) {
-          const [rel, hfRel, sha] = PREREQS[i];
+        const layout = prereqLayout(root);
+        const rows = prereqRows(root);
+        for (let i = 0; i < rows.length; i++) {
+          const [rawRel, hfRel, sha, repo] = rows[i];
+          const rel = mapPrereqRel(rawRel, layout);
           const dest = join(applio, rel);
-          const urls = sourceUrls(HF_HOSTS.map((h) => `${h}/IAHispano/Applio/resolve/main/Resources/${hfRel}`), mode);
+          const urls = prereqUrls(hfRel, repo, mode);
           let reused = false;
           if (localDir) {
             const found = findLocalFile(localDir, basename(rel), 3);
@@ -1424,7 +1361,7 @@ export default {
           }
           if (reused) continue;
           try {
-            await fetchImpl(dest, urls, { sha256: sha || undefined, python: py, onProgress: progressOf(basename(rel), i, PREREQS.length), timeoutMs: 60 * 60_000, ...fetchExtra });
+            await fetchImpl(dest, urls, { sha256: sha || undefined, python: py, onProgress: progressOf(basename(rel), i, rows.length), timeoutMs: 60 * 60_000, ...fetchExtra });
           } catch (e) {
             note(`预训练文件 ${basename(rel)} 未就绪`);
             return { ok: false, message: `预训练文件 ${basename(rel)} 下载失败：${explainInstallError(e && e.message)}` };

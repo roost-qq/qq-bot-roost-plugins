@@ -30,7 +30,7 @@ import { voiceDirOf } from './pipeline.mjs';
 import * as audioMod from './audio.mjs';
 import { resolveFfmpeg } from './envcheck.mjs';
 import { readZip } from './zip.mjs';
-import { pythonOf } from './engines/rvc-applio.mjs';
+import { pythonOf, prereqLayout, mapPrereqRel } from './engines/rvc-applio.mjs';
 
 /** 训练五步（面板步骤条按此渲染）。 */
 export const TRAIN_STEPS = [
@@ -528,16 +528,19 @@ export function createTrainer({ getConfig, dir, env = process.env, root = ROOT, 
     const rootDir = rootOf(c);
     const py = pythonOf(rootDir, env);
     const applioDir = join(rootDir, 'Applio');
+    // S25：Applio 3.7.2+ 把权重迁到 models/，预检按布局取路径
+    const layout = prereqLayout(rootDir);
+    const at = (rel) => join(applioDir, mapPrereqRel(rel, layout));
     const engineOk = c.engine !== 'svc' && (c.rvcBackend || 'applio') === 'applio';
     const checks = {
       engine: engineOk,
       python: existsSync(py),
       applio: existsSync(join(applioDir, 'core.py')),
-      rmvpe: existsSync(join(applioDir, 'rvc', 'models', 'predictors', 'rmvpe.pt')),
-      contentvec: existsSync(join(applioDir, 'rvc', 'models', 'embedders', 'contentvec', 'pytorch_model.bin'))
-        && existsSync(join(applioDir, 'rvc', 'models', 'embedders', 'contentvec', 'config.json')),
-      pretrainedG: existsSync(join(applioDir, 'rvc', 'models', 'pretraineds', 'hifi-gan', 'f0G40k.pth')),
-      pretrainedD: existsSync(join(applioDir, 'rvc', 'models', 'pretraineds', 'hifi-gan', 'f0D40k.pth')),
+      rmvpe: existsSync(at('rvc/models/predictors/rmvpe.pt')),
+      contentvec: existsSync(at('rvc/models/embedders/contentvec/pytorch_model.bin'))
+        && existsSync(at('rvc/models/embedders/contentvec/config.json')),
+      pretrainedG: existsSync(at('rvc/models/pretraineds/hifi-gan/f0G40k.pth')),
+      pretrainedD: existsSync(at('rvc/models/pretraineds/hifi-gan/f0D40k.pth')),
       deps: false,
       disk: false,
       gpu: false,
