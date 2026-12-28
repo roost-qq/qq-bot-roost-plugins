@@ -17,7 +17,7 @@
    - **本机已有文件复用**：展开「已有文件？指定本机路径，不重复下载」，可分别指定本机 Applio 源码目录或 zip、预训练文件目录、人声分离模型目录或 `.ckpt`；安装时按文件名 + sha256 校验后直接复制，不重复下载（不写入配置）。
    - **进度与恢复**：进度条按步骤权重 + 当前文件进度推进，显示当前文件/已下载字节/速度；进度落盘 `install.json`，刷新面板或切走再回来会自动恢复轮询（兼容旧版只有日志的 `install.json`）。
    - **安装位置**：Python / Applio / 模型都在扩展数据目录 `extension-data/song-cover/env`（或 `envRoot`），由翻唱扩展自己管理，不显示在宿主「功能包」页（宿主功能包页只管宿主共享 npm 包/自管运行时，如 FFmpeg）。
-3. 搜歌需要登录网易云：在面板「音源」填入 `MUSIC_U` Cookie（`secret` 字段，只在本机保存、不回显，也不进清单默认值）。
+3. 搜歌需要登录网易云：在面板「音源」填入 `MUSIC_U` Cookie（`secret` 字段，只在本机保存、不回显，也不进清单默认值）。获取方法见「音源」卡片的 `#cookieGuide`「怎么获取网易云 Cookie（MUSIC_U）？」：打开 `https://music.163.com` 登录 → `F12` → Application / 存储 → Cookies → `music.163.com` → 复制 `MUSIC_U` 的值（或整段 Cookie，扩展 `musicU()` 自动只提取 `MUSIC_U`，其它键值乱串拒绝）→ 粘贴到「网易云 Cookie」→ 点「保存设置」→ 点「检查登录」显示昵称即成功；Cookie 过期需重新获取，请勿分享给他人。
 4. 音色模型在面板「音色」导入：RVC 用 `.pth`（可带 `.index`）或含它们的 zip；DDSP-SVC 用 `.pt` + `.yaml`（建议打成一个 zip 一起导入，单独传 `.yaml` 会被当成人声分离模型收走）；so-vits-svc 已归档，需把 `G_*.pth` 与 `config.json` 手动放到 `<环境根>/sovits/logs/44k/`。人声分离模型 `.ckpt` / `.onnx` / `.yaml` 会落到数据目录的 `separator-models/`。
 5. SVC 引擎需自带模型并手动部署：DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，面板按钮「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。
 
@@ -125,10 +125,10 @@
 - **下载源切换**：面板「环境与安装 → 下载源」（`#cfg-pypiMirror`，复用 `pypiMirror` 配置键，不新增配置项）提供 自动（测速选择）/ 国内镜像（阿里云等）/ 官方源（直连 GitHub / PyPI / Hugging Face）；改完点「保存设置」生效。`sourceMode` / `sourceUrls` 统一作用于 pip / uv 参数、Python 预训练文件（`hf-mirror.com` ↔ `huggingface.co`）、人声分离模型、uv 下载源与 `UV_PYTHON_INSTALL_MIRROR`（仅国内镜像时设置）。
 - **手动下载 / 离线安装**（面板安装卡片折叠区 `#manualGuide`「网络不好？手动下载 / 离线安装」与本节一致）：
   1. 安装位置：`<envRoot>` 默认 `<数据目录>/env`；`env/`（Python 3.9–3.12 虚拟环境）、`Applio/`（源码）、`models/`（音色模型）、`separator-models/`（分离模型）、`uv-cache/`（依赖缓存）。
-  2. Python 3.12 与 uv：python.org 下载页 `https://www.python.org/downloads/release/python-3129/`、uv 发布页 `https://github.com/astral-sh/uv/releases/latest`；本扩展只接受 Python 3.9–3.12；已有 venv 可放 `<envRoot>/env` 或设环境变量 `SONG_COVER_PYTHON`。
+  2. Python 3.12 与 uv：国内首选 `https://registry.npmmirror.com/-/binary/python-build-standalone/`（实测可用；扩展「一键安装」自动走 uv + npmmirror 拉取 3.12），官方 `https://www.python.org/downloads/release/python-3129/` 国内常打不开；uv 发布页 `https://github.com/astral-sh/uv/releases/latest`；本扩展只接受 Python 3.9–3.12；已有 venv 可放 `<envRoot>/env` 或设环境变量 `SONG_COVER_PYTHON`。
   3. Applio 源码：固定 commit zip `https://github.com/IAHispano/Applio/archive/c817f1f83f689ef72e0dfeb1c17ae990b9248506.zip`；解压后把含 `core.py` 的目录放到 `<envRoot>/Applio`。
   4. 依赖等价命令（Windows 示例）：`python.exe -m pip install -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5" -i https://mirrors.aliyun.com/pypi/simple --find-links https://mirrors.aliyun.com/pytorch-wheels/cu128/`；离线 wheel：联网机 `pip download -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5" -d wheels` → 拷贝 → 目标机 `pip install --no-index --find-links wheels -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5"`。
-  5. 预训练文件：`rmvpe.pt`、`contentvec/config.json`、`contentvec/pytorch_model.bin`、`f0G40k.pth`、`f0D40k.pth` 的 `https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/...` 与 `https://huggingface.co/...` 链接，目标相对路径 `Applio/rvc/models/...`（面板折叠区有完整表格）。
+  5. 预训练文件：`rmvpe.pt`、`contentvec/config.json`、`contentvec/pytorch_model.bin`、`f0G40k.pth`、`f0D40k.pth` 的 `https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/...`（国内镜像·推荐）与 `https://huggingface.co/...`（官方源，国内常连不上）链接，目标相对路径 `Applio/rvc/models/...`（面板折叠区有完整表格）。
   6. 人声分离模型：`model_bs_roformer_ep_317_sdr_12.9755.ckpt` / `.yaml` / `download_checks.json` 链接，放到 `<envRoot>/separator-models`。
   7. FFmpeg：宿主功能包已自带；手动装放 PATH 或设 `SONG_COVER_FFMPEG`。
   8. 装好后接回面板：放到默认目录 → 点「检查环境」；或展开「已有文件？指定本机路径」填目录，校验 sha256 后直接复用（不重下）。
@@ -150,6 +150,17 @@
 - **页面重开自动接上**：关闭或刷新面板后重新进入，`boot()` 会读一次 `{ uiPoll: true }`：运行中自动接着轮询并显示进度与日志尾（不打开空白窗、不重新触发启动），已就绪恢复界面地址与「复制界面地址」按钮，失败则显示错误与日志尾。
 - **运行中不会重复触发**：`ui.json` 每次更新都写 `updatedAt`；`{ ui: true }` 遇到 `status === 'running'` 且 180 秒内有过更新时直接返回 `running` 复用当前任务，不重启、不重复下载/启动；超过 180 秒无更新才允许重新开始（新日志截断重写）。
 - **代码与测试**：`lib/engines/rvc-applio.mjs`、`actions-v5.mjs`、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/ui-s19.mjs`（T1–T12 离线 mock），`test/applio-ui.mjs` 仅同步 `PREREQS` 期望（refinegan 补 2 项）。
+
+## Applio 一键更新 / 关闭界面 / 链接指南修整 / Cookie 教程（S20）
+
+- **Applio 一键更新**：面板「环境与安装」显示 `#applioVersionHint`（当前 commit/version 与上游最新 commit/日期）与 `#btn-applio-update`「检查并更新 Applio」。点击先发 `action('install', { updateCheck: true })`（只读查 `https://api.github.com/repos/IAHispano/Applio/commits/main`，不安装、不改文件），确认后发 `action('install', { update: true, confirm: true, targetCommit: <sha> })`；复用 9 个 action 中的 `install`，进度与日志沿用 S16/S19 的 `install.json` + `install.log`（每 2 秒轮询），取消复用 `{ cancel: true }` 与 `isCancelled()`。
+  - 流程：`targetCommit` 必须是 40 位十六进制（否则拒绝且不下载）→ 按下载源重排 GitHub zip / codeload 地址并下载到 `<envRoot>/applio-update-<short>.zip` → `python -m zipfile -e` 解压到 `<envRoot>/applio-update-tmp` → **兼容核验** → 旧 `Applio` 重命名为 `<envRoot>/Applio-backup-<timestamp>` → 新源码移到 `Applio` → 把备份中的 `rvc/models/`、`logs/`、`assets/config.json`、`ffmpeg.exe`、`ffprobe.exe` 复制回新目录 → 写 `<envRoot>/applio-commit.json`（`{ commit, updatedAt }`）→ 删除备份与临时文件。
+  - **兼容核验与回滚**：`core.py` 必须存在且含 `preprocess` / `extract` / `train` / `index` 四个 Click 子命令关键字，`requirements-engine.txt` 必须存在；`prerequisites_download.py` 的 `folder_mapping_list` 新增项只提示不阻断。任一硬核验或后续步骤失败 → 清理临时文件并把备份 rename 回 `Applio`，保留原版本；失败消息含「不兼容」或「已自动回滚到原版本」。
+  - **更新后操作**：替换的是 Applio 源码，依赖包与新增预检文件需再点一次「一键安装」幂等补依赖/预检，并点「检查环境」确认绿灯；原 `install` 的「下载 Applio」步骤仍只在 `core.py` 不存在时安装，不会自动更新。`applioVersion(root)` 读 `<envRoot>/Applio/assets/config_template.json` 的 `version` 与 `<envRoot>/applio-commit.json`（无文件时视作固定 commit `c817f1f8…`）。
+- **关闭 Applio 服务**：训练卡片在界面 `ready` / `running` 时显示 `#btn-stop-ui`「关闭界面」（`data-role="ui-stop"`，其余状态隐藏）；点击确认后发 `action('install', { uiStop: true })`，按 `ui.json.pid` 杀进程树并写 `ui.json` `status:'stopped'`、清空 `url`，向 `applio-ui.log` 追加 `[停止] 已关闭 Applio 界面（pid …）`；未运行时幂等返回 `status:'idle'`。页面重开遇 `stopped` 显示「Applio 界面未在运行」且不恢复轮询。**一键更新前会自动关闭运行中的界面**，避免文件被占用。
+- **链接指南修整（2026-12-28 本机实测）**：`huggingface.co` / `www.python.org` 本机不通，`hf-mirror.com` / `mirrors.aliyun.com` / `registry.npmmirror.com` / GitHub 正常。`#manualGuide` 顶部提示改用「自动」或「国内镜像」，Python 3.12 新增 `https://registry.npmmirror.com/-/binary/python-build-standalone/` 为国内首选（带复制按钮），python.org 标注「官方源（国内常打不开）」，预训练/分离模型的 `hf-mirror.com` 标注「国内镜像·推荐」、`huggingface.co` 标注「官方源·国内常连不上」；既有复制按钮与关键词全部保留。
+- **网易云 Cookie 获取教程**：音源卡片 `#cfg-neteaseCookie` 下新增 `<details id="cookieGuide">`「怎么获取网易云 Cookie（MUSIC_U）？」：`https://music.163.com` 登录（外链 + 纯文本 URL + 复制按钮）→ `F12` → Application/存储 → Cookies → `music.163.com` → 复制 `MUSIC_U` 值或整段 Cookie（扩展 `musicU()` 自动提取，乱串拒绝）→ 粘贴并「保存设置」→「检查登录」显示昵称即成功；含过期/未登录网页版排错与隐私提示（只存本机 secret、不回显、不进清单、不发聊天）。
+- **代码与测试**：`lib/engines/rvc-applio.mjs`（`applioVersion` / `fetchLatestApplioCommit` / `updateApplio`）、`actions-v5.mjs`（`updateCheck` / `update` / `uiStop`）、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/ui-s20.mjs`（T1–T12 离线 mock）。
 
 ## 云端引擎（自定义 HTTP 接口，S14）
 
@@ -213,9 +224,9 @@
 ```
 plugin.json              # 清单：scopes ['state:read','message:write','mood:write','agent:write']、config（含 enabled）、ui（nav/page/runtime/entry/actions/commands）
 server.mjs               # stdio MCP：song_cover / song_status / voice_convert
-actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支；把宿主 env 传进 pipeline 与 install；install 支持分步/本机文件/ui/uiPoll 与 install.json·ui.json；voices import 支持本机路径；删除音色按 voicesOf() 后端定位
-page.html                # 浅色卡片六标签页面板（只跟随宿主主题 / 分步安装与进度恢复 / 本机文件复用 / 音色模型指引与复制来源 / 动态导入格式 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关 / 训练改走 Applio 自带界面）
-lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07–S16 追加）
+actions-v5.mjs           # inprocess 面板动作（status/probe/install/voices/search/account/test/job/resend）+ /sing 命令分支；把宿主 env 传进 pipeline 与 install；install 支持分步/本机文件/ui/uiPoll/uiStop/updateCheck/update 与 install.json·ui.json；voices import 支持本机路径；删除音色按 voicesOf() 后端定位
+page.html                # 浅色卡片六标签页面板（只跟随宿主主题 / 分步安装与进度恢复 / 本机文件复用 / Applio 一键更新与关闭界面 / 链接实测指南 / 网易云 Cookie 教程 / 音色模型指引与复制来源 / 动态导入格式 / 共享 FFmpeg 来源 / 试唱目标 / 开放点歌开关 / 训练改走 Applio 自带界面）
+lib/CONTRACT.md          # 接口契约（签名、数据目录、scene/target 规范化、S07–S20 追加）
 lib/install-log.mjs      # S16：安装实时日志写入器（节流/2MB 轮转）与增量读取 readLogDelta
 lib/sing-command.mjs     # /sing 参数解析 parseSingCommand、会话目标 chatIdFromMsg
 lib/hoststate.mjs        # 宿主状态与接口：读 /v1/state 的 fetchTargets、调心情 nudgeMood、文本生成 llmText
@@ -252,6 +263,7 @@ test/cloud.mjs           # S14：云端引擎（自定义 HTTP 接口，cover/co
 test/install-log.mjs     # S16：实时安装日志 / 依赖细粒度进度 / 取消安装 / 下载源切换 / 手动下载指南测试（T1–T14，离线 mock）
 test/applio-ui.mjs       # S18：Applio 界面无窗启动 / 日志落盘 / 启动预检补齐 / 超时清理与日志尾测试（T1–T12，离线 mock）
 test/ui-s19.mjs          # S19：Applio 启动补齐清单补全（refinegan 4 件）/ 活动超时 / 补齐阶段实时日志 / 防重入测试（T1–T12，离线 mock）
+test/ui-s20.mjs          # S20：Applio 一键更新 / 关闭界面 / 链接指南修整 / 网易云 Cookie 教程测试（T1–T12，离线 mock）
 ```
 
 ## 许可

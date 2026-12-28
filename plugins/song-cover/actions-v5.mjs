@@ -14,7 +14,7 @@
  * S02 阶段「空环境九动作 ok:false」的既有断言不回归。
  */
 import { join, basename, isAbsolute } from 'node:path';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, appendFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { atomicJson, ensureDir } from './lib/store.mjs';
 import { createLogWriter, readLogDelta } from './lib/install-log.mjs';
@@ -24,7 +24,10 @@ import { pathsOf, readJson } from './lib/store.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
 import { createTrainer } from './lib/train.mjs';
-import applio, { INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi, ensureUiPrereqs } from './lib/engines/rvc-applio.mjs';
+import applio, {
+  INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi, ensureUiPrereqs,
+  applioVersion, fetchLatestApplioCommit, updateApplio,
+} from './lib/engines/rvc-applio.mjs';
 import webui from './lib/engines/rvc-webui.mjs';
 import ddsp from './lib/engines/svc-ddsp.mjs';
 import sovits from './lib/engines/sovits.mjs';
@@ -135,6 +138,23 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   const uiLogTailOf = () => {
     try { return readLogDelta(uiLogFile, null, { tailLines: 12 }).lines.join('\n'); } catch { return ''; }
   };
+  /** S20：关闭运行中的 Applio 界面（杀进程树 + ui.json 写 stopped + 追 applio-ui.log；幂等）。 */
+  const stopApplioUi = () => {
+    const u = readJson(uiFile, null);
+    const pid = Number(u && u.pid) || 0;
+    const running = Boolean(u && (u.status === 'ready' || u.status === 'running'));
+    if (!running) return { ok: true, status: 'idle', message: 'Applio 界面未在运行' };
+    if (pid > 0) { try { killTree(pid); } catch { /* 忽略 */ } }
+    const nowAt = Date.now();
+    atomicJson(uiFile, {
+      status: 'stopped', ok: true, url: '', logTail: '',
+      message: 'Applio 界面已关闭', finishedAt: nowAt, updatedAt: nowAt,
+    });
+    try {
+      if (existsSync(uiLogFile)) appendFileSync(uiLogFile, `[停止] 已关闭 Applio 界面（pid ${pid}）\n`);
+    } catch { /* 日志失败不影响停止 */ }
+    return { ok: true, status: 'stopped', message: 'Applio 界面已关闭' };
+  };
   const installState = () => readJson(installFile, null);
   const writeInstall = (patch) => {
     const prev = installState() || {};
@@ -223,7 +243,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       return st;
     }),
 
-    install: wrap((payload) => {
+    install: wrap(async (payload) => {
       // 轮询：只读落盘进度，任何时刻都能应答（面板 2 秒一次，不受 20s 超时影响）。
       // S16：仅当带 logFrom（number，含 0）或 log:true 时追加 log（readLogDelta），不带时不加 log 键（旧响应形状）。
       if (payload && payload.poll === true) {
@@ -366,6 +386,112 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
           })
           .then(() => { closeUiWriter(); });
         return { started: true, status: 'running', message: '正在启动 Applio 界面…' };
+      }
+      // S20：关闭运行中的 Applio 界面（幂等，不报错）
+      if (payload && payload.uiStop === true) return stopApplioUi();
+      // S20：检查当前版本与上游最新 commit（不安装、不改文件）
+      if (payload && payload.updateCheck === true) {
+        const current = applioVersion(envRootOf(getConfig()));
+        const latest = await fetchLatestApplioCommit({ fetchImpl: deps.fetch });
+        if (!latest || latest.ok !== true) {
+          return { ok: false, message: (latest && latest.message) || '查询 Applio 上游版本失败，请稍后重试' };
+        }
+        return { ok: true, current, latest };
+      }
+      // S20：Applio 一键更新（复用 install.json + install.log 与 S16 取消机制）
+      if (payload && payload.update === true) {
+        must(payload.confirm === true, '更新 Applio 会替换源码，确认后才会开始');
+        const running = installState();
+        if (running && running.status === 'running') return { ...running, started: true, message: '安装已在后台进行中' };
+        const c = getConfig();
+        must(engineOf(c).id === 'rvc-applio', '只有 RVC · Applio 支持一键更新');
+        const root = envRootOf(c);
+        stopApplioUi();
+        ensureDir(paths.dataDir);
+        const runId = ++installRunSeq;
+        const cancelState = { cancelled: false };
+        currentCancel = cancelState;
+        currentInstallPid = 0;
+        try { if (installWriter) installWriter.close(); } catch { /* 忽略 */ }
+        let writer = null;
+        try { writer = createLogWriter({ file: installLogFile, truncate: true }); } catch { writer = null; }
+        installWriter = writer;
+        atomicJson(installFile, {
+          status: 'running', ok: undefined, mode: 'update', step: null, percent: 0,
+          detail: null, current: null, plan: [], steps: [], logFile: 'install.log',
+          message: 'Applio 更新已开始，正在下载新版源码', startedAt: Date.now(), finishedAt: undefined,
+        });
+        try { writer?.push('开始更新：Applio 一键更新'); } catch { /* 日志失败不影响更新 */ }
+        const pushStep = (s) => {
+          if (runId !== installRunSeq) return;
+          const cur = installState() || {};
+          const steps = Array.isArray(cur.steps) ? cur.steps : [];
+          atomicJson(installFile, { ...cur, steps: [...steps, String(s)].slice(-80) });
+        };
+        const onLog = (line) => {
+          if (runId !== installRunSeq) return;
+          try { if (writer) writer.push(String(line)); } catch { /* 日志失败不影响更新 */ }
+        };
+        const onSpawn = (child) => {
+          if (runId !== installRunSeq) return;
+          try {
+            const p = Number(child && child.pid) || 0;
+            if (!p) return;
+            currentInstallPid = p;
+            const cur = installState() || {};
+            atomicJson(installFile, { ...cur, pid: p });
+          } catch { /* 忽略 */ }
+        };
+        const finish = () => {
+          try { if (writer) writer.close(); } catch { /* 忽略 */ }
+          if (installWriter === writer) installWriter = null;
+          if (runId === installRunSeq) { currentInstallPid = 0; currentCancel = null; }
+        };
+        const writeCancelled = () => {
+          const cur = installState() || {};
+          atomicJson(installFile, {
+            ...cur, status: 'cancelled', ok: false, cancelled: true, detail: null, current: null,
+            finishedAt: Date.now(), message: '已取消安装（已下载的缓存会保留，可稍后重试）',
+          });
+          try { writeRuntimeInfo(pipeline.status()); } catch { /* 忽略 */ }
+        };
+        Promise.resolve()
+          .then(() => updateApplio(root, c, pushStep, {
+            targetCommit: payload.targetCommit, deps, onLog, onSpawn,
+            isCancelled: () => cancelState.cancelled || runId !== installRunSeq,
+            fetchImpl: deps.fetch, run: deps.run,
+          }))
+          .then((r) => {
+            if (runId !== installRunSeq) {
+              try { if (writer) writer.close(); } catch { /* 忽略 */ }
+              return;
+            }
+            const cancelled = cancelState.cancelled || Boolean(r && r.cancelled);
+            if (cancelled) { writeCancelled(); finish(); return; }
+            const cur = installState() || {};
+            const ok = Boolean(r && r.ok !== false);
+            atomicJson(installFile, {
+              ...cur, status: ok ? 'done' : 'error', ok, cancelled: false,
+              percent: ok ? 100 : 0, detail: null, current: null, finishedAt: Date.now(),
+              message: ok ? ((r && r.message) || 'Applio 更新完成') : ((r && r.message) || 'Applio 更新失败，已保留原版本'),
+            });
+            try { writeRuntimeInfo(pipeline.status()); } catch { /* 忽略 */ }
+            finish();
+          })
+          .catch((e) => {
+            if (runId !== installRunSeq) {
+              try { if (writer) writer.close(); } catch { /* 忽略 */ }
+              return;
+            }
+            if (cancelState.cancelled) { writeCancelled(); finish(); return; }
+            const cur = installState() || {};
+            atomicJson(installFile, {
+              ...cur, status: 'error', ok: false, cancelled: false, detail: null, current: null,
+              finishedAt: Date.now(), message: String((e && e.message) || 'Applio 更新失败'),
+            });
+            finish();
+          });
+        return { started: true, message: 'Applio 更新已开始，进度每 2 秒自动刷新' };
       }
       must(payload && payload.confirm === true, '一键安装要下载好几个 GB，确认后才会开始');
       const c = getConfig();

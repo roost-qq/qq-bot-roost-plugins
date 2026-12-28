@@ -225,6 +225,10 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 <button id="btn-install" type="button" class="primary" data-act="install">一键安装</button>
 <button id="btn-install-cancel" type="button" data-role="install-cancel" hidden>取消安装</button>
 </div>
+<p id="applioVersionHint" class="hint">当前 Applio 版本检查中…</p>
+<div class="row" style="margin-top:8px">
+<button id="btn-applio-update" type="button" data-role="applio-update">检查并更新 Applio</button>
+</div>
 <details id="localFiles" class="guide" style="margin-top:10px">
 <summary>已有文件？指定本机路径，不重复下载</summary>
 <div class="guide-body">
@@ -239,9 +243,10 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 <details id="manualGuide" class="guide" style="margin-top:10px">
 <summary>网络不好？手动下载 / 离线安装</summary>
 <div class="guide-body">
+<p class="hint"><strong>当前网络实测</strong>：huggingface.co / www.python.org 本机常不通，下载源请用「自动」或「国内镜像」，优先走 hf-mirror / 阿里云 / npmmirror。</p>
 <p><strong>安装位置</strong>：见上方「安装位置」（默认数据目录下的 <code>env/</code>，配置 <code>envRoot</code> 可改）。目录对照：<code>env/</code>（Python 3.9–3.12 虚拟环境）、<code>Applio/</code>（源码）、<code>models/</code>（音色模型）、<code>separator-models/</code>（分离模型）、<code>uv-cache/</code>（依赖缓存）。<button id="btn-manual-copy-env" type="button" class="copybtn" data-role="copy-manual" data-copy-from="envRootHint" data-copy="安装位置见上方">复制路径</button></p>
 <p><strong>① Python 3.12 与 uv</strong>：本扩展只接受 Python 3.9–3.12；已有 venv 可放到 <code>&lt;envRoot&gt;/env</code>，或设环境变量 <code>SONG_COVER_PYTHON</code> 指向已有 python。
-<a href="https://www.python.org/downloads/release/python-3129/" target="_blank" rel="noopener noreferrer">python.org 下载页</a>（<code>https://www.python.org/downloads/release/python-3129/</code>）<button id="btn-manual-python" type="button" class="copybtn" data-role="copy-manual" data-copy="https://www.python.org/downloads/release/python-3129/">复制链接</button>；
+<a href="https://registry.npmmirror.com/-/binary/python-build-standalone/" target="_blank" rel="noopener noreferrer">npmmirror python-build-standalone（国内首选）</a>（<code>https://registry.npmmirror.com/-/binary/python-build-standalone/</code>）<button id="btn-manual-python-cn" type="button" class="copybtn" data-role="copy-manual" data-copy="https://registry.npmmirror.com/-/binary/python-build-standalone/">复制链接</button>；扩展「一键安装」会自动走 uv + npmmirror 拉取 Python 3.12。官方 <a href="https://www.python.org/downloads/release/python-3129/" target="_blank" rel="noopener noreferrer">python.org 下载页（官方源，国内常打不开）</a>（<code>https://www.python.org/downloads/release/python-3129/</code>）<button id="btn-manual-python" type="button" class="copybtn" data-role="copy-manual" data-copy="https://www.python.org/downloads/release/python-3129/">复制链接</button>；
 uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_blank" rel="noopener noreferrer">astral-sh/uv releases</a>（<code>https://github.com/astral-sh/uv/releases/latest</code>）<button id="btn-manual-uv" type="button" class="copybtn" data-role="copy-manual" data-copy="https://github.com/astral-sh/uv/releases/latest">复制链接</button>。</p>
 <p><strong>② Applio 源码（固定 commit）</strong>：下载 zip <a href="https://github.com/IAHispano/Applio/archive/c817f1f83f689ef72e0dfeb1c17ae990b9248506.zip" target="_blank" rel="noopener noreferrer">GitHub archive</a>（<code>https://github.com/IAHispano/Applio/archive/c817f1f83f689ef72e0dfeb1c17ae990b9248506.zip</code>）<button id="btn-manual-applio" type="button" class="copybtn" data-role="copy-manual" data-copy="https://github.com/IAHispano/Applio/archive/c817f1f83f689ef72e0dfeb1c17ae990b9248506.zip">复制链接</button>；解压后把含 <code>core.py</code> 的目录放到 <code>&lt;envRoot&gt;/Applio</code>。</p>
 <p><strong>③ 依赖</strong>（等价命令，Windows 示例；在 <code>&lt;envRoot&gt;/Applio</code> 目录执行）：</p>
@@ -252,17 +257,17 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <p><button id="btn-manual-offline-dl" type="button" class="copybtn" data-role="copy-manual" data-copy="pip download -r requirements-engine.txt &quot;audio-separator[gpu]&quot; imageio-ffmpeg &quot;scikit-learn&gt;=1.5&quot; -d wheels">复制命令</button></p>
 <pre><code>pip install --no-index --find-links wheels -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5"</code></pre>
 <p><button id="btn-manual-offline-install" type="button" class="copybtn" data-role="copy-manual" data-copy="pip install --no-index --find-links wheels -r requirements-engine.txt &quot;audio-separator[gpu]&quot; imageio-ffmpeg &quot;scikit-learn&gt;=1.5&quot;">复制命令</button></p>
-<p><strong>④ 预训练文件</strong>（目标相对路径在 <code>&lt;envRoot&gt;/Applio/rvc/models/...</code>；国内用 hf-mirror，海外用 huggingface.co）<button id="btn-manual-prereqs" type="button" class="copybtn" data-role="copy-manual" data-copy="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/">复制前缀</button>：</p>
+<p><strong>④ 预训练文件</strong>（目标相对路径在 <code>&lt;envRoot&gt;/Applio/rvc/models/...</code>；国内用 hf-mirror.com（国内镜像·推荐），huggingface.co 为官方源（国内常连不上））<button id="btn-manual-prereqs" type="button" class="copybtn" data-role="copy-manual" data-copy="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/">复制前缀</button>：</p>
 <table><thead><tr><th>文件</th><th>目标相对路径</th><th>下载链接（纯文本 URL 可复制）</th></tr></thead><tbody>
-<tr><td><code>rmvpe.pt</code></td><td><code>Applio/rvc/models/predictors/rmvpe.pt</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt" target="_blank" rel="noopener noreferrer">hf-mirror</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt" target="_blank" rel="noopener noreferrer">huggingface</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt</code></td></tr>
-<tr><td><code>contentvec/config.json</code></td><td><code>Applio/rvc/models/embedders/contentvec/config.json</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json" target="_blank" rel="noopener noreferrer">hf-mirror</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json" target="_blank" rel="noopener noreferrer">huggingface</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json</code></td></tr>
-<tr><td><code>contentvec/pytorch_model.bin</code></td><td><code>Applio/rvc/models/embedders/contentvec/pytorch_model.bin</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin" target="_blank" rel="noopener noreferrer">hf-mirror</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin" target="_blank" rel="noopener noreferrer">huggingface</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin</code></td></tr>
-<tr><td><code>f0G40k.pth</code></td><td><code>Applio/rvc/models/pretraineds/hifi-gan/f0G40k.pth</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth" target="_blank" rel="noopener noreferrer">hf-mirror</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth" target="_blank" rel="noopener noreferrer">huggingface</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth</code></td></tr>
-<tr><td><code>f0D40k.pth</code></td><td><code>Applio/rvc/models/pretraineds/hifi-gan/f0D40k.pth</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth" target="_blank" rel="noopener noreferrer">hf-mirror</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth" target="_blank" rel="noopener noreferrer">huggingface</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth</code></td></tr>
+<tr><td><code>rmvpe.pt</code></td><td><code>Applio/rvc/models/predictors/rmvpe.pt</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt</code></td></tr>
+<tr><td><code>contentvec/config.json</code></td><td><code>Applio/rvc/models/embedders/contentvec/config.json</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json</code></td></tr>
+<tr><td><code>contentvec/pytorch_model.bin</code></td><td><code>Applio/rvc/models/embedders/contentvec/pytorch_model.bin</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin</code></td></tr>
+<tr><td><code>f0G40k.pth</code></td><td><code>Applio/rvc/models/pretraineds/hifi-gan/f0G40k.pth</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth</code></td></tr>
+<tr><td><code>f0D40k.pth</code></td><td><code>Applio/rvc/models/pretraineds/hifi-gan/f0D40k.pth</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth</code></td></tr>
 </tbody></table>
 <p><strong>⑤ 人声分离模型</strong>（放到 <code>&lt;envRoot&gt;/separator-models</code>）<button id="btn-manual-separator" type="button" class="copybtn" data-role="copy-manual" data-copy="https://hf-mirror.com/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt">复制链接</button>：</p>
 <table><thead><tr><th>文件</th><th>下载链接（纯文本 URL 可复制）</th></tr></thead><tbody>
-<tr><td><code>model_bs_roformer_ep_317_sdr_12.9755.ckpt</code></td><td><a href="https://hf-mirror.com/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt" target="_blank" rel="noopener noreferrer">hf-mirror</a> / <a href="https://huggingface.co/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt" target="_blank" rel="noopener noreferrer">huggingface</a> / <a href="https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt" target="_blank" rel="noopener noreferrer">GitHub</a><br><code>https://hf-mirror.com/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt</code></td></tr>
+<tr><td><code>model_bs_roformer_ep_317_sdr_12.9755.ckpt</code></td><td><a href="https://hf-mirror.com/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a> / <a href="https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt" target="_blank" rel="noopener noreferrer">GitHub</a><br><code>https://hf-mirror.com/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt</code></td></tr>
 <tr><td><code>model_bs_roformer_ep_317_sdr_12.9755.yaml</code></td><td><a href="https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/model_bs_roformer_ep_317_sdr_12.9755.yaml" target="_blank" rel="noopener noreferrer">GitHub</a><br><code>https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/model_bs_roformer_ep_317_sdr_12.9755.yaml</code></td></tr>
 <tr><td><code>download_checks.json</code></td><td><a href="https://fastly.jsdelivr.net/gh/TRvlvr/application_data@main/filelists/download_checks.json" target="_blank" rel="noopener noreferrer">jsDelivr</a> / <a href="https://ghfast.top/https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json" target="_blank" rel="noopener noreferrer">ghfast</a><br><code>https://fastly.jsdelivr.net/gh/TRvlvr/application_data@main/filelists/download_checks.json</code></td></tr>
 </tbody></table>
@@ -345,6 +350,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <div class="row">
 <button id="btn-open-ui" type="button" class="primary" data-role="open-ui">打开 Applio 界面</button>
 <button id="btn-copy-ui" type="button" data-role="copy-ui" disabled>复制界面地址</button>
+<button id="btn-stop-ui" type="button" data-role="ui-stop" hidden>关闭界面</button>
 </div>
 <p id="trainEngineHint" class="hint">面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。</p>
 <p id="uiMsg" class="message" role="status" aria-live="polite">尚未启动引擎界面。</p>
@@ -387,6 +393,18 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <h2 id="sourceTitle">音源</h2>
 <p class="desc">搜索网易云需要登录态；Cookie 只保存在本机，已设置时留空保存即保留原值。</p>
 <div class="field"><label for="cfg-neteaseCookie">网易云 Cookie（MUSIC_U）</label><input id="cfg-neteaseCookie" type="password" data-cfg="neteaseCookie" maxlength="4096" placeholder="未设置"></div>
+<details id="cookieGuide" class="guide" style="margin-top:10px">
+<summary>怎么获取网易云 Cookie（MUSIC_U）？</summary>
+<div class="guide-body">
+<ol>
+<li>浏览器打开 <a href="https://music.163.com" target="_blank" rel="noopener noreferrer">https://music.163.com</a> 并登录账号（纯文本 URL 可复制：<code>https://music.163.com</code>）<button id="btn-copy-netease-url" type="button" class="copybtn" data-role="copy-manual" data-copy="https://music.163.com">复制链接</button>。</li>
+<li>按 <code>F12</code> 打开开发者工具 → <code>Application</code>（应用）/「存储」→ <code>Cookies</code> → <code>music.163.com</code> → 找到 <code>MUSIC_U</code> 一行，复制它的值；也可以直接复制整段 Cookie 字符串（本扩展会自动只提取 <code>MUSIC_U</code>，其它键值乱串会拒绝）。</li>
+<li>粘贴到上方「网易云 Cookie」输入框 → 点右上角「保存设置」→ 点「检查登录」验证（显示昵称即成功）。</li>
+<li>排错：搜歌仍提示要登录 → Cookie 过期或没登录网页版，重新获取；只支持 <code>music.163.com</code> 的登录态。</li>
+<li>隐私：<code>MUSIC_U</code> 只保存在本机 secret，不回显、不进清单、不会发到聊天；请勿分享给他人。</li>
+</ol>
+</div>
+</details>
 <div class="row" style="margin-top:10px"><button id="btn-account" type="button" data-act="account">检查登录</button></div>
 <p id="accountMsg" class="message" role="status" aria-live="polite">尚未检查登录。</p>
 </section>
@@ -426,7 +444,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie', 'cloudApiKey'];
-  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual', 'applio-update', 'ui-stop'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
   const ENABLED_KEY = 'enabled';
 
@@ -1220,7 +1238,8 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       return;
     }
     const kind = status === 'error' ? 'error' : 'success';
-    message('installMsg', s.message || (status === 'done' ? '安装完成' : '安装失败'), kind);
+    const updateHint = status === 'done' && s.mode === 'update' ? '；请点「一键安装」补依赖/预检并「检查环境」' : '';
+    message('installMsg', (s.message || (status === 'done' ? '安装完成' : '安装失败')) + updateHint, kind);
     if (Array.isArray(s.plan)) renderStepList(s.plan);
     if (installTimer) { clearInterval(installTimer); installTimer = null; }
     if (status === 'error') {
@@ -1234,6 +1253,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       if (prev !== status) void loadStatus();
     }
   }
+  // S20 链接实测：Python 3.12 国内首选 https://registry.npmmirror.com/-/binary/python-build-standalone/（一键安装自动走 uv + npmmirror）
   async function doInstall(step) {
     const svc = engineIsSvc();
     const stepKey = typeof step === 'string' ? step : '';
@@ -1259,6 +1279,54 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       void pollInstall();
     } catch (error) { fail('engineError', error); }
   }
+  // S20：显示当前 Applio commit/version 与上游最新 commit/日期
+  function renderApplioVersion(cur, latest) {
+    const el = $('applioVersionHint');
+    if (!el) return;
+    const c = cur && typeof cur === 'object' ? cur : {};
+    const l = latest && typeof latest === 'object' ? latest : {};
+    const curShort = String(c.commit || '').slice(0, 8);
+    const curText = c.version
+      ? `当前 Applio ${c.version}（${curShort || '未知 commit'}）`
+      : `当前 Applio（${curShort || '未知 commit'}）`;
+    el.textContent = l.ok === true && l.sha
+      ? `${curText}；上游最新 ${String(l.sha).slice(0, 8)}${l.date ? '（' + String(l.date).slice(0, 10) + '）' : ''}`
+      : curText;
+  }
+  // S20：检查上游版本 → 确认 → 一键更新（先自动关闭界面，更新后点「一键安装」补依赖/预检）
+  async function doApplioUpdate() {
+    if (lastInstallStatus === 'running') { message('installMsg', '安装或更新正在进行中，请稍候。', 'hint'); return; }
+    message('installMsg', '正在检查当前与上游 Applio 版本…', 'hint');
+    let check;
+    try { check = await action('install', { updateCheck: true }); }
+    catch (error) { fail('engineError', error); return; }
+    if (!check || check.ok !== true || check.current === undefined || !check.latest || check.latest.ok !== true) {
+      message('installMsg', (check && check.message) || '检查 Applio 上游版本失败，请稍后重试', 'error');
+      return;
+    }
+    const cur = check.current;
+    const latest = check.latest;
+    renderApplioVersion(cur, latest);
+    const curLabel = cur.version ? `当前 Applio ${cur.version}（${String(cur.commit || '').slice(0, 8)}）` : `当前 Applio（${String(cur.commit || '').slice(0, 8)}）`;
+    if (cur.commit === latest.sha) {
+      message('installMsg', curLabel + ' 已是上游最新，无需更新。', 'success');
+      return;
+    }
+    if (!window.confirm(`将 Applio 更新到上游最新 ${String(latest.sha).slice(0, 8)}（${latest.date || '日期未知'}）？会保留模型/日志/配置，并先关闭正在运行的 Applio 界面；更新后请点「一键安装」补依赖/预检。继续？`)) return;
+    lastError = '';
+    resetInstallLog();
+    setLogCollapsed(false);
+    lastInstallSig = '';
+    $('installWrap').hidden = false;
+    message('installMsg', 'Applio 更新已触发，正在轮询进度…');
+    try {
+      const started = await action('install', { update: true, confirm: true, targetCommit: latest.sha });
+      message('installMsg', (started && started.message) || 'Applio 更新已开始', 'success');
+      if (installTimer) clearInterval(installTimer);
+      installTimer = setInterval(() => { if (active) void pollInstall(); }, 2000);
+      void pollInstall();
+    } catch (error) { fail('engineError', error); }
+  }
   async function pollInstall(quiet = false) {
     try {
       const p = await action('install', { poll: true, logFrom: logOffset });
@@ -1275,6 +1343,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       renderVoices(Array.isArray(list) ? list : []);
     } catch (error) { fail('voicesMsg', error); }
   }
+  // S20 Cookie 教程：浏览器打开 https://music.163.com 登录 → F12 Cookies → 复制 MUSIC_U 值或整段 Cookie
   async function doAccount() {
     message('accountMsg', '正在检查登录…');
     try {
@@ -1360,16 +1429,21 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   function stopUiPoll() {
     if (uiTimer) { clearInterval(uiTimer); uiTimer = null; }
   }
+  function setStopUiVisible(show) {
+    const btn = $('btn-stop-ui');
+    if (btn) btn.hidden = !show;
+  }
   function closeUiWindow(win) {
     try { if (win && !win.closed) win.close(); } catch { /* 已关闭 */ }
   }
-  // S19：运行中显示进度文案 + 已用时（mm:ss）；ready 清空日志尾并启用复制按钮；error 显示日志尾并恢复按钮
+  // S19/S20：运行中显示进度文案 + 已用时（mm:ss）；ready/running 显示关闭按钮；ready 清空日志尾并启用复制按钮
   function renderUi(u, ctx = {}) {
     if (!u) return;
     const win = ctx.win || null;
     if (u.status === 'ready' && u.url) {
       stopUiPoll();
       setUiBusy(false);
+      setStopUiVisible(true);
       uiUrl = u.url;
       const copyBtn = $('btn-copy-ui');
       if (copyBtn) copyBtn.disabled = false;
@@ -1379,10 +1453,12 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     } else if (u.status === 'error') {
       stopUiPoll();
       setUiBusy(false);
+      setStopUiVisible(false);
       closeUiWindow(win);
       message('uiMsg', u.message || 'Applio 界面启动失败', 'error');
       if (u.logTail) showUiLog(u.logTail);
     } else {
+      setStopUiVisible(u.status === 'running');
       const base = u.message || '正在启动 Applio 界面…';
       const withTime = typeof ctx.startedAt === 'number'
         ? base + '（已用时 ' + fmtElapsed(Date.now() - ctx.startedAt) + '）'
@@ -1407,6 +1483,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       if (nowT - uiStartAt > 1800000) {
         stopUiPoll();
         setUiBusy(false);
+        setStopUiVisible(false);
         closeUiWindow(win);
         message('uiMsg', 'Applio 界面启动超时（已用时 ' + fmtElapsed(nowT - uiStartAt) + '）：请查看下方启动日志，或在「环境与安装」切换下载源后重试；也可点「一键安装」补齐预检文件。', 'error');
         return;
@@ -1423,6 +1500,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
           if (Date.now() - lastUiChangeAt > 180000) {
             stopUiPoll();
             setUiBusy(false);
+            setStopUiVisible(false);
             closeUiWindow(win);
             message('uiMsg', 'Applio 界面启动已 180 秒没有新进展（已用时 ' + fmtElapsed(Date.now() - uiStartAt) + '），可稍后重试或查看下方日志', 'error');
             if (u.logTail) showUiLog(u.logTail);
@@ -1456,7 +1534,22 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       })
       .catch((error) => { closeUiWindow(win); setUiBusy(false); fail('uiMsg', error); });
   }
-  // S19：页面重开后接上已有启动状态（不打开空白窗、不重新触发 ui:true）
+  // S20：关闭正在运行的 Applio 界面（杀进程树，模型与配置保留）
+  async function doStopUi() {
+    if (!window.confirm('关闭正在运行的 Applio 界面？已训练的模型与配置都会保留。')) return;
+    try {
+      const r = await action('install', { uiStop: true });
+      stopUiPoll();
+      setUiBusy(false);
+      setStopUiVisible(false);
+      uiUrl = '';
+      const copyBtn = $('btn-copy-ui');
+      if (copyBtn) copyBtn.disabled = true;
+      showUiLog('');
+      message('uiMsg', (r && r.message) || 'Applio 界面已关闭', 'success');
+    } catch (error) { fail('uiMsg', error); }
+  }
+  // S19/S20：页面重开后接上已有启动状态（不打开空白窗、不重新触发 ui:true；stopped 不恢复轮询）
   function restoreUi(u) {
     if (!u) return;
     if (u.status === 'running') {
@@ -1466,6 +1559,15 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       renderUi(u, { openWindow: false });
     } else if (u.status === 'error') {
       renderUi(u, { openWindow: false });
+    } else if (u.status === 'stopped') {
+      stopUiPoll();
+      setUiBusy(false);
+      setStopUiVisible(false);
+      uiUrl = '';
+      const copyBtn = $('btn-copy-ui');
+      if (copyBtn) copyBtn.disabled = true;
+      showUiLog('');
+      message('uiMsg', 'Applio 界面未在运行');
     }
   }
 
@@ -1610,6 +1712,8 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     const v = $('target-pick').value;
     if (v) $('chat-id').value = v;
   });
+  $('btn-applio-update').addEventListener('click', () => doApplioUpdate());
+  $('btn-stop-ui').addEventListener('click', () => doStopUi());
   $('btn-open-ui').addEventListener('click', () => doOpenUi());
   $('btn-copy-ui').addEventListener('click', () => {
     if (!uiUrl) { message('uiMsg', '还没有可复制的界面地址，请先打开 Applio 界面。', 'error'); return; }
@@ -1641,6 +1745,10 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     void pollInstall(true);
     // S19：页面重开自动接上 Applio 界面启动状态（running 续轮询 / ready 恢复复制按钮 / error 显示日志尾）
     void action('install', { uiPoll: true }).then((u) => restoreUi(u)).catch(() => {});
+    // S20：页面加载时显示当前 Applio 版本（检查失败不影响面板）
+    void action('install', { updateCheck: true })
+      .then((r) => { if (r && r.current) renderApplioVersion(r.current, r.latest); })
+      .catch(() => {});
   }
   void boot();
 })();

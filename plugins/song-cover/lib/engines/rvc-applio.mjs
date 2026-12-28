@@ -26,8 +26,8 @@ import { fetchFile } from '../downloader.mjs';
 import { resolveFfmpeg } from '../envcheck.mjs';
 import { readLogDelta } from '../install-log.mjs';
 
-/** Applio 固定 commit（aurabot 已验证的可用版本）。 */
-const APPLIO_COMMIT = 'c817f1f83f689ef72e0dfeb1c17ae990b9248506';
+/** Applio 固定 commit（aurabot 已验证的可用版本；S20 作为未记录 commit.json 时的默认版本）。 */
+export const APPLIO_COMMIT = 'c817f1f83f689ef72e0dfeb1c17ae990b9248506';
 const APPLIO_ZIP_URLS = [
   `https://github.com/IAHispano/Applio/archive/${APPLIO_COMMIT}.zip`,
   `https://codeload.github.com/IAHispano/Applio/zip/${APPLIO_COMMIT}`,
@@ -259,6 +259,182 @@ export function sourceUrls(urls, mode) {
     else rest.push(u);
   }
   return mode === 'official' ? [...rest, ...mirrors] : [...mirrors, ...rest];
+}
+
+/** S20：读当前 Applio 版本与 commit（无 applio-commit.json 时视作固定 APPLIO_COMMIT）。 */
+export function applioVersion(root) {
+  let version = '';
+  let commit = APPLIO_COMMIT;
+  try {
+    const j = JSON.parse(readFileSync(join(root, 'Applio', 'assets', 'config_template.json'), 'utf8'));
+    const v = j && j.version;
+    if (typeof v === 'string' || typeof v === 'number') version = String(v).trim();
+  } catch { /* 无模板文件视作未知版本 */ }
+  try {
+    const j = JSON.parse(readFileSync(join(root, 'applio-commit.json'), 'utf8'));
+    const c = j && j.commit;
+    if (typeof c === 'string' && /^[0-9a-f]{40}$/.test(c)) commit = c;
+  } catch { /* 首次无文件视作固定 commit */ }
+  return { commit, version };
+}
+
+/** S20：查 GitHub main 分支最新 commit（10 秒超时；失败返回 {ok:false,message}，不改文件）。 */
+export async function fetchLatestApplioCommit(opts = {}) {
+  const fetchImpl = opts.fetchImpl || fetch;
+  try {
+    const r = await fetchImpl('https://api.github.com/repos/IAHispano/Applio/commits/main', {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'song-cover-ext' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!r || Number(r.status) >= 400) {
+      return { ok: false, message: '查询 Applio 上游版本失败（GitHub 接口暂不可用），请稍后重试' };
+    }
+    const j = await r.json();
+    const sha = String((j && j.sha) || '');
+    if (!/^[0-9a-f]{40}$/.test(sha)) return { ok: false, message: '查询 Applio 上游版本失败：返回内容格式不对' };
+    const cm = (j && j.commit) || {};
+    const date = String((cm.author && cm.author.date) || (cm.committer && cm.committer.date) || '');
+    const msg = String(cm.message || '').split(/\r?\n/)[0].slice(0, 200);
+    return { ok: true, sha, date, message: msg };
+  } catch {
+    return { ok: false, message: '查询 Applio 上游版本失败（网络连不上 GitHub），请稍后重试或换网络' };
+  }
+}
+
+const UPDATE_USER_DATA = ['rvc/models', 'logs', 'assets/config.json', 'ffmpeg.exe', 'ffprobe.exe'];
+const APPLIO_CLICK_CMDS = ['preprocess', 'extract', 'train', 'index'];
+
+/** S20：兼容核验——硬条件 core.py 四 Click 子命令 + requirements-engine.txt；prereqs 差异仅提示不阻断。 */
+function checkApplioCompat(dir) {
+  const coreFile = join(dir, 'core.py');
+  const reqFile = join(dir, 'requirements-engine.txt');
+  if (!existsSync(coreFile)) return { ok: false, missing: 'core.py' };
+  let coreText = '';
+  try { coreText = readFileSync(coreFile, 'utf8'); } catch { return { ok: false, missing: 'core.py' }; }
+  for (const cmd of APPLIO_CLICK_CMDS) {
+    if (!coreText.includes(cmd)) return { ok: false, missing: `core.py 的 ${cmd} 子命令` };
+  }
+  if (!existsSync(reqFile)) return { ok: false, missing: 'requirements-engine.txt' };
+  let note = '';
+  const pre = join(dir, 'rvc', 'lib', 'tools', 'prerequisites_download.py');
+  if (existsSync(pre)) {
+    try {
+      const txt = readFileSync(pre, 'utf8');
+      const i = txt.indexOf('folder_mapping_list');
+      if (i >= 0) {
+        const seg = txt.slice(i, i + 6000);
+        const mapped = new Set([...seg.matchAll(/["']([^"'\n]+)["']\s*:/g)].map((m) => basename(m[1])));
+        const extra = [...mapped].filter((k) => k && !PREREQS.some(([rel]) => basename(rel) === k));
+        if (extra.length) note = `；新版预检清单新增 ${extra.length} 项，更新后请点「一键安装」补齐`;
+      }
+    } catch { /* 提示失败不阻断 */ }
+  }
+  return { ok: true, note };
+}
+
+/**
+ * S20：Applio 一键更新：下载 zip → 解压 → 兼容核验 → 备份旧目录 → 替换源码 → 恢复用户数据 → 写 commit.json；
+ * 失败自动回滚到备份。所有外部能力经 opts / opts.deps 注入，进度经 onProgress 与 opts.onLog。
+ */
+export async function updateApplio(root, cfg, onProgress, opts = {}) {
+  const c = cfg && typeof cfg === 'object' ? cfg : {};
+  const deps = opts.deps || {};
+  const note = (s) => {
+    try { onProgress?.(String(s)); } catch { /* 回调失败不影响更新 */ }
+    try { opts.onLog?.(String(s)); } catch { /* 日志失败不影响更新 */ }
+  };
+  const onSpawn = typeof opts.onSpawn === 'function'
+    ? opts.onSpawn
+    : (typeof deps.onSpawn === 'function' ? deps.onSpawn : null);
+  const isCancelled = () => { try { return Boolean(opts.isCancelled && opts.isCancelled()); } catch { return false; } };
+  const runner = opts.run || deps.run || run;
+  const fetchImpl = opts.fetchImpl || deps.fetch || fetchFile;
+  const now = typeof opts.now === 'function' ? opts.now : Date.now;
+  const target = String(opts.targetCommit === undefined || opts.targetCommit === null ? APPLIO_COMMIT : opts.targetCommit).trim();
+  if (!/^[0-9a-f]{40}$/.test(target)) {
+    return { ok: false, message: '更新目标 commit 不合法（需要 40 位十六进制），已保留原版本' };
+  }
+  if (isCancelled()) return { ok: false, cancelled: true, message: '已取消安装' };
+  const applio = join(root, 'Applio');
+  const tmpDir = join(root, 'applio-update-tmp');
+  const zipPath = join(root, `applio-update-${target.slice(0, 8)}.zip`);
+  const backupDir = join(root, `Applio-backup-${String(now())}`);
+  const cleanup = () => {
+    try { rmSync(tmpDir, { recursive: true, force: true }); } catch { /* 尽力 */ }
+    try { rmSync(zipPath, { force: true }); } catch { /* 尽力 */ }
+  };
+  let movedOld = false;
+  let swapped = false;
+  try {
+    mkdirSync(root, { recursive: true });
+    let mode = 'official';
+    try { mode = await sourceMode(c.pypiMirror, opts.fetchHead || fetch); } catch { mode = 'official'; }
+    const urls = sourceUrls([
+      `https://github.com/IAHispano/Applio/archive/${target}.zip`,
+      `https://codeload.github.com/IAHispano/Applio/zip/${target}`,
+    ], mode);
+    note('下载 Applio 更新包…');
+    await fetchImpl(zipPath, urls, {
+      python: pythonOf(root), timeoutMs: 30 * 60_000, isCancelled,
+      ...(onSpawn ? { onSpawn } : {}),
+      onProgress: (done, total) => {
+        const d = Math.max(0, Number(done) || 0);
+        const t = Math.max(0, Number(total) || 0);
+        const pct = t > 0 ? Math.floor((d / t) * 100) : 0;
+        note(`下载 Applio 更新包：${pct}%`);
+      },
+    });
+    if (isCancelled()) { cleanup(); return { ok: false, cancelled: true, message: '已取消安装' }; }
+    note('解压 Applio 更新包…');
+    rmSync(tmpDir, { recursive: true, force: true });
+    mkdirSync(tmpDir, { recursive: true });
+    await runner(pythonOf(root), ['-m', 'zipfile', '-e', zipPath, tmpDir], {
+      timeoutMs: 10 * 60_000, ...(onSpawn ? { onSpawn } : {}),
+    });
+    if (isCancelled()) { cleanup(); return { ok: false, cancelled: true, message: '已取消安装' }; }
+    let inner = '';
+    try { inner = readdirSync(tmpDir).find((n) => existsSync(join(tmpDir, n, 'core.py'))) || ''; } catch { inner = ''; }
+    if (!inner) {
+      cleanup();
+      return { ok: false, message: '新版 Applio 与当前扩展不兼容（缺少 core.py），已保留原版本，请等待扩展适配' };
+    }
+    const innerDir = join(tmpDir, inner);
+    note('核验新版 Applio 兼容性…');
+    const compat = checkApplioCompat(innerDir);
+    if (!compat.ok) {
+      cleanup();
+      return { ok: false, message: `新版 Applio 与当前扩展不兼容（缺少 ${compat.missing}），已保留原版本，请等待扩展适配` };
+    }
+    if (isCancelled()) { cleanup(); return { ok: false, cancelled: true, message: '已取消安装' }; }
+    note('备份旧版 Applio 并替换源码…');
+    if (existsSync(applio)) { renameSync(applio, backupDir); movedOld = true; }
+    renameSync(innerDir, applio);
+    swapped = true;
+    note('保留模型、日志与配置…');
+    for (const rel of UPDATE_USER_DATA) {
+      const src = join(backupDir, rel);
+      if (!existsSync(src)) continue;
+      const dest = join(applio, rel);
+      mkdirSync(dirname(dest), { recursive: true });
+      cpSync(src, dest, { recursive: true, force: true });
+    }
+    writeFileSync(join(root, 'applio-commit.json'), JSON.stringify({ commit: target, updatedAt: now() }, null, 2) + '\n');
+    cleanup();
+    // 成功且用户数据完整复制后删除备份以释放磁盘；失败则从备份回滚
+    if (movedOld) { try { rmSync(backupDir, { recursive: true, force: true }); } catch { /* 备份残留不影响更新 */ } }
+    const { version } = applioVersion(root);
+    const short = target.slice(0, 8);
+    const msg = `Applio 已更新到 ${short}${version ? `（${version}）` : ''}，模型与配置已保留；请点「一键安装」补依赖/预检并「检查环境」${compat.note || ''}`;
+    note(msg);
+    return { ok: true, commit: target, version, message: msg };
+  } catch (e) {
+    if (swapped) {
+      try { rmSync(applio, { recursive: true, force: true }); } catch { /* 尽力 */ }
+      if (movedOld) { try { renameSync(backupDir, applio); } catch { /* 尽力 */ } }
+    }
+    cleanup();
+    return { ok: false, message: `更新 Applio 失败，已自动回滚到原版本：${explainInstallError(e && e.message)}` };
+  }
 }
 
 /** uv 0.13.5 各平台 wheel（照 aurabot python/uv.ts + uv-sources.ts 迁入）。 */
