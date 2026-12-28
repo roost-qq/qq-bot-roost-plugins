@@ -453,7 +453,7 @@ createQueue(opts) -> {
 > 以下为 S19「Applio 界面启动补齐清单补全 + 活动超时 + 补齐阶段实时日志 + 防重复触发」约定；既有段落与签名文字不变（只增不改），`plugin.json`（9 actions / 23 config 键 / version 0.1.0 / scopes 四项）一字不改，不新增 config 键。
 
 - `lib/engines/rvc-applio.mjs`：
-  - `PREREQS` 在 `refinegan/f0G24k.pth` 之后追加 `['rvc/models/pretraineds/refinegan/f0D32k.pth','refinegan/f0D32k.pth','']`、`['rvc/models/pretraineds/refinegan/f0G32k.pth','refinegan/f0G32k.pth','']`（sha 为空串）；`refinegan` 共 4 件（`f0D24k`/`f0G24k`/`f0D32k`/`f0G32k`），与 Applio `prerequisites_download.py` 的 `pretraineds_refinegan_list` 对齐；前 5 项顺序/内容不变，win32 仍追加 `ffmpeg.exe`/`ffprobe.exe`（PREREQS 总长 win32 15、非 win 13）。
+  - `PREREQS` 在 `refinegan/f0G24k.pth` 之后追加 `['rvc/models/pretraineds/refinegan/f0D32k.pth','refinegan/f0D32k.pth','']`、`['rvc/models/pretraineds/refinegan/f0G32k.pth','refinegan/f0G32k.pth','']`（sha 为空串）；`refinegan` 共 4 件（`f0D24k`/`f0G24k`/`f0D32k`/`f0G32k`），与 Applio `prerequisites_download.py` 的 `pretraineds_refinegan_list` 对齐；前 5 项顺序/内容不变，win32 仍追加 `ffmpeg.exe`/`ffprobe.exe`（PREREQS 总长 win32 17、非 win 15）。
   - `ensureUiPrereqs(root, cfg, opts)`：缺失 N 个时先 `onProgress('开始补齐 Applio 启动预检文件：缺 N 个')`，逐项进度文案与节流（250ms/≥10%/100%）不变，全部成功后 `onProgress('启动预检文件已补齐（N 个）')`；已全在仍返回 `{ ok:true, downloaded:0, total:0 }` 且不回调；失败返回消息不变（含「补齐」「失败」「下载源」）。
   - `defaultSpawnDetached(cmd, args, o)`：`o.logFile` 时改为 `openSync(o.logFile, 'a')` 追加写（保留补齐阶段日志，不再 `'w'` 截断）；其余（`resolveUiSpawnCmd`、`stdio: ['ignore', fd, fd]`、spawn 后 `closeSync`、`detached + windowsHide`）不变。
   - `openApplioUi(root, cfg, opts)`：spawn `app.py` 前调用 `progress('正在启动 Applio 界面（pythonw）…')`（进 `onProgress` / `ui.json.message` / `applio-ui.log`）；其余行为与 S18 一致（直接调用仍不下载预检文件）。
