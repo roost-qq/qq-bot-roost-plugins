@@ -82,6 +82,10 @@ export function missingPrereqs(root) {
   });
 }
 
+function forwardRawLine(opts, line) {
+  try { opts.onLog?.(String(line)); } catch { /* 忽略 */ }
+}
+
 /**
  * S18：补齐 Applio 启动预检文件（复用扩展下载器 + 下载源重排）。
  * opts: { env, fetchHead, fetchImpl, deps:{ fetch }, onProgress, verifySha }
@@ -125,6 +129,8 @@ export async function ensureUiPrereqs(root, cfg, opts = {}) {
     try {
       await fetchImpl(dest, urls, {
         sha256: sha || undefined, python: py, timeoutMs: 60 * 60_000, onProgress,
+        // S24：下载器原始输出行（progress/retry 等）直接写进面板日志
+        onRawLine: (line) => forwardRawLine(opts, line),
       });
       if (!existsSync(dest) || statSync(dest).size === 0) throw new Error('下载后的文件不存在或为空');
       if (sha && verifySha && !verifySha(dest, sha)) throw new Error('sha256 校验不通过');

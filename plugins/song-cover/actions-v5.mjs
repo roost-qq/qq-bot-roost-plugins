@@ -325,6 +325,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
                 fetchHead: deps.fetch,
                 fetchImpl: uiDeps.fetch,
                 onProgress: (s) => setUiProgress(s),
+                onLog: (line) => uiLog(line),
               });
               if (!pre || pre.ok === false) {
                 const msg = (pre && pre.message) || '补齐 Applio 启动预检文件失败，请在「环境与安装」切换下载源后重试';

@@ -516,3 +516,11 @@ createQueue(opts) -> {
 - `rvc-applio.mjs`：`dirSizeOf(d, budgetMs = 0)` 带时间预算（每 64 项检查，超时返回 `-1`；0 = 不限时），导出 `createDirSampler(dir, budgetMs = 80)`（`sample(ms)` 完整才更新缓存、`get()` 读缓存）与 `createDepSizeTracker(watchDir, budgetMs = 80)`（`tick()` 返回 `{ downloaded, speedBps } | null`、`downloaded()`、`speed()`）。deps 步骤改用 `sizeTracker`：定时器调 `tick()`、`depsDetail`/收尾读 `downloaded()`/`speed()`，不再直接遍历 `dirSizeOf(watchDir)`。
 - `page.html`：`pollInstall` 失败计数 `installPollFails`，`< 3` 时继续轮询并提示「面板响应慢，正在重试（第 N 次）…」，第 3 次才停表并报错；`doInstall` 开始时重置计数。
 - 新增 `test/ui-s23.mjs`（T1–T6：限时遍历/采样器/源码约束/页面重试/回归锁/真机声明+无 CRLF）。
+
+## S24 追加（2026-12-29）
+
+- 新模块 `lib/dl-progress.mjs`：`safeCall(fn,a,b)`、`parseProgressLine(line) -> [done,total]|null`、`createLineSplitter(onLine) -> { feed(chunk), end() }`、`createProgressParser(onProgress) -> { feed(chunk), end() }`（跨块行拼接、重复进度去重）。
+- `lib/downloader.mjs`：`runPython` 增 `onStdout`（stdout data 实时回调，异常经 `safeCall` 吞掉）；`fetchFile` 选项增 `onRawLine`，内部创建 `parser` 与 `raw` 同时 feed，退出后 `end()`；不再在子进程退出后统一解析 stdout。
+- `lib/engines/rvc-applio.mjs`：`ensureUiPrereqs` 调 `fetchImpl` 时传 `onRawLine: (line) => forwardRawLine(opts, line)`（转给 `opts.onLog`）。
+- `actions-v5.mjs`：`{ ui:true }` 的 `ensureUiPrereqs` 调用传 `onLog: (line) => uiLog(line)`，下载器原始行进 `applio-ui.log`。
+- 新增 `test/ui-s24.mjs`（T1–T6：parser/splitter/源码接线/进度文案/actions 原始行进日志/回归锁/真机声明+无 CRLF）。

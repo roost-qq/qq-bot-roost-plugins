@@ -282,3 +282,9 @@ test/ui-s20.mjs          # S20：Applio 一键更新 / 关闭界面 / 链接指�
 - deps 步骤的目录大小统计（`dirSizeOf`）改为**带时间预算遍历**：每 64 项检查一次耗时，超预算（默认 80ms）返回 `-1` 丢弃本轮，不再在巨大 `site-packages`/`uv-cache` 上同步遍历几十秒阻塞扩展事件循环（此前会导致面板 `/roost/api/quick` 20 秒超时报「请求超时或页面已切离，请重试。」，即使后台安装其实在正常进行）。
 - `createDirSampler` 只缓存完整遍历的结果；`createDepSizeTracker` 封装 base/去抖/速度，`depsDetail` 读缓存不触发遍历；没有完整样本时仍靠 pip/uv 输出解析显示阶段/当前包/包序号。
 - 面板 `pollInstall` 偶发超时不再立刻判死：连续 3 次失败才停轮询报错，中间显示「面板响应慢，正在重试…」；`doInstall` 开始时重置失败计数；刷新/重开页面仍会自动接上最新安装状态。
+
+## 下载进度实时流式上报（S24）
+
+- `lib/dl-progress.mjs`（新）：`createProgressParser` 把 `fetch_file.py` 每 2 秒 flush 的 `progress <done> <total>` 行按块实时解析并去重；`createLineSplitter` 把原始 stdout 按行切分；`parseProgressLine`/`safeCall`。
+- `lib/downloader.mjs`：`runPython` 增加 `onStdout` 流式回调；`fetchFile` 同时喂给进度 parser 与原始行 splitter，并支持 `onRawLine`。**大文件下载期间每 2 秒就有新进度**（不再等文件下完才一次性报进度），面板活动超时不再误报「180 秒没有新进展」。
+- **原始输出进日志**：`ensureUiPrereqs` 把下载器原始行（`progress ...` / `retry ...` 等）经 `opts.onLog` 写入 `applio-ui.log`，面板实时日志里同时能看到原始行与「补齐 i/N：文件（%）」摘要。

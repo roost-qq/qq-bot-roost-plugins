@@ -9,6 +9,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createProgressParser, createLineSplitter, safeCall } from './dl-progress.mjs';
 
 const FETCH_SCRIPT = fileURLToPath(new URL('../vendor/fetch_file.py', import.meta.url));
 
@@ -18,7 +19,7 @@ function pythonCandidates(preferred) {
 }
 
 /** 依次尝试可用解释器；只有 ENOENT 才换下一个，脚本自身的失败照常返回退出码。 */
-function runPython(args, { python, timeoutMs, onSpawn } = {}) {
+function runPython(args, { python, timeoutMs, onSpawn, onStdout } = {}) {
   const candidates = pythonCandidates(python);
   const attempt = (i) => new Promise((resolve, reject) => {
     const c = spawn(candidates[i], [FETCH_SCRIPT, ...args], {
@@ -40,7 +41,7 @@ function runPython(args, { python, timeoutMs, onSpawn } = {}) {
     }
     c.stdout.setEncoding('utf8');
     c.stderr.setEncoding('utf8');
-    c.stdout.on('data', (s) => { stdout += s; });
+    c.stdout.on('data', (s) => { stdout += s; safeCall(onStdout, s); });
     c.stderr.on('data', (s) => { stderr = (stderr + s).slice(-4000); });
     c.on('error', (error) => {
       if (error?.code === 'ENOENT' && i + 1 < candidates.length) { finish(resolve, attempt(i + 1)); return; }
@@ -52,7 +53,7 @@ function runPython(args, { python, timeoutMs, onSpawn } = {}) {
 }
 
 export async function fetchFile(dest, urls, opts) {
-  const { sha256, onProgress, python, timeoutMs, onSpawn, isCancelled } = opts || {};
+  const { sha256, onProgress, onRawLine, python, timeoutMs, onSpawn, isCancelled } = opts || {};
   const cancelled = () => typeof isCancelled === 'function' && Boolean(isCancelled());
   if (!dest) throw new Error('下载目标路径不能为空');
   if (!Array.isArray(urls) || !urls.length) throw new Error('没有可用的下载地址');
@@ -62,13 +63,15 @@ export async function fetchFile(dest, urls, opts) {
   if (existsSync(dest) && statSync(dest).size > 0) return;
 
   const args = [...(sha256 ? ['--sha256', String(sha256)] : []), dest, ...urls.map(String)];
-  const { code, stdout, stderr } = await runPython(args, { python, timeoutMs, onSpawn });
+  const parser = createProgressParser(onProgress);
+  const raw = createLineSplitter(onRawLine);
+  const { code, stderr } = await runPython(args, {
+    python, timeoutMs, onSpawn,
+    onStdout: (chunk) => { parser.feed(chunk); raw.feed(chunk); },
+  });
+  parser.end();
+  raw.end();
   if (cancelled()) throw new Error('已取消安装');
-  for (const line of String(stdout).split(/\r?\n/)) {
-    const m = line.match(/^progress\s+(\d+)\s+(\d+)/);
-    if (m && Number(m[2])) { onProgress?.(Number(m[1]), Number(m[2])); continue; }
-    // retry / done 行留作诊断锚点：成功由退出码判定，换源由脚本内部处理
-  }
   if (code !== 0) {
     const detail = String(stderr || '').trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' | ');
     throw new Error(`下载失败（已尝试所有地址）${detail ? '：' + detail : ''}`);
