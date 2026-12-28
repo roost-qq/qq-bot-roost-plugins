@@ -498,3 +498,8 @@ createQueue(opts) -> {
   - `#manualGuide` 顶部新增实测提示「huggingface.co / www.python.org 本机常不通，下载源请用『自动』或『国内镜像』，优先走 hf-mirror / 阿里云 / npmmirror」；Python 3.12 新增 `https://registry.npmmirror.com/-/binary/python-build-standalone/`（`data-role="copy-manual"` 复制按钮 `#btn-manual-python-cn`，说明「一键安装」自动走 uv + npmmirror 拉 3.12），python.org 标注「官方源，国内常打不开」；预训练/分离模型 `hf-mirror.com` 标注「国内镜像·推荐」、`huggingface.co` 标注「官方源·国内常连不上」；既有 `<a>` 外链（仍全 `https://` + `target="_blank"` + `rel="noopener noreferrer"`）与关键词一字保留。
   - 音源卡片 `#cfg-neteaseCookie` 后新增 `<details id="cookieGuide" class="guide">`「怎么获取网易云 Cookie（MUSIC_U）？」：`https://music.163.com` 登录外链 + 纯文本 URL + `#btn-copy-netease-url`（`data-role="copy-manual"`）→ `F12` → Application/存储 → Cookies → `music.163.com` → 复制 `MUSIC_U` 值或整段 Cookie（扩展 `musicU()` 自动提取，乱串拒绝）→ 粘贴并「保存设置」→「检查登录」显示昵称即成功；含过期/未登录排错与隐私提示。控件唯一 id + 单一绑定、禁串、15 token、`--sc-own-base`、`new Function(js)` 等静态约束全部保持。
 - 文档与测试：`README.md` 新增「Applio 一键更新 / 关闭界面 / 链接指南修整 / Cookie 教程（S20）」小节、同步音源教程与链接实测说明、更新目录清单；本文件追加本节；新增 `test/ui-s20.mjs`（T1–T12 离线 mock；T11 干净 HEAD worktree 的 `build-index --check` + `ext-contract` 12/12 回归锁；T12 真机声明 + 无 CRLF）；既有测试与 `plugin.json` 零修改。
+
+## S21 追加（2026-12-28）
+
+- 人声分离子进程会继承宿主共享 FFmpeg 目录的 PATH（`lib/pipeline.mjs` 的 `makeSeparator` 复用 `resolveFfmpeg(env)`，把 `dirname(ff.path)` 放到 `sepEnv.PATH`/`Path` 最前，保留原值且已含则不重复，并以 `{ timeoutMs, env: sepEnv }` 调 `run`；`exe` 优先级 `c.separatorExe > env.SONG_COVER_SEPARATOR > process.env.SONG_COVER_SEPARATOR > 'audio-separator'`）；新增 `test/sep-path.mjs`（T1–T7 离线 mock + 回归锁 + 真机声明与无 CRLF）。
+

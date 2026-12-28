@@ -18,7 +18,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 
 import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
 import { launcherDir } from './config.mjs';
@@ -247,18 +247,42 @@ function defaultRun(cmd, args, { cwd, env, log, onLine, timeoutMs = 20 * 60_000 
   });
 }
 
+/**
+ * S21：人声分离子进程继承宿主共享 FFmpeg 所在目录的 PATH。
+ * 宿主只注入 ROOST_DEPS_DIR（不进 PATH），audio-separator 内部执行 `ffmpeg -version` 会失败；
+ * 复用 resolveFfmpeg 语义找到 FFmpeg，把其目录放到 PATH 最前（保留原值、已含则不重复）。
+ */
+function separatorEnv(env) {
+  const sepEnv = { ...process.env, ...(env || {}) };
+  const ff = resolveFfmpeg(sepEnv);
+  if (!(ff.ok && ff.path)) return sepEnv;
+  const ffDir = dirname(ff.path);
+  const win = process.platform === 'win32';
+  const keys = new Set(Object.keys(sepEnv).filter((k) => /^path$/i.test(k)));
+  keys.add('PATH');
+  if (win) keys.add('Path');
+  for (const key of keys) {
+    const orig = typeof sepEnv[key] === 'string' ? sepEnv[key] : '';
+    const parts = orig.split(delimiter).filter(Boolean);
+    const same = (p) => win ? p.trim().toLowerCase() === ffDir.toLowerCase() : p.trim() === ffDir;
+    if (!parts.some(same)) sepEnv[key] = [ffDir, ...parts].join(delimiter);
+  }
+  return sepEnv;
+}
+
 /** 人声分离：spawn audio-separator，产物认 (vocals) / (instrumental) / (other)。 */
-function makeSeparator({ run, cfgOf, dir }) {
+export function makeSeparator({ run, cfgOf, dir, env }) {
   return {
     async separate(input, work, cfg) {
       const c = cfg || cfgOf();
-      const exe = String(c.separatorExe || process.env.SONG_COVER_SEPARATOR || 'audio-separator');
+      const sepEnv = separatorEnv(env);
+      const exe = String(c.separatorExe || env?.SONG_COVER_SEPARATOR || process.env.SONG_COVER_SEPARATOR || 'audio-separator');
       const modelDir = c.separatorModelDir || join(dir, 'separator-models');
       const model = String(c.separatorModel || DEFAULT_SEPARATOR_MODEL);
       const timeoutMs = Math.max(1, Number(c.timeoutMin) || 20) * 60_000;
       ensureDir(modelDir);
       ensureDir(work);
-      await run(exe, [input, '--model_filename', model, '--model_file_dir', modelDir, '--output_dir', work, '--output_format', 'WAV'], { timeoutMs });
+      await run(exe, [input, '--model_filename', model, '--model_file_dir', modelDir, '--output_dir', work, '--output_format', 'WAV'], { timeoutMs, env: sepEnv });
       const files = readdirSync(work);
       const vocals = files.find((f) => /\(vocals\)/i.test(f));
       const inst = files.find((f) => /\(instrumental\)/i.test(f) || /\(other\)/i.test(f));
@@ -333,7 +357,7 @@ export function createPipeline(deps = {}) {
   const apiUrl = deps.apiUrl ?? process.env.ROOST_API_URL ?? '';
   const token = deps.token ?? process.env.ROOST_API_TOKEN ?? '';
   const delivery = deps.delivery || createDelivery({ apiUrl, token, dataDir: dir });
-  const separator = deps.separator || makeSeparator({ run, cfgOf: getConfig, dir });
+  const separator = deps.separator || makeSeparator({ run, cfgOf: getConfig, dir, env });
   const onNotice = deps.onNotice || makeNotice({ apiUrl, token, fetchImpl, log });
 
   async function nudgeAfterSong(job) {
