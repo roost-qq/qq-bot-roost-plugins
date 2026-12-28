@@ -352,6 +352,7 @@ test('T5 updatedAt 刷新：onProgress 时 ui.json.message 变化且 updatedAt �
       seen.push({ phase: 'before', status: before.status, message: before.message, updatedAt: before.updatedAt });
       writeFile(dest, 'X');
       if (call === 1) {
+        await new Promise((r) => setTimeout(r, 30));
         opts.onProgress?.(50, 100);
         const mid = JSON.parse(readText(uiFile));
         seen.push({ phase: 'mid', status: mid.status, message: mid.message, updatedAt: mid.updatedAt });
@@ -378,7 +379,7 @@ test('T5 updatedAt 刷新：onProgress 时 ui.json.message 变化且 updatedAt �
   assert.ok(String(mid.message).includes('50%'), `onProgress 后 message 应含 50%：${mid.message}`);
   assert.equal(typeof mid.updatedAt, 'number', 'onProgress 后 updatedAt 应为数字');
   assert.ok(mid.updatedAt >= t0, 'onProgress 后 updatedAt 应 ≥ 开始时间');
-  assert.ok(mid.updatedAt >= firstBefore.updatedAt, 'updatedAt 应随进度刷新');
+  assert.ok(mid.updatedAt > firstBefore.updatedAt, 'updatedAt 应随进度严格递增（进度刷新）');
 
   const disk = JSON.parse(readText(uiFile));
   assert.equal(disk.status, 'ready');
