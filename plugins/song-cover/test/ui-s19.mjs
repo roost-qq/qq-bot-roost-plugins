@@ -257,20 +257,21 @@ test('T2 补齐阶段写日志：actions {ui:true,prefetch:true} 写 applio-ui.l
 /* ------------------------------------------------------------------ */
 /* T3 spawn 追加不截断 + spawn 前进度文案                                */
 /* ------------------------------------------------------------------ */
-test('T3 spawn 追加不截断：defaultSpawnDetached 用 openSync(o.logFile, "a")（不是 "w"）；openApplioUi spawn 前 progress("正在启动 Applio 界面…")', () => {
+test('T3 spawn 启动（S27 改为控制台窗口）：defaultSpawnDetached 用 windowsHide:false + stdio:ignore（不再 fd 重定向到日志）；openApplioUi spawn 前 progress("正在启动 Applio 界面（控制台窗口）…")', () => {
   const src = readText(path.join(ENGINES, 'rvc-applio.mjs'));
   const fnStart = src.indexOf('function defaultSpawnDetached');
   assert.ok(fnStart >= 0, '应有 defaultSpawnDetached');
   const fnEnd = src.indexOf('\n}', fnStart);
   const body = src.slice(fnStart, fnEnd > fnStart ? fnEnd : fnStart + 1200);
-  assert.ok(body.includes("openSync(o.logFile, 'a')"), `defaultSpawnDetached 应用 openSync(o.logFile, 'a') 追加写：\n${body}`);
-  assert.ok(!body.includes("openSync(o.logFile, 'w')"), 'defaultSpawnDetached 不应再用 w 截断日志');
+  assert.ok(body.includes('windowsHide: false'), `S27：defaultSpawnDetached 应 windowsHide:false 暴露控制台窗口：\n${body}`);
+  assert.ok(body.includes("stdio: 'ignore'"), "S27：defaultSpawnDetached 应用 stdio: 'ignore' 接管新控制台");
+  assert.ok(!body.includes("openSync(o.logFile"), 'S27 起 defaultSpawnDetached 不再把子进程 stdout 重定向到 applio-ui.log');
   const uiStart = src.indexOf('export async function openApplioUi');
   assert.ok(uiStart >= 0, '应有 openApplioUi');
   const progressIdx = src.indexOf("progress('正在启动 Applio 界面", uiStart);
   const spawnIdx = src.indexOf('spawnDetached(py,', uiStart);
   assert.ok(progressIdx > uiStart, 'openApplioUi 应调用 progress(\'正在启动 Applio 界面…\')');
-  assert.ok(src.slice(progressIdx, progressIdx + 80).includes('（pythonw）'), '启动进度文案应含（pythonw）');
+  assert.ok(src.slice(progressIdx, progressIdx + 80).includes('（控制台窗口）'), '启动进度文案应含（控制台窗口）');
   assert.ok(spawnIdx > progressIdx, 'progress 应在 spawnDetached 之前调用');
 });
 

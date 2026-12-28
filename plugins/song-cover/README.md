@@ -266,6 +266,8 @@ test/applio-ui.mjs       # S18：Applio 界面无窗启动 / 日志落盘 / 启�
 test/ui-s19.mjs          # S19：Applio 启动补齐清单补全（refinegan 4 件）/ 活动超时 / 补齐阶段实时日志 / 防重入测试（T1–T12，离线 mock）
 test/ui-s20.mjs          # S20：Applio 一键更新 / 关闭界面 / 链接指南修整 / 网易云 Cookie 教程测试（T1–T12，离线 mock）
 test/ui-s25.mjs          # S25：Applio 3.7.2 布局适配（models/）+ HSVC/HSPE 预检补齐（T1–T11，离线 mock）
+test/ui-s26.mjs          # S26：HSVC 补齐 spin-v2 / 关掉界面进程 UTF-8 模式 / 自动拉起默认浏览器（T1–T10，离线 mock）
+test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口（不再 pythonw）（T1–T5）
 ```
 
 ## 许可
@@ -306,3 +308,11 @@ test/ui-s25.mjs          # S25：Applio 3.7.2 布局适配（models/）+ HSVC/HS
 - **`An error occurred while querying the audio device: 'utf-8' codec can't decode byte 0xc2 …`**：Applio 配置 `realtime.asio_enabled=true` 时 `platform_config()` 设 `SD_ENABLE_ASIO=1`，sounddevice 用 `locale.getpreferredencoding()` 解码 ASIO 设备名（中文 Windows 是 GBK 字节）；扩展之前用 `PYTHONUTF8=1` 拉起界面，UTF-8 模式下该方法返回 `utf-8` → 解码失败 → 设备列表为空。`openApplioUi` 的 spawn env 改为 `PYTHONIOENCODING=utf-8` + 显式 `PYTHONUTF8=0`（日志仍是 UTF-8，locale 仍是 cp936，ASIO 设备名正常解码，共 35 个设备）。
 - **点「打开 Applio 界面」不自动拉起浏览器**：宿主 webview/沙箱 iframe 里 `window.open` 可能被拦截（返回 null），空白窗口没开、地址也不会跳转。面板 `doOpenUi` 检测到 `!win` 时给 `{ ui:true }` 传 `openBrowser: true`；扩展在界面就绪时用系统默认浏览器打开（新增命名导出 `openInBrowser(url, opts)`：win32 `cmd /d /c start "" <url>`、darwin `open`、其它 `xdg-open`，只接受 http/https），`ui.json` 记 `opened`；启动中重复点击用 `pendingOpenBrowser` 记住，就绪时补开一次。`window.open` 可用时仍走原来的预占窗口 + 跳转，不重复开两个。
 - **测试**：新增 `test/ui-s26.mjs`（T1–T10）；`test/applio-ui.mjs`、`test/ui-s13.mjs` 中 `PYTHONUTF8` 断言由 `'1'` 改为 `'0'`，`test/ui-s25.mjs` 的清单计数同步为 8 / 25 / 23。
+
+
+## Applio 界面改用可见控制台窗口（S27）
+
+- **背景**：S18 为“不弹终端窗口”把界面进程换成 `pythonw.exe`。实测 `pythonw` 没有控制台，且它派生的训练子进程拿不到 stdio（`sys.stdout/stderr = None`）：Applio 的 `TerminalCapture` 重定向后的句柄不可继承 → `hsvc.cli train` 里的 `tqdm` 直接抛 `AttributeError` 以退出码 1 静默退出、traceback 也打不出来，于是面板只显示「HSVC training failed…Please check the console logs」而日志里什么都没有。
+- **修复**：`resolveUiSpawnCmd` 不再把 `python.exe` 换成 `pythonw.exe`（原样返回）；`defaultSpawnDetached` 改为 `detached: true` + `windowsHide: false` + `stdio: 'ignore'`，即用 `python.exe` 开一个**独立可见的控制台窗口**（实测子进程 `sys.stdout.isatty() = True`、`GetConsoleWindow` 可见），Applio 与 `hsvc.cli train` 等子进程的实时输出/报错直接显示在这个控制台窗口里。启动进度文案改为「正在启动 Applio 界面（控制台窗口）…」。
+- **注意**：界面进程的 stdout 不再重定向到 `applio-ui.log`（控制台接管输出；面板的启动日志只保留扩展自己的进度行，`o.logFile` 仍兼容传入但默认实现忽略）。
+- **测试**：新增 `test/ui-s27.mjs`（T1–T5：不再换 pythonw / spawn 选项 / 控制台真机冒烟 / 回归锁 / 真机声明 + 无 CRLF）；`test/applio-ui.mjs` T4 与 `test/ui-s19.mjs` T3 断言按新行为更新。

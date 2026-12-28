@@ -319,9 +319,9 @@ test('T3 ensureUiPrereqs：cn/auto 探测成功 hf-mirror 优先、off huggingfa
 });
 
 /* ------------------------------------------------------------------ */
-/* T4 启动无窗口（pythonw）                                            */
+/* T4 控制台窗口启动（S27 改：不再换 pythonw）                            */
 /* ------------------------------------------------------------------ */
-test('T4 启动无窗口：resolveUiSpawnCmd win32 同目录有 pythonw.exe 才换用；非 win/缺 pythonw/非 python 原样；源码用 fd 重定向', async () => {
+test('T4 控制台窗口启动（S27）：resolveUiSpawnCmd 不再把 python.exe 换成 pythonw.exe；defaultSpawnDetached 用 detached + windowsHide:false + stdio:ignore 开可见控制台', async () => {
   const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
   assert.equal(typeof mod.resolveUiSpawnCmd, 'function', '应命名导出 resolveUiSpawnCmd');
   const dir = tmp('t4');
@@ -329,21 +329,16 @@ test('T4 启动无窗口：resolveUiSpawnCmd win32 同目录有 pythonw.exe 才�
   const pyw = path.join(dir, 'pythonw.exe');
   writeFile(py, 'PY');
   writeFile(pyw, 'PYW');
-  assert.equal(mod.resolveUiSpawnCmd(py, 'win32'), pyw, 'win32 且同目录有 pythonw.exe 应返回 pythonw.exe');
-  assert.equal(mod.resolveUiSpawnCmd(py, 'linux'), py, '非 win 应原样返回');
-  assert.equal(mod.resolveUiSpawnCmd(path.join(dir, 'py.exe'), 'win32'), path.join(dir, 'py.exe'), '非 python.exe 应原样返回');
-
-  const dir2 = tmp('t4-nopyw');
-  const py2 = path.join(dir2, 'python.exe');
-  writeFile(py2, 'PY');
-  assert.equal(mod.resolveUiSpawnCmd(py2, 'win32'), py2, 'win32 但同目录没有 pythonw.exe 应原样返回');
+  assert.equal(mod.resolveUiSpawnCmd(py, 'win32'), py, 'S27：win32 同目录有 pythonw.exe 也不换（pythonw 下子进程无 stdio、无控制台）');
+  assert.equal(mod.resolveUiSpawnCmd(py, 'linux'), py, '非 win 原样返回');
 
   const src = readText(path.join(ENGINES, 'rvc-applio.mjs'));
   assert.match(src, /function\s+defaultSpawnDetached/, '应有 defaultSpawnDetached');
-  assert.ok(src.includes("['ignore', fd, fd]"), "defaultSpawnDetached 应在 o.logFile 时用 stdio: ['ignore', fd, fd]");
   assert.ok(src.includes('resolveUiSpawnCmd(cmd, process.platform)'), 'defaultSpawnDetached 应经 resolveUiSpawnCmd 解析命令');
-  assert.ok(src.includes('detached: true') && src.includes('windowsHide: true'), '应保留 detached + windowsHide');
-  assert.ok(src.includes('o.logFile') && src.includes('openSync(') && src.includes('closeSync('), '应支持 o.logFile 的 open/close fd 重定向');
+  assert.ok(src.includes('detached: true') && src.includes('windowsHide: false'), '应 detached + windowsHide:false（暴露控制台窗口）');
+  assert.ok(src.includes("stdio: 'ignore'"), "子进程 stdio 应为 'ignore'（接管新控制台，而不是重定向到日志文件）");
+  assert.ok(!src.includes("['ignore', fd, fd]"), 'S27 起不再把界面进程 stdout 重定向到 applio-ui.log');
+  assert.ok(src.includes('（控制台窗口）'), '启动进度文案应提示控制台窗口');
 });
 
 /* ------------------------------------------------------------------ */

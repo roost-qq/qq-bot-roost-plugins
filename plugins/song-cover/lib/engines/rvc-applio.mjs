@@ -17,7 +17,7 @@ import { createServer } from 'node:net';
 import { createHash } from 'node:crypto';
 import {
   existsSync, mkdirSync, readdirSync, writeFileSync, readFileSync, renameSync, rmSync, statSync,
-  cpSync, copyFileSync, openSync, closeSync,
+  cpSync, copyFileSync,
 } from 'node:fs';
 import { join, basename, dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -1437,46 +1437,32 @@ function defaultPickPort() {
 }
 
 /**
- * S18：解析 Applio 界面启动用的命令：Windows 且 cmd 为 python.exe 时，同目录有 pythonw.exe 就换用它
- * （pythonw 无控制台，不会弹终端窗口）；否则原样返回。
+ * S18/S27：解析 Applio 界面启动用的命令。
+ * S27 起不再把 python.exe 换成 pythonw.exe：pythonw 没有控制台，且它派生的训练子进程拿不到 stdio
+ * （sys.stdout/stderr=None → hsvc 训练报错被吞、tqdm 直接崩）；改为保留 python.exe，由 defaultSpawnDetached
+ * 开一个独立控制台窗口（detached + windowsHide:false + stdio:'ignore'），训练/运行日志直接看那个窗口。
  */
 export function resolveUiSpawnCmd(cmd, platform = process.platform) {
-  const c = String(cmd || '');
-  if (platform !== 'win32') return c;
-  if (basename(c).toLowerCase() !== 'python.exe') return c;
-  const pyw = join(dirname(c), 'pythonw.exe');
-  try { return existsSync(pyw) ? pyw : c; } catch { return c; }
+  void platform;
+  return String(cmd || '');
 }
 
 /**
  * 默认后台启动（detached + unref），返回 { pid, onExit(cb) }。
- * S18：Windows 用 pythonw.exe 避免弹终端窗口；o.logFile 提供时把 stdout/stderr 重定向到该文件
- * （spawn 后父进程立即关 fd，子进程保留句柄），否则维持 ignore。
+ * S27：用 python.exe + 独立可见控制台窗口（detached:true、windowsHide:false、stdio:'ignore'）——
+ * 实测子进程 sys.stdout.isatty()=True 且 GetConsoleWindow 可见，Applio 与 hsvc.cli train 等子进程的
+ * 实时输出/报错都显示在控制台窗口里（Applio 的 TerminalCapture 会再镜像到该控制台）。
+ * 不再把子进程 stdout/stderr 重定向到 applio-ui.log（o.logFile 仍兼容传入但忽略；面板日志只留扩展自己的进度行）。
  */
 function defaultSpawnDetached(cmd, args, o) {
   const realCmd = resolveUiSpawnCmd(cmd, process.platform);
-  let fd = null;
-  if (o && o.logFile) {
-    try {
-      mkdirSync(dirname(o.logFile), { recursive: true });
-      // S19：追加写（保留补齐阶段由 actions 写入的日志，不再用 'w' 截断）
-      fd = openSync(o.logFile, 'a');
-    } catch {
-      fd = null;
-    }
-  }
-  let child;
-  try {
-    child = spawn(realCmd, args, {
-      cwd: o.cwd,
-      env: o.env,
-      detached: true,
-      windowsHide: true,
-      stdio: fd !== null ? ['ignore', fd, fd] : 'ignore',
-    });
-  } finally {
-    if (fd !== null) { try { closeSync(fd); } catch { /* 子进程已持有句柄 */ } }
-  }
+  const child = spawn(realCmd, args, {
+    cwd: o.cwd,
+    env: o.env,
+    detached: true,
+    windowsHide: false,
+    stdio: 'ignore',
+  });
   child.unref();
   return {
     pid: child.pid,
@@ -1564,8 +1550,8 @@ export async function openApplioUi(root, cfg, opts = {}) {
   const url = 'http://127.0.0.1:' + port;
   let exited = false;
   let child = null;
-  // S19：spawn 前把启动提示写进 onProgress（message 与 applio-ui.log 都能看到）
-  progress('正在启动 Applio 界面（pythonw）…');
+  // S27：python.exe + 独立控制台窗口（不再用 pythonw），训练/运行日志在控制台窗口里直接可见
+  progress('正在启动 Applio 界面（控制台窗口）…');
   try {
     child = spawnDetached(py, ['app.py', '--port', String(port), '--server-name', '127.0.0.1'], {
       cwd: applio,

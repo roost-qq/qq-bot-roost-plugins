@@ -548,3 +548,12 @@ createQueue(opts) -> {
 - `actions-v5.mjs` `{ ui: true }`：新增 `payload.openBrowser === true` 时，在界面就绪（含「已在运行」直返分支）调用 `deps.openUrl || openInBrowser`；启动中复用分支会先写 `ui.json.pendingOpenBrowser: true`，原启动完成时读取并补开一次；`ui.json` 记 `opened`；不带 `openBrowser` 时行为不变。
 - `page.html`：`doOpenUi` 仍先 `window.open('', '_blank')` 预占窗口，但 `const serverOpened = !win`，`action('install', { ui: true, prefetch: true, openBrowser: serverOpened })`；`startUiPoll`/`renderUi` 上下文带 `serverOpened`，ready 文案为「Applio 界面已启动，已在默认浏览器打开：<url>」。
 - 测试：新增 `test/ui-s26.mjs`（T1–T10 离线 mock）；`test/applio-ui.mjs` T5 与 `test/ui-s13.mjs` T? 的 `PYTHONUTF8` 断言改为 `'0'`；`test/ui-s25.mjs` 计数同步（HSVC_PREREQS 8、新布局 25/23、T6 失败点前已补 PREREQS+spin-v2）。
+
+
+## S27 追加（2026-12-29）
+
+- `lib/engines/rvc-applio.mjs`：
+  - `resolveUiSpawnCmd(cmd, platform)` 保留导出但不再做 `python.exe → pythonw.exe` 替换（原样返回 `String(cmd)`）。原因：`pythonw` 无控制台，且其子进程 `sys.stdout/stderr = None`（Applio `TerminalCapture` 重定向后的句柄不可继承）→ `hsvc.cli train` 的 `tqdm` 抛 `AttributeError` 静默退出、训练报错不可见。
+  - `defaultSpawnDetached(cmd, args, o)`：`spawn(realCmd, args, { cwd: o.cwd, env: o.env, detached: true, windowsHide: false, stdio: 'ignore' })` + `unref()`；不再用 `openSync(o.logFile)` 把子进程 stdout 重定向到 `applio-ui.log`（`o.logFile` 仍由 `openApplioUi` 透传但默认实现忽略）。win32 下 `python.exe` + `detached:true` + `windowsHide:false` + `stdio:'ignore'` 会创建可见控制台窗口（子进程 `isatty()=True`、`GetConsoleWindow` 可见）。
+  - `openApplioUi` 启动进度文案：`正在启动 Applio 界面（控制台窗口）…`（原「（pythonw）」）。
+- 测试：新增 `test/ui-s27.mjs`（T1–T5）；`test/applio-ui.mjs` T4 改为断言「不换 pythonw + windowsHide:false + stdio:'ignore'」；`test/ui-s19.mjs` T3 改为断言新 spawn 选项与「（控制台窗口）」文案。
