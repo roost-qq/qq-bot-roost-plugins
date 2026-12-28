@@ -137,6 +137,8 @@ const BASE_PREREQS = [
   ['rvc/models/predictors/swift.onnx', 'predictors/swift.onnx'],
   ['rvc/models/pretraineds/refinegan/f0D24k.pth', 'refinegan/f0D24k.pth'],
   ['rvc/models/pretraineds/refinegan/f0G24k.pth', 'refinegan/f0G24k.pth'],
+  ['rvc/models/pretraineds/refinegan/f0D32k.pth', 'refinegan/f0D32k.pth'],
+  ['rvc/models/pretraineds/refinegan/f0G32k.pth', 'refinegan/f0G32k.pth'],
 ];
 const WIN_PREREQS = [
   ['ffmpeg.exe', 'ffmpeg.exe'],
@@ -183,6 +185,8 @@ test('T1 PREREQS 扩展：前 5 项顺序不变；含启动预检文件；win32 
     'rvc/models/predictors/swift.onnx',
     'rvc/models/pretraineds/refinegan/f0D24k.pth',
     'rvc/models/pretraineds/refinegan/f0G24k.pth',
+    'rvc/models/pretraineds/refinegan/f0D32k.pth',
+    'rvc/models/pretraineds/refinegan/f0G32k.pth',
   ]) {
     assert.ok(rels.includes(need), `PREREQS 应含 ${need}`);
   }
