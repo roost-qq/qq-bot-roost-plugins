@@ -112,6 +112,12 @@ th{color:var(--sc-muted);font-weight:500}
 ul{margin:6px 0 0;padding-left:20px}
 #voiceGroups h3{margin:12px 0 4px;color:var(--sc-ink)}
 .guide{border:1px solid var(--sc-edge);border-radius:10px;padding:10px 12px;background:var(--sc-field-bg);margin:8px 0 10px}
+summary{list-style:none;cursor:pointer;transition:color .15s}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;vertical-align:middle;position:relative;top:-1px;transform:rotate(-45deg);transition:transform .15s;color:var(--sc-muted)}
+details[open] > summary::before{transform:rotate(45deg)}
+summary:hover{color:var(--sc-accent)}
+summary:hover::before{color:currentColor}
 .guide summary{cursor:pointer;font-weight:600}
 .guide-body{font-size:13px;color:var(--sc-muted);margin-top:8px}
 .guide-body p{margin:6px 0}
@@ -276,7 +282,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <div class="loghead"><span id="installLogDot" class="logdot" aria-hidden="true"></span><span id="installLogMeta" class="logmeta">实时日志</span><button id="btn-log-copy" type="button" data-role="log-copy">复制日志</button><button id="btn-log-toggle" type="button" data-role="log-toggle">收起</button></div>
 <div class="logwrap"><pre id="installLogLive" class="loglive"></pre><button id="btn-log-latest" type="button" class="loglatest" data-role="log-latest" hidden>回到最新</button></div>
 </div>
-<details id="installLogs"><summary>安装摘要（旧版兼容）</summary><pre id="installLogTail"></pre></details>
+<details id="installLogs" hidden><summary>安装摘要</summary><pre id="installLogTail"></pre></details>
 <div class="row" style="margin-top:8px"><button id="btn-copy-error" type="button" data-role="copy-error">复制报错</button></div>
 </div>
 <p id="engineError" class="message error" role="status" aria-live="polite"></p>
