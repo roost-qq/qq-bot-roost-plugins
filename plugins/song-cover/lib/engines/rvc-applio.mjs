@@ -25,6 +25,7 @@ import { readZip } from '../zip.mjs';
 import { fetchFile } from '../downloader.mjs';
 import { resolveFfmpeg } from '../envcheck.mjs';
 import { readLogDelta } from '../install-log.mjs';
+import { sleepSync } from '../applio-proc.mjs';
 
 /** Applio 固定 commit（aurabot 已验证的可用版本；S20 作为未记录 commit.json 时的默认版本）。 */
 export const APPLIO_COMMIT = 'c817f1f83f689ef72e0dfeb1c17ae990b9248506';
@@ -304,6 +305,51 @@ export async function fetchLatestApplioCommit(opts = {}) {
 const UPDATE_USER_DATA = ['rvc/models', 'logs', 'assets/config.json', 'ffmpeg.exe', 'ffprobe.exe'];
 const APPLIO_CLICK_CMDS = ['preprocess', 'extract', 'train', 'index'];
 
+/** S22：Windows 上目录被进程短暂占用时 rename 会 EBUSY/EPERM，识别这类可重试错误。 */
+function isBusyFsErr(e) {
+  const code = String((e && e.code) || '');
+  const msg = String((e && e.message) || '');
+  return /EBUSY|EPERM|EACCES/i.test(code) || /resource busy or locked/i.test(msg);
+}
+
+function renameWithRetry(from, to, opts = {}) {
+  const rename = opts.rename || renameSync;
+  const sleep = opts.sleep || sleepSync;
+  const attempts = opts.attempts || 15;
+  const waitMs = opts.waitMs || 400;
+  const attempt = (i) => {
+    try { rename(from, to); } catch (e) {
+      if (!isBusyFsErr(e) || i + 1 >= attempts) throw e;
+      sleep(waitMs);
+      attempt(i + 1);
+    }
+  };
+  attempt(0);
+}
+
+/** S22：替换前清理残留进程（beforeSwap）→ 备份旧目录 → 移入新源码；返回是否移动了旧目录。 */
+async function swapInNewApplio(applio, backupDir, innerDir, opts) {
+  if (typeof opts.beforeSwap === 'function') { try { await opts.beforeSwap(); } catch { /* 忽略 */ } }
+  const deps = opts.deps || {};
+  const renameOpts = {
+    rename: typeof deps.renameSync === 'function' ? deps.renameSync : renameSync,
+    sleep: typeof deps.sleep === 'function' ? deps.sleep : sleepSync,
+  };
+  const movedOld = existsSync(applio);
+  if (movedOld) await renameWithRetry(applio, backupDir, renameOpts);
+  await renameWithRetry(innerDir, applio, renameOpts);
+  return movedOld;
+}
+
+/** S22：更新失败时的中文原因（EBUSY 指向进程占用而不是杀毒软件）。 */
+function explainUpdateError(e) {
+  const raw = String((e && e.message) || '');
+  if (isBusyFsErr(e) || /EBUSY|resource busy or locked|EPERM|EACCES/i.test(raw)) {
+    return 'Applio 界面进程仍占用目录（请先点「关闭界面」，或手动结束残留的 pythonw.exe 后重试）';
+  }
+  return explainInstallError(raw);
+}
+
 /** S20：兼容核验——硬条件 core.py 四 Click 子命令 + requirements-engine.txt；prereqs 差异仅提示不阻断。 */
 function checkApplioCompat(dir) {
   const coreFile = join(dir, 'core.py');
@@ -407,8 +453,7 @@ export async function updateApplio(root, cfg, onProgress, opts = {}) {
     }
     if (isCancelled()) { cleanup(); return { ok: false, cancelled: true, message: '已取消安装' }; }
     note('备份旧版 Applio 并替换源码…');
-    if (existsSync(applio)) { renameSync(applio, backupDir); movedOld = true; }
-    renameSync(innerDir, applio);
+    movedOld = await swapInNewApplio(applio, backupDir, innerDir, opts);
     swapped = true;
     note('保留模型、日志与配置…');
     for (const rel of UPDATE_USER_DATA) {
@@ -433,7 +478,7 @@ export async function updateApplio(root, cfg, onProgress, opts = {}) {
       if (movedOld) { try { renameSync(backupDir, applio); } catch { /* 尽力 */ } }
     }
     cleanup();
-    return { ok: false, message: `更新 Applio 失败，已自动回滚到原版本：${explainInstallError(e && e.message)}` };
+    return { ok: false, message: `更新 Applio 失败，已自动回滚到原版本：${explainUpdateError(e)}` };
   }
 }
 

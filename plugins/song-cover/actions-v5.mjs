@@ -18,6 +18,7 @@ import { existsSync, readFileSync, statSync, appendFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { atomicJson, ensureDir } from './lib/store.mjs';
 import { createLogWriter, readLogDelta } from './lib/install-log.mjs';
+import { stopApplioUiState } from './lib/applio-proc.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
 import { currentConfig, dataDir, launcherDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
@@ -138,23 +139,10 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   const uiLogTailOf = () => {
     try { return readLogDelta(uiLogFile, null, { tailLines: 12 }).lines.join('\n'); } catch { return ''; }
   };
-  /** S20：关闭运行中的 Applio 界面（杀进程树 + ui.json 写 stopped + 追 applio-ui.log；幂等）。 */
-  const stopApplioUi = () => {
-    const u = readJson(uiFile, null);
-    const pid = Number(u && u.pid) || 0;
-    const running = Boolean(u && (u.status === 'ready' || u.status === 'running'));
-    if (!running) return { ok: true, status: 'idle', message: 'Applio 界面未在运行' };
-    if (pid > 0) { try { killTree(pid); } catch { /* 忽略 */ } }
-    const nowAt = Date.now();
-    atomicJson(uiFile, {
-      status: 'stopped', ok: true, url: '', logTail: '',
-      message: 'Applio 界面已关闭', finishedAt: nowAt, updatedAt: nowAt,
-    });
-    try {
-      if (existsSync(uiLogFile)) appendFileSync(uiLogFile, `[停止] 已关闭 Applio 界面（pid ${pid}）\n`);
-    } catch { /* 日志失败不影响停止 */ }
-    return { ok: true, status: 'stopped', message: 'Applio 界面已关闭' };
-  };
+  /** S20/S22：关闭 Applio 界面（杀 ui.json pid + 扫描残留 → 等待退出 → 写 stopped + 追日志；幂等）。 */
+  const stopApplioUi = () => stopApplioUiState({
+    uiFile, uiLogFile, root: envRootOf(getConfig()), deps,
+  });
   const installState = () => readJson(installFile, null);
   const writeInstall = (patch) => {
     const prev = installState() || {};
@@ -303,6 +291,8 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
           }
         }
         const prefetch = payload.prefetch === true;
+        // S22：启动前清理可能残留的旧 Applio 实例（ui.json 未记录到的 detached 进程），避免两个实例并存
+        try { stopApplioUi(); } catch { /* 忽略 */ }
         const uiStartAt = Date.now();
         atomicJson(uiFile, {
           status: 'running', url: '', logFile: 'applio-ui.log',
@@ -460,6 +450,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
             targetCommit: payload.targetCommit, deps, onLog, onSpawn,
             isCancelled: () => cancelState.cancelled || runId !== installRunSeq,
             fetchImpl: deps.fetch, run: deps.run,
+            beforeSwap: async () => { stopApplioUi(); },
           }))
           .then((r) => {
             if (runId !== installRunSeq) {

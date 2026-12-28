@@ -17,7 +17,7 @@
    - **本机已有文件复用**：展开「已有文件？指定本机路径，不重复下载」，可分别指定本机 Applio 源码目录或 zip、预训练文件目录、人声分离模型目录或 `.ckpt`；安装时按文件名 + sha256 校验后直接复制，不重复下载（不写入配置）。
    - **进度与恢复**：进度条按步骤权重 + 当前文件进度推进，显示当前文件/已下载字节/速度；进度落盘 `install.json`，刷新面板或切走再回来会自动恢复轮询（兼容旧版只有日志的 `install.json`）。
    - **安装位置**：Python / Applio / 模型都在扩展数据目录 `extension-data/song-cover/env`（或 `envRoot`），由翻唱扩展自己管理，不显示在宿主「功能包」页（宿主功能包页只管宿主共享 npm 包/自管运行时，如 FFmpeg）。
-3. 搜歌需要登录网易云：在面板「音源」填入 `MUSIC_U` Cookie（`secret` 字段，只在本机保存、不回显，也不进清单默认值）。获取方法见「音源」卡片的 `#cookieGuide`「怎么获取网易云 Cookie（MUSIC_U）？」：打开 `https://music.163.com` 登录 → `F12` → Application / 存储 → Cookies → `music.163.com` → 复制 `MUSIC_U` 的值（或整段 Cookie，扩展 `musicU()` 自动只提取 `MUSIC_U`，其它键值乱串拒绝）→ 粘贴到「网易云 Cookie」→ 点「保存设置」→ 点「检查登录」显示昵称即成功；Cookie 过期需重新获取，请勿分享给他人。
+3. 搜歌需要登录网易云：在面板「音源」填入 `MUSIC_U` Cookie（`secret` 字段，只在本机保存、不回显，也不进清单默认值）。获取方法见「音源」卡片的 `#cookieGuide`「怎么获取网易云 Cookie（MUSIC_U）？」：打开 `https://music.163.com` 登录 → `F12` →（推荐）`Network` 刷新页面点任一 `music.163.com` 请求 → `Headers` → `Request Headers` 的 `Cookie:` 里复制 `MUSIC_U=...`；或点标签栏 `>>` 找 `Application / 应用程序` → `Storage / 存储` → `Cookies` → `music.163.com` → `MUSIC_U`；Firefox 为 `存储 → Cookie`；找不到时用浏览器「设置 → 隐私和安全 → 网站设置 → 查看所有网站数据和权限」搜 `music.163.com`（`MUSIC_U` 多为 HttpOnly，控制台 `document.cookie` 可能看不到）→ 粘贴到「网易云 Cookie」→ 点「检查登录」（会自动保存后再验证）或先点「保存设置」→ 显示昵称即成功；Cookie 过期需重新获取，请勿分享给他人。
 4. 音色模型在面板「音色」导入：RVC 用 `.pth`（可带 `.index`）或含它们的 zip；DDSP-SVC 用 `.pt` + `.yaml`（建议打成一个 zip 一起导入，单独传 `.yaml` 会被当成人声分离模型收走）；so-vits-svc 已归档，需把 `G_*.pth` 与 `config.json` 手动放到 `<环境根>/sovits/logs/44k/`。人声分离模型 `.ckpt` / `.onnx` / `.yaml` 会落到数据目录的 `separator-models/`。
 5. SVC 引擎需自带模型并手动部署：DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，面板按钮「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。
 
@@ -269,3 +269,10 @@ test/ui-s20.mjs          # S20：Applio 一键更新 / 关闭界面 / 链接指�
 ## 许可
 
 本扩展代码按 `LICENSE`（ISC）分发；第三方组件许可见 `THIRD-PARTY.md`。
+
+## 界面进程管理与交互修复（S22）
+
+- **更新 EBUSY 修复**：新增 `lib/applio-proc.mjs`（`listApplioPids` 按命令行扫描指向 `<envRoot>/Applio` 的 `python/pythonw app.py` 进程、`killApplioProcesses` 同时处理 `ui.json.pid` 与残留、`waitPidsGone` 等待退出、`stopApplioProcesses` 杀+等）。「关闭界面」/一键更新/再次打开界面前都会清理全部残留实例；`updateApplio` 替换前调用 `beforeSwap` 再清一次，`rename` 遇 EBUSY/EPERM/EACCES 自动重试（15×400ms），失败提示改为「Applio 界面进程仍占用目录（请先点「关闭界面」，或手动结束残留的 pythonw.exe 后重试）」。
+- **DSH 退出自动关闭界面**：`server.mjs` 的 `stopEngineOnExit()` 在宿主退出（stdin `end`/`close`、SIGTERM/SIGINT/SIGHUP）时，若 `ui.json` 为 `ready`/`running` 或 pid 仍存活，则结束 Applio 界面进程并把 `ui.json` 写为 `stopped`（仅在宿主拉起环境 `ROOST_EXT_ID=song-cover` 生效；没有运行中界面时零开销直接返回）。
+- **Cookie 检查登录**：`doAccount()` 在输入框有值时会先自动保存再检查；输入框为空且未设置时提示「还没保存 Cookie：把 MUSIC_U 粘贴到上方输入框，再点『检查登录』（会自动保存）」。`#cookieGuide` 教程改为多浏览器通用写法（Network 请求头 / `>>` 折叠的 Application / Firefox 存储 / 浏览器站点数据），并提示 HttpOnly。
+- **引擎切换交互**：切换引擎/后端/引擎预设/云端模式后标记未保存：显示 `#engineDirtyHint`「已切换引擎/后端，尚未保存…（原引擎的文件不会被删除）」，旧就绪灯 `.stale` 变淡、`#readyHint` 改为提示；点「保存设置」后自动刷新新引擎就绪项。预设切换也会置 `cfgDirty`。

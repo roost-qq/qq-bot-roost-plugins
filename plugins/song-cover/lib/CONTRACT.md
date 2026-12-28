@@ -503,3 +503,10 @@ createQueue(opts) -> {
 
 - 人声分离子进程会继承宿主共享 FFmpeg 目录的 PATH（`lib/pipeline.mjs` 的 `makeSeparator` 复用 `resolveFfmpeg(env)`，把 `dirname(ff.path)` 放到 `sepEnv.PATH`/`Path` 最前，保留原值且已含则不重复，并以 `{ timeoutMs, env: sepEnv }` 调 `run`；`exe` 优先级 `c.separatorExe > env.SONG_COVER_SEPARATOR > process.env.SONG_COVER_SEPARATOR > 'audio-separator'`）；新增 `test/sep-path.mjs`（T1–T7 离线 mock + 回归锁 + 真机声明与无 CRLF）。
 
+## S22 追加（2026-12-29）
+
+- 新模块 `lib/applio-proc.mjs`（全函数外部能力可注入、失败吞掉）：`listApplioPids(root, { platform?, exec? })` 返回指向 root 的 `python/pythonw app.py` 进程号（win32 用系统 CIM 查询匹配 `CommandLine -like '*<root>*'`；POSIX `ps -eo pid=,args=`）；`uiPidOf(uiFile)`；`killApplioProcesses(root, { uiFile?, killTree?, listPids?, scan? })` 杀 `ui.json.pid` + 扫描残留并返回 pid 列表；`waitPidsGone(pids, { isAlive?, sleep?, timeoutMs?, stepMs? })`；`stopApplioProcesses(root, opts)` = 杀 + 等，返回 `{ pids, left }`。
+- `actions-v5.mjs`：`stopApplioUi()` 改为调 `stopApplioProcesses(envRootOf(getConfig()), { uiFile, ...注入项 })`；即使 `ui.json` 为 `stopped/idle` 也扫描并清理残留（返回 `status:'stopped'` 含「已关闭」/`'idle'` 未在运行）；`{ ui:true }` 在写 `running` 前先 `stopApplioUi()` 清理残留；`{ update:true }` 传 `beforeSwap: async () => { stopApplioUi(); }` 给 `updateApplio`。
+- `rvc-applio.mjs` `updateApplio`：新增 `opts.beforeSwap`（替换前 await 回调）；`renameWithRetry(from,to,{ rename?, sleep?, attempts=15, waitMs=400 })` 对 EBUSY/EPERM/EACCES 重试（`deps.renameSync`/`deps.sleep` 可注入）；替换与回滚均走它；catch 中 EBUSY 类错误映射为「Applio 界面进程仍占用目录（请先点「关闭界面」，或手动结束残留的 pythonw.exe 后重试）」。
+- `server.mjs`：导出 `stopEngineOnExit()`；`startServer()` 在 `process.stdin` `end`/`close` 与 `SIGTERM`/`SIGINT`/`SIGHUP` 时调用并退出。仅当 `process.env.ROOST_EXT_ID === MANIFEST.id` 生效；`ui.json` 不存在或非 `ready/running` 且 pid 不存活时直接返回。
+- `page.html`：`#engineDirtyHint`（`<p hidden>`）+ `.parts.stale`；`setEngineDirty(flag)`；`cfg-engine`/`cfg-rvcBackend`/`cfg-svcBackend`/`cfg-engine-preset`/`cfg-cloudMode` change 时置 `cfgDirty` 与 `setEngineDirty(true)`；`loadConfig` 记 `secretSet`；`saveConfig` 返回 boolean 并更新 `secretSet`、成功时 `setEngineDirty(false)`；`doAccount()` 输入框有值先 `await saveConfig()` 再 `action('account')`，空值且未设置时提示先粘贴保存；`#cookieGuide` 改为 Network/`>>` Application/Firefox/站点数据多路径 + HttpOnly 提示。

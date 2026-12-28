@@ -77,6 +77,7 @@ input.switch:checked::after{left:21px}
 .engine-card.on{border-color:var(--sc-accent);box-shadow:0 0 0 1px var(--sc-accent);opacity:1}
 .engine-card-title{font-weight:600;margin-bottom:4px}
 .parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:14px 0 0}
+.parts.stale{opacity:.45}
 .part{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--sc-edge);border-radius:10px;background:var(--sc-field-bg)}
 .part-name{font-weight:500;font-size:13px}
 .part-desc{font-size:12px;color:var(--sc-muted)}
@@ -195,6 +196,7 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 </select>
 </div>
 <p id="engineDesc" class="hint" style="margin-top:10px"></p>
+<p id="engineDirtyHint" class="hint" hidden>已切换引擎/后端，尚未保存：点右上角「保存设置」后会自动刷新新引擎的就绪项（原引擎的文件不会被删除）。</p>
 <p id="envRootHint" class="hint">安装位置：默认数据目录 env/</p>
 <div class="engine-cards">
 <div class="engine-card" id="engineCardRvc">
@@ -398,8 +400,12 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <div class="guide-body">
 <ol>
 <li>浏览器打开 <a href="https://music.163.com" target="_blank" rel="noopener noreferrer">https://music.163.com</a> 并登录账号（纯文本 URL 可复制：<code>https://music.163.com</code>）<button id="btn-copy-netease-url" type="button" class="copybtn" data-role="copy-manual" data-copy="https://music.163.com">复制链接</button>。</li>
-<li>按 <code>F12</code> 打开开发者工具 → <code>Application</code>（应用）/「存储」→ <code>Cookies</code> → <code>music.163.com</code> → 找到 <code>MUSIC_U</code> 一行，复制它的值；也可以直接复制整段 Cookie 字符串（本扩展会自动只提取 <code>MUSIC_U</code>，其它键值乱串会拒绝）。</li>
-<li>粘贴到上方「网易云 Cookie」输入框 → 点右上角「保存设置」→ 点「检查登录」验证（显示昵称即成功）。</li>
+<li><strong>取 MUSIC_U（任选一种）：</strong>
+  <br>① <strong>Network 面板（推荐，最直观）</strong>：按 <code>F12</code> → 切到 <code>Network</code> 标签 → 刷新一下页面 → 点列表里任意一条 <code>music.163.com</code> 的请求 → 右侧 <code>Headers</code> → <code>Request Headers</code> → 找到 <code>Cookie:</code> 一行，复制里面的 <code>MUSIC_U=...</code>（整段 Cookie 也行，扩展会自动只提取 <code>MUSIC_U</code>，其它键值乱串会拒绝）。
+  <br>② <strong>Application 面板</strong>：按 <code>F12</code> → 点标签栏右侧的 <code>&gt;&gt;</code>（标签被折叠时「Application / 应用程序」在这里）→ <code>Application</code> → 左侧 <code>Storage / 存储</code> → <code>Cookies</code> → <code>https://music.163.com</code> → 找 <code>MUSIC_U</code> 一行，双击 <code>Value</code> 复制。
+  <br>③ <strong>Firefox</strong>：<code>F12</code> → <code>存储 / Storage</code> → <code>Cookie</code> → <code>music.163.com</code> → <code>MUSIC_U</code>。
+  <br>④ 找不到开发者工具的 Cookie 面板：浏览器「设置 → 隐私和安全 → 网站设置 → 查看所有网站数据和权限」搜 <code>music.163.com</code> 查看/复制 Cookie（不同浏览器入口略有差异）；<code>MUSIC_U</code> 通常是 HttpOnly，控制台 <code>document.cookie</code> 可能看不到，请用前三种。</li>
+<li>粘贴到上方「网易云 Cookie」输入框 → 点「检查登录」（会自动保存后再验证；也可先点右上角「保存设置」）→ 显示昵称即成功。</li>
 <li>排错：搜歌仍提示要登录 → Cookie 过期或没登录网页版，重新获取；只支持 <code>music.163.com</code> 的登录态。</li>
 <li>隐私：<code>MUSIC_U</code> 只保存在本机 secret，不回显、不进清单、不会发到聊天；请勿分享给他人。</li>
 </ol>
@@ -465,6 +471,8 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   let uiTimer = null;
   let uiBusy = false;
   let cfgDirty = false;
+  let engineDirty = false;
+  let secretSet = {};
   // S16：实时安装日志控制台状态（增量偏移 / 行缓存上限 400 / 自动滚动暂停）
   let logOffset = null;
   let logLines = [];
@@ -721,6 +729,18 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     }
     const b = $('cfg-rvcBackend');
     return b && b.value === 'rvc-webui' ? 'rvc-webui' : 'rvc-applio';
+  }
+  /** S22：切换引擎/后端后标记「未保存」：显示提示、旧就绪灯变淡，保存后由 loadStatus 刷新为新引擎状态。 */
+  function setEngineDirty(flag) {
+    engineDirty = Boolean(flag);
+    const hint = $('engineDirtyHint');
+    if (hint) hint.hidden = !engineDirty;
+    const lamps = $('readyLamps');
+    if (lamps) lamps.classList.toggle('stale', engineDirty);
+    if (engineDirty) {
+      const rh = $('readyHint');
+      if (rh) rh.textContent = '已切换引擎/后端，尚未保存：点右上角「保存设置」后会自动刷新新引擎的就绪项（原引擎的文件不会被删除）。';
+    }
   }
   function syncEngineUi() {
     const cloud = engineIsCloud();
@@ -1042,6 +1062,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       const out = await api('extensions.config.get', { id: ID });
       if (!active) return;
       if (out.id !== ID || !plain(out.values) || !plain(out.secretSet) || typeof out.canEdit !== 'boolean') throw new Error('配置响应格式异常，已暂停保存。');
+      secretSet = { ...out.secretSet };
       for (const el of document.querySelectorAll('[data-cfg]')) {
         const key = el.getAttribute('data-cfg');
         if (SECRET_KEYS.includes(key)) {
@@ -1055,6 +1076,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       cfgDirty = false;
       canEdit = out.canEdit;
       configReady = true;
+      setEngineDirty(false);
       message('configMsg', canEdit ? '配置已读取，修改后请点「保存设置」。' : '此扩展由用户目录提供，宿主标记为只读，保存已禁用。', canEdit ? '' : 'error');
     } catch (error) {
       fail('configMsg', error);
@@ -1065,7 +1087,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   async function saveConfig() {
     if (!statusReady || !configReady || !canEdit) {
       message('configMsg', '状态或配置尚未读取完成，已拦下保存（防止空草稿覆盖真配置）。', 'error');
-      return;
+      return false;
     }
     const values = {};
     const secrets = {};
@@ -1084,16 +1106,20 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       await api('extensions.config.save', { id: ID, values: { ...latest.values, ...values }, secrets });
       for (const key of SECRET_KEYS) {
         const el = $('cfg-' + key);
+        const wasSet = own(secrets, key) || Boolean(latest.secretSet && latest.secretSet[key]);
+        if (own(secrets, key)) secretSet[key] = true;
         if (!el) continue;
         el.value = '';
-        const wasSet = own(secrets, key) || Boolean(latest.secretSet && latest.secretSet[key]);
         el.placeholder = wasSet ? '已设置 · 留空保留' : (key === 'cloudApiKey' ? '可选，只存本机' : '未设置');
       }
       cfgDirty = false;
+      setEngineDirty(false);
       message('configMsg', '声音设置已保存。', 'success');
       await loadStatus();
+      return true;
     } catch (error) {
       fail('configMsg', error);
+      return false;
     } finally {
       syncSaveButton();
     }
@@ -1343,8 +1369,22 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       renderVoices(Array.isArray(list) ? list : []);
     } catch (error) { fail('voicesMsg', error); }
   }
-  // S20 Cookie 教程：浏览器打开 https://music.163.com 登录 → F12 Cookies → 复制 MUSIC_U 值或整段 Cookie
+  // S20/S22 Cookie 教程：浏览器打开 https://music.163.com 登录 → F12 → 见下方指南（Application/Network 两种取法）
   async function doAccount() {
+    const cookieEl = $('cfg-neteaseCookie');
+    const typed = cookieEl ? String(cookieEl.value || '').trim() : '';
+    if (typed) {
+      // S22：输入框有值先自动保存（否则「检查登录」只读已保存配置，会误报没填）
+      message('accountMsg', '正在保存 Cookie 并检查登录…');
+      const okSaved = await saveConfig();
+      if (!okSaved || !secretSet.neteaseCookie) {
+        message('accountMsg', 'Cookie 还没保存成功：请看上方配置提示后重试。', 'error');
+        return;
+      }
+    } else if (!secretSet.neteaseCookie) {
+      message('accountMsg', '还没保存 Cookie：把 MUSIC_U 粘贴到上方输入框，再点「检查登录」（会自动保存）。', 'error');
+      return;
+    }
     message('accountMsg', '正在检查登录…');
     try {
       const r = await action('account');
@@ -1592,11 +1632,11 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   for (const el of document.querySelectorAll('[data-role="panel-tab"]')) {
     el.addEventListener('click', () => showTab(el.getAttribute('data-tab')));
   }
-  $('cfg-engine').addEventListener('change', () => syncEngineUi());
+  $('cfg-engine').addEventListener('change', () => { cfgDirty = true; syncEngineUi(); setEngineDirty(true); });
   const rvcBackendSel = $('cfg-rvcBackend');
-  if (rvcBackendSel) rvcBackendSel.addEventListener('change', () => syncEngineUi());
+  if (rvcBackendSel) rvcBackendSel.addEventListener('change', () => { cfgDirty = true; syncEngineUi(); setEngineDirty(true); });
   const svcBackendSel = $('cfg-svcBackend');
-  if (svcBackendSel) svcBackendSel.addEventListener('change', () => syncEngineUi());
+  if (svcBackendSel) svcBackendSel.addEventListener('change', () => { cfgDirty = true; syncEngineUi(); setEngineDirty(true); });
   $('engine-preset').addEventListener('change', () => {
     const v = $('engine-preset').value;
     if (!v) return;
@@ -1612,10 +1652,12 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     } else if (v === 'cloud') {
       if (engineSel) engineSel.value = 'cloud';
     }
+    cfgDirty = true;
     syncEngineUi();
+    setEngineDirty(true);
   });
   const cloudModeSel = $('cfg-cloudMode');
-  if (cloudModeSel) cloudModeSel.addEventListener('change', () => syncEngineUi());
+  if (cloudModeSel) cloudModeSel.addEventListener('change', () => { cfgDirty = true; syncEngineUi(); setEngineDirty(true); });
   $('btn-cloud-test').addEventListener('click', () => { void doCloudTest(); });
   $('btn-copy-sources').addEventListener('click', () => {
     const failCopy = () => message('voicesMsg', '复制失败：请手动选中页面里的链接复制。', 'error');

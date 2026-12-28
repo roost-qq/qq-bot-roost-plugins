@@ -17,6 +17,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
 import { MANIFEST, currentConfig, dataDir } from './lib/config.mjs';
+import { stopEngineOnExit, attachExitStop } from './lib/applio-proc.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
 
 export const TOOLS = [
@@ -149,6 +150,8 @@ export function createHandler() {
   };
 }
 
+export { stopEngineOnExit };
+
 /** 读 stdin 的按行分发；只有作为主模块直接运行时才启动。 */
 export function startServer() {
   const handle = createHandler();
@@ -156,6 +159,9 @@ export function startServer() {
   let buffer = '';
   let dropping = false;
   const send = (msg) => { if (msg) process.stdout.write(`${JSON.stringify(msg)}\n`); };
+
+  // S22：宿主退出（stdin EOF / 信号）时自动关闭 Applio 界面，避免残留进程占目录
+  attachExitStop(() => stopEngineOnExit());
 
   process.stdin.on('data', (chunk) => {
     buffer += decoder.write(chunk);
