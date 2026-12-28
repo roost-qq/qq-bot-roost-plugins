@@ -299,3 +299,10 @@ test/ui-s25.mjs          # S25：Applio 3.7.2 布局适配（models/）+ HSVC/HS
 - **`lib/train.mjs`**：训练 preflight 的 `rmvpe`/`contentvec`/`pretrainedG`/`pretrainedD` 按布局取路径。
 - **怎么用**：更新到 Applio 3.7.2 后点「一键安装」或「打开 Applio 界面」（带 `prefetch`）即会自动把缺失的 HSPE/HSVC 文件经 hf-mirror 补齐（约 245 MB，带 sha256 校验）；补齐后 HSVC 训练（prepare/train）不再访问 huggingface.co。
 - **测试**：新增 `test/ui-s25.mjs`（T1–T11 离线 mock：布局检测与映射 / HSVC_PREREQS 内容与官方 sha / missingPrereqs 新旧布局 / prereqUrls / ensureUiPrereqs 补齐与失败 / 安装第 5 步落盘 / probe / 更新兼容与 `models` 保留 / 干净 HEAD 回归锁 / 真机声明 + 无 CRLF）。
+
+## HSVC 训练补齐 spin-v2 · 音频设备报错 · 自动拉起浏览器（S26）
+
+- **HSVC 训练仍报 `Preparation failed`**：`core.py` 的 HSVC prepare 默认 embedder 是 `spin-v2`，只有 `models/embedders/spin-v2/pytorch_model.bin` 存在时才用本地目录，否则 `hsvc.hub.load_embedder` 直连 huggingface.co 下载（中文 Windows 上必超时）。`HSVC_PREREQS` 追加 spin-v2 两项（`embedders/spin-v2/pytorch_model.bin`、`config.json`，sha256 `9a9ac0be…`/`8d3fbf68…`，已用 hf-mirror 实下核对），新布局清单变为 25(win)/23(非 win) 项，落 `models/embedders/spin-v2/`。
+- **`An error occurred while querying the audio device: 'utf-8' codec can't decode byte 0xc2 …`**：Applio 配置 `realtime.asio_enabled=true` 时 `platform_config()` 设 `SD_ENABLE_ASIO=1`，sounddevice 用 `locale.getpreferredencoding()` 解码 ASIO 设备名（中文 Windows 是 GBK 字节）；扩展之前用 `PYTHONUTF8=1` 拉起界面，UTF-8 模式下该方法返回 `utf-8` → 解码失败 → 设备列表为空。`openApplioUi` 的 spawn env 改为 `PYTHONIOENCODING=utf-8` + 显式 `PYTHONUTF8=0`（日志仍是 UTF-8，locale 仍是 cp936，ASIO 设备名正常解码，共 35 个设备）。
+- **点「打开 Applio 界面」不自动拉起浏览器**：宿主 webview/沙箱 iframe 里 `window.open` 可能被拦截（返回 null），空白窗口没开、地址也不会跳转。面板 `doOpenUi` 检测到 `!win` 时给 `{ ui:true }` 传 `openBrowser: true`；扩展在界面就绪时用系统默认浏览器打开（新增命名导出 `openInBrowser(url, opts)`：win32 `cmd /d /c start "" <url>`、darwin `open`、其它 `xdg-open`，只接受 http/https），`ui.json` 记 `opened`；启动中重复点击用 `pendingOpenBrowser` 记住，就绪时补开一次。`window.open` 可用时仍走原来的预占窗口 + 跳转，不重复开两个。
+- **测试**：新增 `test/ui-s26.mjs`（T1–T10）；`test/applio-ui.mjs`、`test/ui-s13.mjs` 中 `PYTHONUTF8` 断言由 `'1'` 改为 `'0'`，`test/ui-s25.mjs` 的清单计数同步为 8 / 25 / 23。

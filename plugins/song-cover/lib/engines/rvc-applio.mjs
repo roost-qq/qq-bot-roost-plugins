@@ -1569,7 +1569,11 @@ export async function openApplioUi(root, cfg, opts = {}) {
   try {
     child = spawnDetached(py, ['app.py', '--port', String(port), '--server-name', '127.0.0.1'], {
       cwd: applio,
-      env: { ...env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+      // S26：只设 PYTHONIOENCODING（日志 UTF-8），并显式 PYTHONUTF8=0 关掉 UTF-8 模式——UTF-8 模式会让
+      // locale.getpreferredencoding() 返回 utf-8，sounddevice 解码 ASIO 设备名（中文 Windows 上是 GBK 字节）失败 →
+      // Applio 报「An error occurred while querying the audio device: 'utf-8' codec can't decode byte …」且实时页设备列表为空。
+      // 显式给 '0'（而不是省略）是为了不受父进程环境里可能已有的 PYTHONUTF8=1 影响。
+      env: { ...env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '0' },
       ...(logFile ? { logFile } : {}),
     });
   } catch {
@@ -1600,4 +1604,27 @@ export async function openApplioUi(root, cfg, opts = {}) {
     }
     await sleep(pollIntervalMs);
   }
+}
+
+/** S26：各平台用默认浏览器打开 URL 的命令行（win32：cmd /c start "" <url>，第一个引号参数是窗口标题必须给空串）。 */
+function browserCommand(url, platform) {
+  if (platform === 'win32') return ['cmd.exe', ['/d', '/c', 'start', '', url]];
+  return platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+}
+
+/**
+ * S26：用系统默认浏览器打开 URL（只接受 http/https，防参数注入）。
+ * 面板在宿主 webview/沙箱 iframe 里 window.open 可能被拦截，改由本机扩展进程直接拉起默认浏览器。
+ * 失败吞掉返回 false；opts.spawn / opts.platform 可注入（测试用）。
+ */
+export function openInBrowser(url, opts = {}) {
+  const u = String(url || '').trim();
+  if (!/^https?:\/\/[^\s"'<>|&^]+$/i.test(u)) return false;
+  const spawnImpl = typeof opts.spawn === 'function' ? opts.spawn : spawn;
+  const [cmd, args] = browserCommand(u, opts.platform || process.platform);
+  try {
+    const child = spawnImpl(cmd, args, { windowsHide: true, detached: true, stdio: 'ignore' });
+    try { child?.unref?.(); } catch { /* 忽略 */ }
+    return true;
+  } catch { return false; }
 }

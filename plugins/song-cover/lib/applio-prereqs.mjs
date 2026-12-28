@@ -44,12 +44,16 @@ export const PREREQS = [
 ];
 
 /**
- * S25：HSVC（Applio 3.7.2+ 新布局）额外预检文件：[旧布局相对路径, HuggingFace 路径, sha256, 仓库(可选)]。
+ * S25/S26：HSVC（Applio 3.7.2+ 新布局）额外预检文件：[旧布局相对路径, HuggingFace 路径, sha256, 仓库(可选)]。
+ * - spin-v2 embedder（HSVC prepare/train 默认 embedder，core.py 见 models/embedders/spin-v2/pytorch_model.bin 就直接用本地目录）：
+ *   来自 IAHispano/Applio Resources/embedders/spin-v2/，落 models/embedders/spin-v2/；
  * - HSPE 音高/清浊预测器（hsvc.cli prepare 默认 --f0-method hspe 需要）：来自 IAHispano/HSPE，落 models/predictors/；
  * - HSVC/HSTTS 预训练（ensure_pretrained('HSVC') 与原生 HSVC TTS 需要）：来自 IAHispano/Applio Resources/hsvc/，落 models/pretraineds/hsvc/。
- * 仅新布局启用；sha256 与 hsvc 包 hub.py 官方值一致（已用 hf-mirror 实下核对）。
+ * 仅新布局启用；sha256 与 hsvc 包 hub.py 官方值 / hf-mirror 实下核对一致。
  */
 export const HSVC_PREREQS = [
+  ['rvc/models/embedders/spin-v2/pytorch_model.bin', 'embedders/spin-v2/pytorch_model.bin', '9a9ac0be326057b17607a988be497793817f8274e987cf691a1b61192510f823'],
+  ['rvc/models/embedders/spin-v2/config.json', 'embedders/spin-v2/config.json', '8d3fbf68edffae2afafaa9083002fdb53a8ccc5fe1c0b6af5f0db1bd9f7fad61'],
   ['rvc/models/predictors/hspe_offline.onnx', 'hspe_offline.onnx', 'a511f83dca662f88700ba397f3152290bf89dc0413fd5f90d9e0588f53e46ae3', 'IAHispano/HSPE'],
   ['rvc/models/predictors/hspe_fast.onnx', 'hspe_fast.onnx', 'a0866aeb352bee3cef26eb2de7935e1d9b6cfe4182fc91bc9d8d6eabe004f80d', 'IAHispano/HSPE'],
   ['rvc/models/pretraineds/hsvc/HSVC-Base-48k_v5_21M.pth', 'hsvc/HSVC-Base-48k_v5_21M.pth', 'aa37d08b03a6e0ee31852fcae65314fe490428192ed435674ee5dceae5be3763'],

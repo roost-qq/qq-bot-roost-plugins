@@ -664,7 +664,7 @@ test('T6 openApplioUi：成功启动（spawn 参数/cwd/端口/轮询）；gradi
     assert.deepEqual(spawnCalls[0].args, ['app.py', '--port', '6999', '--server-name', '127.0.0.1'], 'spawn 参数应精确');
     assert.equal(spawnCalls[0].o.cwd, path.join(root, 'Applio'), 'cwd 应为 <root>/Applio');
     assert.equal(spawnCalls[0].o.env.PYTHONIOENCODING, 'utf-8');
-    assert.equal(spawnCalls[0].o.env.PYTHONUTF8, '1');
+    assert.equal(spawnCalls[0].o.env.PYTHONUTF8, '0', 'S26：显式关掉 UTF-8 模式（否则 sounddevice 解码 ASIO 设备名失败）');
     assert.equal(runCalls.length, 1, 'gradio 探测成功时不应补装');
     assert.ok(runCalls[0].args.includes('-c') && runCalls[0].args.some((a) => a.includes('gradio') && a.includes('pypresence')), '应先探测 import gradio, pypresence');
     assert.equal(probes, 3, '前两次失败后第三次成功');

@@ -132,19 +132,19 @@ test('T1 布局检测与路径映射：有 Applio/models 判新布局并按前�
   assert.deepEqual(mod.prereqRows(newer), [...mod.PREREQS, ...mod.HSVC_PREREQS], '新布局 = PREREQS + HSVC_PREREQS');
   const total = mod.PREREQS.length + mod.HSVC_PREREQS.length;
   assert.equal(mod.PREREQS.length, process.platform === 'win32' ? 17 : 15, 'PREREQS 仍为 17(win)/15(非 win)');
-  assert.equal(mod.HSVC_PREREQS.length, 6, 'HSVC_PREREQS 应 6 项');
-  assert.equal(total, process.platform === 'win32' ? 23 : 21, '新布局清单 23(win)/21(非 win)');
+  assert.equal(mod.HSVC_PREREQS.length, 8, 'HSVC_PREREQS 应 8 项（S26 追加 spin-v2 embedder 2 件）');
+  assert.equal(total, process.platform === 'win32' ? 25 : 23, '新布局清单 25(win)/23(非 win)');
 });
 
 /* ------------------------------------------------------------------ */
 /* T2 HSVC_PREREQS 内容与官方 sha256                                    */
 /* ------------------------------------------------------------------ */
-test('T2 HSVC_PREREQS：HSPE 2 件（IAHispano/HSPE）+ HSVC/HSTTS 4 件（Applio Resources hsvc/），sha256 与 hsvc 包官方值一致，不与 PREREQS 重复', async () => {
+test('T2 HSVC_PREREQS：spin-v2 embedder 2 件 + HSPE 2 件（IAHispano/HSPE）+ HSVC/HSTTS 4 件（Applio Resources hsvc/），sha256 与官方值一致，不与 PREREQS 重复', async () => {
   const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
   const rows = mod.HSVC_PREREQS;
-  assert.equal(rows.length, 6);
+  assert.equal(rows.length, 8);
   const rels = relsOf(mod, rows);
-  assert.equal(new Set(rels).size, 6, 'rel 不应重复');
+  assert.equal(new Set(rels).size, 8, 'rel 不应重复');
   for (const r of rels) assert.ok(!mod.PREREQS.some((p) => p[0] === r), `HSVC_PREREQS 不应混进 PREREQS：${r}`);
   for (const [fname, sha] of Object.entries(HSPE_SHA)) {
     const row = rows.find((r) => r[0] === `rvc/models/predictors/${fname}`);
@@ -289,8 +289,10 @@ test('T6 ensureUiPrereqs：新布局某项失败返回中文消息与剩余项�
     },
   });
   assert.equal(r.ok, false, '应失败');
-  assert.equal(r.downloaded, mod.PREREQS.length, '失败前应已补完 PREREQS');
-  assert.equal(r.missing.length, rows.length - mod.PREREQS.length, '剩余项应含 HSVC 扩展 6 件');
+  // S26：HSVC 扩展项顺序为 spin-v2(2) → HSPE(2) → HSVC/HSTTS(4)，hspe_offline 排在第 PREREQS.length+3 个
+  const before = mod.PREREQS.length + 2;
+  assert.equal(r.downloaded, before, '失败前应已补完 PREREQS 与 spin-v2 两项');
+  assert.equal(r.missing.length, rows.length - before, '剩余项应从 hspe_offline.onnx 起算');
   assert.equal(r.missing[0][0], 'rvc/models/predictors/hspe_offline.onnx', '剩余第一项应是失败的 hspe_offline.onnx');
   assert.ok(r.message.includes('补齐 Applio 启动预检文件失败') && r.message.includes('下载源'), `消息应含补齐失败与下载源：${r.message}`);
   assert.ok(!/https?:|ENOENT|stack/i.test(r.message), `消息不应外泄路径/堆栈：${r.message}`);

@@ -371,7 +371,7 @@ test('T5 openApplioUi 日志透传：opts.logFile 进入 spawnDetached 的 o.log
     assert.deepEqual(spawnCalls[0].args, ['app.py', '--port', '6999', '--server-name', '127.0.0.1'], 'spawn 参数应不回归');
     assert.equal(spawnCalls[0].o.cwd, path.join(root, 'Applio'), 'cwd 应为 <root>/Applio');
     assert.equal(spawnCalls[0].o.env.PYTHONIOENCODING, 'utf-8');
-    assert.equal(spawnCalls[0].o.env.PYTHONUTF8, '1');
+    assert.equal(spawnCalls[0].o.env.PYTHONUTF8, '0', 'S26：显式关掉 UTF-8 模式（否则 sounddevice 解码 ASIO 设备名失败）');
     assert.equal(r.logTail, '', '成功返回 logTail 应为空串');
   });
 });

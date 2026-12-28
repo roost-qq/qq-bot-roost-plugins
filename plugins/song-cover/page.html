@@ -1499,7 +1499,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       if (copyBtn) copyBtn.disabled = false;
       showUiLog('');
       if (ctx.openWindow && win) { try { win.location.href = u.url; } catch { /* 窗口被拦截 */ } }
-      message('uiMsg', 'Applio 界面已启动：' + u.url, 'success');
+      message('uiMsg', (ctx.serverOpened ? 'Applio 界面已启动，已在默认浏览器打开：' : 'Applio 界面已启动：') + u.url, 'success');
     } else if (u.status === 'error') {
       stopUiPoll();
       setUiBusy(false);
@@ -1526,7 +1526,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     const uiStartAt = Number(opts.startedAt) > 0 ? Number(opts.startedAt) : Date.now();
     let lastUiChangeAt = Date.now();
     let lastUiSig = '';
-    const ctx = { openWindow, win };
+    const ctx = { openWindow, win, serverOpened: opts.serverOpened === true };
     uiTimer = setInterval(() => {
       if (!active) return;
       const nowT = Date.now();
@@ -1569,18 +1569,20 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   function doOpenUi() {
     if (!trainEngineOk()) { message('uiMsg', '面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。', 'error'); return; }
     if (uiBusy) return;
+    // S26：宿主 webview/沙箱 iframe 里 window.open 可能被拦截（返回 null）→ 改由扩展进程用系统默认浏览器打开
     const win = window.open('', '_blank');
+    const serverOpened = !win;
     message('uiMsg', '正在启动 Applio 界面…');
     showUiLog('');
     setUiBusy(true);
     // S18：启动前先补齐 Applio 启动预检文件（原调用 action('install', { ui: true }) 改为带 prefetch: true）
-    void action('install', { ui: true, prefetch: true })
+    void action('install', { ui: true, prefetch: true, openBrowser: serverOpened })
       .then((r) => {
         if (r && r.status === 'ready' && r.url) {
-          renderUi({ status: 'ready', url: r.url }, { openWindow: true, win });
+          renderUi({ status: 'ready', url: r.url }, { openWindow: true, win, serverOpened });
           return;
         }
-        startUiPoll({ openWindow: true, win, startedAt: Number(r && r.startedAt) > 0 ? Number(r.startedAt) : Date.now() });
+        startUiPoll({ openWindow: true, win, serverOpened, startedAt: Number(r && r.startedAt) > 0 ? Number(r.startedAt) : Date.now() });
       })
       .catch((error) => { closeUiWindow(win); setUiBusy(false); fail('uiMsg', error); });
   }

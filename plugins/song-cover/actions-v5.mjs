@@ -27,7 +27,7 @@ import { fetchTargets } from './lib/hoststate.mjs';
 import { createTrainer } from './lib/train.mjs';
 import applio, {
   INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi, ensureUiPrereqs,
-  applioVersion, fetchLatestApplioCommit, updateApplio,
+  applioVersion, fetchLatestApplioCommit, updateApplio, openInBrowser,
 } from './lib/engines/rvc-applio.mjs';
 import webui from './lib/engines/rvc-webui.mjs';
 import ddsp from './lib/engines/svc-ddsp.mjs';
@@ -277,16 +277,27 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         const c = getConfig();
         must(engineOf(c).id === 'rvc-applio', '只有 RVC · Applio 支持从面板快捷打开界面；其它后端请按其官方文档手动启动');
         ensureDir(paths.dataDir);
+        // S26：面板在宿主 webview/沙箱 iframe 里 window.open 被拦截时，由本机扩展进程用系统默认浏览器打开（payload.openBrowser=true）
+        const wantBrowser = payload.openBrowser === true;
+        const openUrl = typeof deps.openUrl === 'function' ? deps.openUrl : openInBrowser;
+        const openBrowser = (u) => { try { return Boolean(openUrl(u)); } catch { return false; } };
+        const markPendingBrowser = () => {
+          try { const cur = readJson(uiFile, {}) || {}; atomicJson(uiFile, { ...cur, pendingOpenBrowser: true, updatedAt: Date.now() }); } catch { /* 忽略 */ }
+        };
         const prev = readJson(uiFile, null);
         if (prev && prev.status === 'ready' && prev.url && prev.pid) {
           let alive = false;
           try { process.kill(Number(prev.pid), 0); alive = true; } catch { alive = false; }
-          if (alive) return { started: true, status: 'ready', url: prev.url, message: 'Applio 界面已在运行' };
+          if (alive) {
+            const opened = wantBrowser ? openBrowser(prev.url) : false;
+            return { started: true, status: 'ready', url: prev.url, message: 'Applio 界面已在运行', ...(wantBrowser ? { opened } : {}) };
+          }
         }
         // S19：running 且 180 秒内有过更新 → 复用当前任务，不重启（不新建 writer、不重复 prefetch/spawn）
         if (prev && prev.status === 'running') {
           const lastAt = Number(prev.updatedAt || prev.startedAt || 0) || 0;
           if (Date.now() - lastAt < 180_000) {
+            if (wantBrowser) markPendingBrowser();
             return { started: true, status: 'running', message: prev.message || '正在准备 Applio 界面…' };
           }
         }
@@ -298,6 +309,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
           status: 'running', url: '', logFile: 'applio-ui.log',
           message: prefetch ? '正在准备 Applio 启动预检文件…' : '正在启动 Applio 界面…',
           startedAt: uiStartAt, updatedAt: uiStartAt,
+          ...(wantBrowser ? { pendingOpenBrowser: true } : {}),
         });
         // S19：补齐/重启阶段都写 applio-ui.log（开始清空并写首行；结束时 close 落盘）。
         // 说明：不带 prefetch 的首次 { ui:true } 保持 S18 行为（不动已有 applio-ui.log，避免截断/改变既有日志尾；
@@ -350,10 +362,14 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
             if (r && r.ok) {
               uiLog('[完成] Applio 界面已启动：' + r.url);
               closeUiWriter();
+              const cur = readJson(uiFile, {}) || {};
+              const needOpen = wantBrowser || cur.pendingOpenBrowser === true;
+              const opened = needOpen ? openBrowser(r.url) : false;
               atomicJson(uiFile, {
                 status: 'ready', ok: true, url: r.url, port: r.port, pid: r.pid,
                 logFile: 'applio-ui.log', logTail,
                 message: r.message || 'Applio 界面已启动', finishedAt: Date.now(), updatedAt: Date.now(),
+                ...(needOpen ? { opened } : {}),
               });
             } else {
               const msg = (r && r.message) || 'Applio 界面启动失败';

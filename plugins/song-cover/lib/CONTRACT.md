@@ -538,3 +538,13 @@ createQueue(opts) -> {
 - `lib/engines/rvc-applio.mjs`：再导出 `PREREQS`/`HSVC_PREREQS`/`sourceUrls`/`prereqLayout`/`mapPrereqRel`/`prereqUrls`/`prereqRows`/`missingPrereqs`（导出形状不变）；`ensureUiPrereqs` 按 `prereqLayout` 映射 dest 与 `prereqUrls(hfRel, repo, mode)`；安装第 5 步 `prereqs` 遍历 `prereqRows(root)`，dest = 映射后路径、URL 走 `prereqUrls`、进度分母为行数；`probe(root)` 的 `rmvpe`/`contentvec` 按布局取路径；`checkApplioCompat` 改调 `prereqCompatNote`；`UPDATE_USER_DATA` 增加 `models`（保留 3.7.2+ 用户权重）。
 - `lib/train.mjs`：`preflight` 的 `rmvpe`/`contentvec`/`pretrainedG`/`pretrainedD` 用 `prereqLayout(rootDir)` + `mapPrereqRel` 取路径（从 `./engines/rvc-applio.mjs` 导入）。
 - 测试：新增 `test/ui-s25.mjs`（T1–T11 离线 mock）；既有测试零修改。
+
+## S26 追加（2026-12-29）
+
+- `lib/applio-prereqs.mjs`：`HSVC_PREREQS` 追加 spin-v2 embedder 两项（放在最前）：`['rvc/models/embedders/spin-v2/pytorch_model.bin','embedders/spin-v2/pytorch_model.bin','9a9ac0be326057b17607a988be497793817f8274e987cf691a1b61192510f823']`、`['rvc/models/embedders/spin-v2/config.json','embedders/spin-v2/config.json','8d3fbf68edffae2afafaa9083002fdb53a8ccc5fe1c0b6af5f0db1bd9f7fad61']`；HSVC_PREREQS 共 8 项；新布局 `prereqRows` 25(win)/23(非 win) 项；映射沿用 `rvc/models/embedders/`→`models/embedders/`。原因：`core.py` HSVC prepare 默认 `embedder_model='spin-v2'`，本地 `models/embedders/spin-v2/pytorch_model.bin` 不存在时 hsvc `load_embedder` 直连 huggingface.co 下载超时。
+- `lib/engines/rvc-applio.mjs`：
+  - `openApplioUi` 的 spawn env 改为 `{ ...env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '0' }`（原为 `PYTHONUTF8: '1'`）：UTF-8 模式下 `locale.getpreferredencoding()` 返回 `utf-8`，Applio 开 `realtime.asio_enabled`（`SD_ENABLE_ASIO=1`）时 sounddevice 解码 ASIO 设备名（GBK）失败 → 「An error occurred while querying the audio device」且实时页设备列表为空；显式 `'0'` 可覆盖父进程可能存在的 `PYTHONUTF8=1`。
+  - 新增命名导出 `openInBrowser(url, opts = {})`：只接受 `http(s)`（拒绝空白/引号/`&`/`|`/`<`/`>`/`^`），win32 `cmd.exe ['/d','/c','start','',url]`、darwin `open [url]`、其它 `xdg-open [url]`，`{ windowsHide: true, detached: true, stdio: 'ignore' }` 并 `unref()`；异常吞掉返回 `false`；`opts.spawn` / `opts.platform` 可注入。
+- `actions-v5.mjs` `{ ui: true }`：新增 `payload.openBrowser === true` 时，在界面就绪（含「已在运行」直返分支）调用 `deps.openUrl || openInBrowser`；启动中复用分支会先写 `ui.json.pendingOpenBrowser: true`，原启动完成时读取并补开一次；`ui.json` 记 `opened`；不带 `openBrowser` 时行为不变。
+- `page.html`：`doOpenUi` 仍先 `window.open('', '_blank')` 预占窗口，但 `const serverOpened = !win`，`action('install', { ui: true, prefetch: true, openBrowser: serverOpened })`；`startUiPoll`/`renderUi` 上下文带 `serverOpened`，ready 文案为「Applio 界面已启动，已在默认浏览器打开：<url>」。
+- 测试：新增 `test/ui-s26.mjs`（T1–T10 离线 mock）；`test/applio-ui.mjs` T5 与 `test/ui-s13.mjs` T? 的 `PYTHONUTF8` 断言改为 `'0'`；`test/ui-s25.mjs` 计数同步（HSVC_PREREQS 8、新布局 25/23、T6 失败点前已补 PREREQS+spin-v2）。
