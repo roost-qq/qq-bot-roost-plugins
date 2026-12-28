@@ -1449,14 +1449,20 @@ export function resolveUiSpawnCmd(cmd, platform = process.platform) {
 
 /**
  * 默认后台启动（detached + unref），返回 { pid, onExit(cb) }。
- * S27：用 python.exe + 独立可见控制台窗口（detached:true、windowsHide:false、stdio:'ignore'）——
- * 实测子进程 sys.stdout.isatty()=True 且 GetConsoleWindow 可见，Applio 与 hsvc.cli train 等子进程的
- * 实时输出/报错都显示在控制台窗口里（Applio 的 TerminalCapture 会再镜像到该控制台）。
+ * S27：用 python.exe + 独立可见控制台窗口（detached:true、windowsHide:false、stdio:'ignore'）。
+ * S28：win32 改为经 `cmd.exe /d /c start "" /wait <python.exe> <args...>` 启动——直接 spawn python.exe 时
+ *   Node 的 stdio:'ignore' 会把子进程 stdio 绑到 NUL，控制台窗口虽有但一片空白；`start` 会给 python 建一个
+ *   真正的控制台（实测 GetConsoleMode(stdout)=1、isatty=True、窗口可见），Applio 的 TerminalCapture 也能
+ *   用 WriteConsoleW 把日志回显到该窗口，hsvc.cli train 等子进程输出同样可见。
+ *   `/wait` 让 cmd 等 python 退出才退出：child.pid = cmd pid 仍可用来判活/任务栏杀进程树（taskkill /T）。
  * 不再把子进程 stdout/stderr 重定向到 applio-ui.log（o.logFile 仍兼容传入但忽略；面板日志只留扩展自己的进度行）。
  */
 function defaultSpawnDetached(cmd, args, o) {
   const realCmd = resolveUiSpawnCmd(cmd, process.platform);
-  const child = spawn(realCmd, args, {
+  const win = process.platform === 'win32';
+  const spawnCmd = win ? 'cmd.exe' : realCmd;
+  const spawnArgs = win ? ['/d', '/c', 'start', '', '/wait', realCmd, ...args] : args;
+  const child = spawn(spawnCmd, spawnArgs, {
     cwd: o.cwd,
     env: o.env,
     detached: true,

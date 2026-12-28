@@ -557,3 +557,9 @@ createQueue(opts) -> {
   - `defaultSpawnDetached(cmd, args, o)`：`spawn(realCmd, args, { cwd: o.cwd, env: o.env, detached: true, windowsHide: false, stdio: 'ignore' })` + `unref()`；不再用 `openSync(o.logFile)` 把子进程 stdout 重定向到 `applio-ui.log`（`o.logFile` 仍由 `openApplioUi` 透传但默认实现忽略）。win32 下 `python.exe` + `detached:true` + `windowsHide:false` + `stdio:'ignore'` 会创建可见控制台窗口（子进程 `isatty()=True`、`GetConsoleWindow` 可见）。
   - `openApplioUi` 启动进度文案：`正在启动 Applio 界面（控制台窗口）…`（原「（pythonw）」）。
 - 测试：新增 `test/ui-s27.mjs`（T1–T5）；`test/applio-ui.mjs` T4 改为断言「不换 pythonw + windowsHide:false + stdio:'ignore'」；`test/ui-s19.mjs` T3 改为断言新 spawn 选项与「（控制台窗口）」文案。
+
+
+## S28 追加（2026-12-29）
+
+- `lib/engines/rvc-applio.mjs` `defaultSpawnDetached`：win32 改为 `spawn('cmd.exe', ['/d','/c','start','','/wait', realCmd, ...args], { cwd, env, detached:true, windowsHide:false, stdio:'ignore' })`（非 win32 仍直接 spawn）；`child.pid` 为 cmd 的 pid（`/wait` 期间一直存活，退出事件 = python 退出）。原因：直接 spawn python.exe 时 `stdio:'ignore'` 把子进程 stdio 绑到 NUL → 控制台窗口空白（`GetConsoleMode(stdout)=0`）；经 `start` 创建真实控制台后 `GetConsoleMode(stdout)=1`，TerminalCapture 的 `WriteConsoleW` 回显与训练子进程输出可见。
+- 测试：`test/ui-s27.mjs` T1/T3、`test/applio-ui.mjs` T4 追加 cmd start 断言；其余既有测试零修改。

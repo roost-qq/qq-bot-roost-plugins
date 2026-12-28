@@ -316,3 +316,10 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - **修复**：`resolveUiSpawnCmd` 不再把 `python.exe` 换成 `pythonw.exe`（原样返回）；`defaultSpawnDetached` 改为 `detached: true` + `windowsHide: false` + `stdio: 'ignore'`，即用 `python.exe` 开一个**独立可见的控制台窗口**（实测子进程 `sys.stdout.isatty() = True`、`GetConsoleWindow` 可见），Applio 与 `hsvc.cli train` 等子进程的实时输出/报错直接显示在这个控制台窗口里。启动进度文案改为「正在启动 Applio 界面（控制台窗口）…」。
 - **注意**：界面进程的 stdout 不再重定向到 `applio-ui.log`（控制台接管输出；面板的启动日志只保留扩展自己的进度行，`o.logFile` 仍兼容传入但默认实现忽略）。
 - **测试**：新增 `test/ui-s27.mjs`（T1–T5：不再换 pythonw / spawn 选项 / 控制台真机冒烟 / 回归锁 / 真机声明 + 无 CRLF）；`test/applio-ui.mjs` T4 与 `test/ui-s19.mjs` T3 断言按新行为更新。
+
+
+## 控制台窗口改为 cmd start 启动，日志真正可见（S28）
+
+- **现象**：S27 后窗口能弹出来，但里面一片空白。原因：Node 直接 `spawn(python.exe, …, { stdio: 'ignore' })` 时，libuv 会把子进程的 stdio 绑到 `NUL`（`GetConsoleWindow` 有窗口但 stdout 是 NUL/管道，`GetConsoleMode=0`），Applio 的 `TerminalCapture` 只能退回到写 NUL/管道，日志全丢。
+- **修复**：win32 下 `defaultSpawnDetached` 改为 `cmd.exe /d /c start "" /wait <python.exe> <args...>`（仍 `detached:true`、`windowsHide:false`、`stdio:'ignore'`）。`start` 会给 python 建一个真正的控制台（实测 `GetConsoleMode(stdout)=1`、`isatty=True`、窗口可见），Applio 的 `TerminalCapture` 走 `WriteConsoleW` 回显，`hsvc.cli train` 等子进程输出同样显示在窗口里；`/wait` 让 cmd 等 python 退出才退出，`child.pid`（cmd）仍可用于判活与 `taskkill /T` 杀进程树。
+- **测试**：`test/ui-s27.mjs` T1/T3 与 `test/applio-ui.mjs` T4 追加 cmd start 断言（T3 真机冒烟改为校验 `cm=1` 真实控制台句柄）。

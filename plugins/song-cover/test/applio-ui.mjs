@@ -336,7 +336,8 @@ test('T4 控制台窗口启动（S27）：resolveUiSpawnCmd 不再把 python.exe
   assert.match(src, /function\s+defaultSpawnDetached/, '应有 defaultSpawnDetached');
   assert.ok(src.includes('resolveUiSpawnCmd(cmd, process.platform)'), 'defaultSpawnDetached 应经 resolveUiSpawnCmd 解析命令');
   assert.ok(src.includes('detached: true') && src.includes('windowsHide: false'), '应 detached + windowsHide:false（暴露控制台窗口）');
-  assert.ok(src.includes("stdio: 'ignore'"), "子进程 stdio 应为 'ignore'（接管新控制台，而不是重定向到日志文件）");
+  assert.ok(src.includes("stdio: 'ignore'"), "子进程 stdio 应为 'ignore'");
+  assert.ok(src.includes("'cmd.exe'") && src.includes("'start', '', '/wait'"), "S28：win32 应经 cmd /d /c start \"\" /wait 启动（直接 spawn 时 stdio:'ignore' 绑到 NUL，控制台空白）");
   assert.ok(!src.includes("['ignore', fd, fd]"), 'S27 起不再把界面进程 stdout 重定向到 applio-ui.log');
   assert.ok(src.includes('（控制台窗口）'), '启动进度文案应提示控制台窗口');
 });

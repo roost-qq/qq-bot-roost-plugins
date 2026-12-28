@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * S27 · Applio 界面改用 python.exe + 可见控制台窗口启动（不再用 pythonw）（T1–T6）
- * ==================================================================================
+ * S27 · Applio 界面改用 python.exe + 可见控制台窗口启动（不再用 pythonw）；S28 追加 cmd start 包装（T1–T5）
+ * ==========================================================================================================
  * 背景：S18 为“不弹终端窗口”把界面进程换成 pythonw.exe，但 pythonw 没有控制台，且它派生的训练子进程拿不到
  *   stdio（sys.stdout/stderr=None）→ hsvc 训练报错被吞（“Please check the console logs”却啥也没有）、tqdm 直接
  *   AttributeError 退出码 1；同时用户希望训练时能直接看到控制台输出。S27 改为保留 python.exe，用
- *   detached:true + windowsHide:false + stdio:'ignore' 开一个独立可见控制台窗口（实测子进程 isatty=True、
- *   GetConsoleWindow 可见），训练/运行日志直接看那个窗口。
+ *   detached:true + windowsHide:false + stdio:'ignore' 开一个独立可见控制台窗口；S28 发现直接 spawn 时
+ *   stdio:'ignore' 会把子进程 stdio 绑到 NUL（窗口有但空白），改为 win32 经
+ *   `cmd.exe /d /c start "" /wait python.exe …` 启动，子进程才拿到真实控制台（GetConsoleMode=1）。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -57,7 +58,7 @@ function withCleanWorktree(fn) {
 /* ------------------------------------------------------------------ */
 /* T1 resolveUiSpawnCmd + defaultSpawnDetached 源码                    */
 /* ------------------------------------------------------------------ */
-test('T1 resolveUiSpawnCmd：win32 同目录有 pythonw.exe 也不再换用（原样返回 python.exe）；defaultSpawnDetached 用 detached + windowsHide:false + stdio:ignore，不再重定向日志', async () => {
+test('T1 resolveUiSpawnCmd：win32 同目录有 pythonw.exe 也不再换用（原样返回 python.exe）；defaultSpawnDetached 用 detached + windowsHide:false + stdio:ignore，win32 经 cmd start "" /wait 启动（S28），不再重定向日志', async () => {
   const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
   assert.equal(typeof mod.resolveUiSpawnCmd, 'function', '应保留命名导出 resolveUiSpawnCmd');
   const dir = tmp('t1');
@@ -74,7 +75,8 @@ test('T1 resolveUiSpawnCmd：win32 同目录有 pythonw.exe 也不再换用（�
   const body = src.slice(fnStart, src.indexOf('\n}', fnStart));
   assert.ok(body.includes('detached: true'), '应 detached: true（独立控制台 + 脱离父进程）');
   assert.ok(body.includes('windowsHide: false'), '应 windowsHide: false（控制台窗口可见）');
-  assert.ok(body.includes("stdio: 'ignore'"), "应 stdio: 'ignore'（子进程接管新控制台）");
+  assert.ok(body.includes("stdio: 'ignore'"), "应 stdio: 'ignore'");
+  assert.ok(body.includes("'cmd.exe'") && body.includes("'start', '', '/wait'"), "S28：win32 应经 cmd /d /c start \"\" /wait 启动（直接 spawn 时 stdio:'ignore' 会绑到 NUL，控制台空白）");
   assert.ok(!body.includes('openSync('), '不再用 fd 把子进程 stdout 重定向到 applio-ui.log');
   assert.ok(!body.includes('pythonw'), 'defaultSpawnDetached 不应再提 pythonw');
   const uiStart = src.indexOf('export async function openApplioUi');
@@ -115,9 +117,8 @@ test('T2 openApplioUi：启动进度文案为「正在启动 Applio 界面（控
 /* ------------------------------------------------------------------ */
 /* T3 真机冒烟：同款 spawn 选项下 python.exe 拿到可见控制台             */
 /* ------------------------------------------------------------------ */
-test('T3 真机冒烟（win32）：detached:true + windowsHide:false + stdio:ignore 启动 python.exe → 子进程 sys.stdout.isatty()=True、GetConsoleWindow 可见', async () => {
+test('T3 真机冒烟（win32）：经 cmd /d /c start "" /wait 启动 python.exe → 子进程拿到真实控制台（GetConsoleMode(stdout)=1、isatty=True、窗口可见）', async () => {
   if (process.platform !== 'win32') { assert.ok(true, '非 win32 跳过控制台冒烟'); return; }
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
   // 找一个可用的 python.exe（优先本机扩展环境，其次 PATH 里的 python）
   const candidates = [
     path.join(os.homedir(), '.dsh', 'dsh-roost', 'extension-data', 'song-cover', 'env', 'env', 'Scripts', 'python.exe'),
@@ -127,14 +128,19 @@ test('T3 真机冒烟（win32）：detached:true + windowsHide:false + stdio:ign
   if (!py) { assert.ok(true, '本机无 python.exe，跳过真机冒烟'); return; }
   const dir = tmp('t3');
   const outFile = path.join(dir, 'child_report.txt');
+  const scriptFile = path.join(dir, 'probe.py');
   const code = [
-    'import ctypes, sys, time',
+    'import ctypes, msvcrt, sys, time',
     'time.sleep(0.5)',
-    'hwnd = ctypes.windll.kernel32.GetConsoleWindow()',
+    'k = ctypes.WinDLL("kernel32", use_last_error=True)',
+    'hwnd = k.GetConsoleWindow()',
     'vis = ctypes.windll.user32.IsWindowVisible(hwnd) if hwnd else 0',
-    `open(${JSON.stringify(outFile)}, 'w', encoding='utf-8').write('isatty=%r hwnd=%r vis=%r' % (sys.stdout.isatty() if sys.stdout else None, hwnd, vis))`,
+    'mode = ctypes.c_ulong()',
+    'cm = k.GetConsoleMode(ctypes.c_void_p(msvcrt.get_osfhandle(1)), ctypes.byref(mode))',
+    `open(${JSON.stringify(outFile)}, 'w', encoding='utf-8').write('isatty=%r cm=%r vis=%r' % (sys.stdout.isatty() if sys.stdout else None, cm, vis))`,
   ].join('\n');
-  const child = spawn(py, ['-c', code], { detached: true, windowsHide: false, stdio: 'ignore' });
+  writeFile(scriptFile, code);
+  const child = spawn('cmd.exe', ['/d', '/c', 'start', '', '/wait', py, scriptFile], { detached: true, windowsHide: false, stdio: 'ignore' });
   child.unref();
   const t0 = Date.now();
   let report = '';
@@ -145,8 +151,8 @@ test('T3 真机冒烟（win32）：detached:true + windowsHide:false + stdio:ign
   }
   assert.ok(report, '子进程应写出报告文件（15s 内）');
   assert.ok(report.includes('isatty=True'), `子进程应拿到真实控制台 stdout：${report}`);
+  assert.ok(report.includes('cm=1'), `stdout 应是真实控制台句柄（GetConsoleMode=1，不是 NUL/管道）：${report}`);
   assert.ok(/vis=1\b/.test(report), `控制台窗口应可见（vis=1）：${report}`);
-  void mod;
 });
 
 /* ------------------------------------------------------------------ */
