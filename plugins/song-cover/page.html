@@ -445,6 +445,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   let lastPlan = null;
   let uiUrl = '';
   let uiTimer = null;
+  let uiBusy = false;
   let cfgDirty = false;
   // S16：实时安装日志控制台状态（增量偏移 / 行缓存上限 400 / 自动滚动暂停）
   let logOffset = null;
@@ -781,7 +782,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
           : '当前引擎不是 RVC · Applio：RVC-WebUI 用自带训练页；DDSP-SVC 用自带 webui.py/脚本，.pt + .yaml 打 zip 导入；so-vits-svc 已归档，用自带脚本后放 sovits/logs/44k/。';
     }
     const openBtn = $('btn-open-ui');
-    if (openBtn) openBtn.disabled = !ok;
+    if (openBtn) openBtn.disabled = uiBusy || !ok;
     const copyBtn = $('btn-copy-ui');
     if (copyBtn) copyBtn.disabled = !uiUrl;
   }
@@ -1351,56 +1352,121 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     el.textContent = s;
     el.scrollTop = el.scrollHeight;
   }
+  function setUiBusy(busy) {
+    uiBusy = Boolean(busy);
+    const btn = $('btn-open-ui');
+    if (btn) btn.disabled = uiBusy || !trainEngineOk();
+  }
+  function stopUiPoll() {
+    if (uiTimer) { clearInterval(uiTimer); uiTimer = null; }
+  }
+  function closeUiWindow(win) {
+    try { if (win && !win.closed) win.close(); } catch { /* 已关闭 */ }
+  }
+  // S19：运行中显示进度文案 + 已用时（mm:ss）；ready 清空日志尾并启用复制按钮；error 显示日志尾并恢复按钮
+  function renderUi(u, ctx = {}) {
+    if (!u) return;
+    const win = ctx.win || null;
+    if (u.status === 'ready' && u.url) {
+      stopUiPoll();
+      setUiBusy(false);
+      uiUrl = u.url;
+      const copyBtn = $('btn-copy-ui');
+      if (copyBtn) copyBtn.disabled = false;
+      showUiLog('');
+      if (ctx.openWindow && win) { try { win.location.href = u.url; } catch { /* 窗口被拦截 */ } }
+      message('uiMsg', 'Applio 界面已启动：' + u.url, 'success');
+    } else if (u.status === 'error') {
+      stopUiPoll();
+      setUiBusy(false);
+      closeUiWindow(win);
+      message('uiMsg', u.message || 'Applio 界面启动失败', 'error');
+      if (u.logTail) showUiLog(u.logTail);
+    } else {
+      const base = u.message || '正在启动 Applio 界面…';
+      const withTime = typeof ctx.startedAt === 'number'
+        ? base + '（已用时 ' + fmtElapsed(Date.now() - ctx.startedAt) + '）'
+        : base;
+      message('uiMsg', withTime);
+      if (u.logTail) showUiLog(u.logTail);
+    }
+  }
+  // S19：活动超时（连续 180 秒无变化才提示）+ 总上限 30 分钟；opts.openWindow=false 时不打开/跳转窗口（页面重开恢复用）
+  function startUiPoll(opts = {}) {
+    const openWindow = opts.openWindow === true;
+    const win = opts.win || null;
+    stopUiPoll();
+    setUiBusy(true);
+    const uiStartAt = Number(opts.startedAt) > 0 ? Number(opts.startedAt) : Date.now();
+    let lastUiChangeAt = Date.now();
+    let lastUiSig = '';
+    const ctx = { openWindow, win };
+    uiTimer = setInterval(() => {
+      if (!active) return;
+      const nowT = Date.now();
+      if (nowT - uiStartAt > 1800000) {
+        stopUiPoll();
+        setUiBusy(false);
+        closeUiWindow(win);
+        message('uiMsg', 'Applio 界面启动超时（已用时 ' + fmtElapsed(nowT - uiStartAt) + '）：请查看下方启动日志，或在「环境与安装」切换下载源后重试；也可点「一键安装」补齐预检文件。', 'error');
+        return;
+      }
+      void action('install', { uiPoll: true })
+        .then((u) => {
+          if (!u) return;
+          const sig = String(u.status || '') + '|' + String(u.message || '') + '|' + String(u.logTail || '');
+          if (sig !== lastUiSig) { lastUiSig = sig; lastUiChangeAt = Date.now(); }
+          if (u.status === 'ready' || u.status === 'error') {
+            renderUi(u, ctx);
+            return;
+          }
+          if (Date.now() - lastUiChangeAt > 180000) {
+            stopUiPoll();
+            setUiBusy(false);
+            closeUiWindow(win);
+            message('uiMsg', 'Applio 界面启动已 180 秒没有新进展（已用时 ' + fmtElapsed(Date.now() - uiStartAt) + '），可稍后重试或查看下方日志', 'error');
+            if (u.logTail) showUiLog(u.logTail);
+            return;
+          }
+          renderUi(u, { ...ctx, startedAt: uiStartAt });
+        })
+        .catch((error) => {
+          stopUiPoll();
+          setUiBusy(false);
+          closeUiWindow(win);
+          fail('uiMsg', error);
+        });
+    }, 1500);
+  }
   function doOpenUi() {
     if (!trainEngineOk()) { message('uiMsg', '面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。', 'error'); return; }
+    if (uiBusy) return;
     const win = window.open('', '_blank');
     message('uiMsg', '正在启动 Applio 界面…');
     showUiLog('');
-    const stop = () => { if (uiTimer) { clearInterval(uiTimer); uiTimer = null; } };
-    const closeBlank = () => { try { if (win && !win.closed) win.close(); } catch { /* 已关闭 */ } };
-    const startedAt = Date.now();
-    const renderUi = (u) => {
-      if (!u) return;
-      if (u.status === 'ready' && u.url) {
-        stop();
-        uiUrl = u.url;
-        const copyBtn = $('btn-copy-ui');
-        if (copyBtn) copyBtn.disabled = false;
-        showUiLog('');
-        try { if (win) win.location.href = u.url; } catch { /* 窗口被拦截 */ }
-        message('uiMsg', 'Applio 界面已启动：' + u.url, 'success');
-      } else if (u.status === 'error') {
-        stop();
-        closeBlank();
-        message('uiMsg', u.message || 'Applio 界面启动失败', 'error');
-        if (u.logTail) showUiLog(u.logTail);
-      } else {
-        message('uiMsg', u.message || '正在启动 Applio 界面…');
-        if (u.logTail) showUiLog(u.logTail);
-      }
-    };
-    stop();
+    setUiBusy(true);
     // S18：启动前先补齐 Applio 启动预检文件（原调用 action('install', { ui: true }) 改为带 prefetch: true）
     void action('install', { ui: true, prefetch: true })
       .then((r) => {
         if (r && r.status === 'ready' && r.url) {
-          renderUi({ status: 'ready', url: r.url });
+          renderUi({ status: 'ready', url: r.url }, { openWindow: true, win });
           return;
         }
-        uiTimer = setInterval(() => {
-          if (!active) return;
-          if (Date.now() - startedAt > 180000) {
-            stop();
-            closeBlank();
-            message('uiMsg', 'Applio 界面启动超时，请稍后重试（可查看下方启动日志，或在「环境与安装」切换下载源后重试）。', 'error');
-            return;
-          }
-          void action('install', { uiPoll: true })
-            .then((u) => renderUi(u))
-            .catch((error) => { stop(); closeBlank(); fail('uiMsg', error); });
-        }, 1500);
+        startUiPoll({ openWindow: true, win, startedAt: Number(r && r.startedAt) > 0 ? Number(r.startedAt) : Date.now() });
       })
-      .catch((error) => { closeBlank(); fail('uiMsg', error); });
+      .catch((error) => { closeUiWindow(win); setUiBusy(false); fail('uiMsg', error); });
+  }
+  // S19：页面重开后接上已有启动状态（不打开空白窗、不重新触发 ui:true）
+  function restoreUi(u) {
+    if (!u) return;
+    if (u.status === 'running') {
+      renderUi(u, { startedAt: Number(u.startedAt) > 0 ? Number(u.startedAt) : Date.now() });
+      startUiPoll({ openWindow: false, startedAt: Number(u.startedAt) > 0 ? Number(u.startedAt) : Date.now() });
+    } else if (u.status === 'ready' && u.url) {
+      renderUi(u, { openWindow: false });
+    } else if (u.status === 'error') {
+      renderUi(u, { openWindow: false });
+    }
   }
 
   /* ---------- 统一绑定：每个可见控件都绑到动作或配置键 ---------- */
@@ -1573,6 +1639,8 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     void doJob(true);
     void pollTrain(true);
     void pollInstall(true);
+    // S19：页面重开自动接上 Applio 界面启动状态（running 续轮询 / ready 恢复复制按钮 / error 显示日志尾）
+    void action('install', { uiPoll: true }).then((u) => restoreUi(u)).catch(() => {});
   }
   void boot();
 })();

@@ -447,3 +447,24 @@ createQueue(opts) -> {
   - 训练卡 `#trainCard` 在 `#uiMsg` 后新增 `<pre id="uiLogTail" class="uilog" hidden></pre>`（小号等宽、`max-height:160px;overflow:auto`、`background:var(--sc-code-bg)`；`[hidden]` 全局隐藏；非交互控件，不新增 `data-role` / `data-cfg`）。
   - `doOpenUi()` 改为 `action('install', { ui: true, prefetch: true })`（脚本保留旧字面量注释 `action('install', { ui: true })` 以兼容既有静态断言）；轮询 `renderUi(u)`：`running` 显示 `u.message || '正在启动 Applio 界面…'`，`u.logTail` 非空时显示 `#uiLogTail` 并滚到底；`ready` 隐藏并清空 `#uiLogTail`、启用复制按钮、跳转并提示「Applio 界面已启动：<url>」；`error` 显示 `u.message || 'Applio 界面启动失败'`，`u.logTail` 非空时显示 `#uiLogTail`；面板本地 180s 超时文案为「Applio 界面启动超时，请稍后重试（可查看下方启动日志，或在「环境与安装」切换下载源后重试）。」。
 - 文档与测试：`README.md` 新增「Applio 界面启动修复（S18）」小节；本文件追加本节；新增 `test/applio-ui.mjs`（T1–T12 离线 mock；T11 干净 HEAD worktree 的 `build-index --check` + `ext-contract` 12/12 回归锁；T12 真机声明 + 无 CRLF）；既有测试零修改。
+
+## S19 追加（2026-12-28）
+
+> 以下为 S19「Applio 界面启动补齐清单补全 + 活动超时 + 补齐阶段实时日志 + 防重复触发」约定；既有段落与签名文字不变（只增不改），`plugin.json`（9 actions / 23 config 键 / version 0.1.0 / scopes 四项）一字不改，不新增 config 键。
+
+- `lib/engines/rvc-applio.mjs`：
+  - `PREREQS` 在 `refinegan/f0G24k.pth` 之后追加 `['rvc/models/pretraineds/refinegan/f0D32k.pth','refinegan/f0D32k.pth','']`、`['rvc/models/pretraineds/refinegan/f0G32k.pth','refinegan/f0G32k.pth','']`（sha 为空串）；`refinegan` 共 4 件（`f0D24k`/`f0G24k`/`f0D32k`/`f0G32k`），与 Applio `prerequisites_download.py` 的 `pretraineds_refinegan_list` 对齐；前 5 项顺序/内容不变，win32 仍追加 `ffmpeg.exe`/`ffprobe.exe`（PREREQS 总长 win32 15、非 win 13）。
+  - `ensureUiPrereqs(root, cfg, opts)`：缺失 N 个时先 `onProgress('开始补齐 Applio 启动预检文件：缺 N 个')`，逐项进度文案与节流（250ms/≥10%/100%）不变，全部成功后 `onProgress('启动预检文件已补齐（N 个）')`；已全在仍返回 `{ ok:true, downloaded:0, total:0 }` 且不回调；失败返回消息不变（含「补齐」「失败」「下载源」）。
+  - `defaultSpawnDetached(cmd, args, o)`：`o.logFile` 时改为 `openSync(o.logFile, 'a')` 追加写（保留补齐阶段日志，不再 `'w'` 截断）；其余（`resolveUiSpawnCmd`、`stdio: ['ignore', fd, fd]`、spawn 后 `closeSync`、`detached + windowsHide`）不变。
+  - `openApplioUi(root, cfg, opts)`：spawn `app.py` 前调用 `progress('正在启动 Applio 界面（pythonw）…')`（进 `onProgress` / `ui.json.message` / `applio-ui.log`）；其余行为与 S18 一致（直接调用仍不下载预检文件）。
+- `actions-v5.mjs`：
+  - `ui.json` 每次更新（running 初始、每个 `onProgress`、`ready` / `error`、prefetch 失败、异常）都写 `updatedAt: Date.now()`；`running` 初始同时写 `startedAt`。
+  - `install { ui:true }` 开头：`prev.status === 'ready'` 且 pid 存活的复用逻辑不变；新增 `prev.status === 'running'` 且 `Date.now() - (prev.updatedAt || prev.startedAt || 0) < 180_000` → 直接返回 `{ started:true, status:'running', message: prev.message || '正在准备 Applio 界面…' }`，不新建日志写入器、不重复 prefetch/spawn；已过期（≥180s 无更新）才允许重新开始（新 `createLogWriter({ file: uiLogFile, truncate: true })` 截断日志）。
+  - `install { ui:true }` 启动日志：带 `prefetch:true` 或 running 过期重启时，开始时 `createLogWriter({ file: uiLogFile, truncate: true })` 并写首行 `开始启动 Applio 界面（prefetch: <true|false>）`；`ensureUiPrereqs` 与 `openApplioUi` 的 `onProgress` 同时更新 `ui.json.message`+`updatedAt` 并写入日志；结果写 `[完成] Applio 界面已启动：<url>` 或 `[错误] <message>`；结束时 `writer.close()`（终态落盘前 close，保证 `uiPoll.logTail` 立即完整）。首次不带 `prefetch` 的 `{ ui:true }` 保持 S18 行为（不截断、不写入既有 `applio-ui.log`，仅照旧返回 `logFile`/`logTail`），以兼容既有 `test/applio-ui.mjs` T7 预写 15 行并断言日志尾仍为末尾 12 行的零修改回归锁。
+- `page.html`：
+  - 去掉固定 180 秒总超时；`startUiPoll(opts)` 维护 `lastUiChangeAt`（`status|message|logTail` 签名变化时重置）与 `uiStartAt`：连续 180 秒无变化 → 停止轮询、恢复按钮、提示「Applio 界面启动已 180 秒没有新进展（已用时 mm:ss），可稍后重试或查看下方日志」；总上限 `1800000`（30 分钟）→ 停止并提示「Applio 界面启动超时（已用时 mm:ss）…」；运行中 `#uiMsg` 显示进度文案 + `（已用时 mm:ss）`，`#btn-open-ui` 禁用（`disabled = true`），ready/error/超时后恢复 `disabled = false`。
+  - `renderUi(u, ctx)`：`running` 显示 message + `（已用时 mm:ss）` 与 logTail；`ready` 清空并隐藏日志尾、启用复制按钮、恢复按钮（仅 `ctx.openWindow === true` 时跳转窗口）；`error` 显示 message + logTail、恢复按钮。`startUiPoll({ openWindow:false })` 不打开/跳转窗口。
+  - `boot()` 末尾调用一次 `action('install', { uiPoll: true })` 交 `restoreUi(u)`：`running` → 显示 message/logTail、禁用按钮并续轮询（不打开空白窗、不重新触发 `ui:true`）；`ready` 且 `url` → 设置 `uiUrl`、启用复制按钮、`#uiMsg` 显示已启动；`error` → 显示 message/logTail。
+  - 既有静态字面量保留：注释中的 `action('install', { ui: true })`、`action('install', { uiPoll: true })`、`prefetch: true`、`logTail`、`uiLogTail`、`Applio 界面启动超时`、`Applio 界面启动失败`、`window.open`、控件唯一 id + 单绑定、`ROLES`、禁串、15 token、`--sc-own-base`、`new Function(js)`。
+- `uiPoll.logTail` 语义不变：读 `<dataDir>/applio-ui.log` 末尾 12 行，文件不存在为空串；S19 后补齐阶段与启动阶段日志都在这份文件里（spawn 改为追加，不截断）。
+- 文档与测试：`README.md` 新增「Applio 界面启动补齐清单与活动超时（S19）」小节并补目录 `test/ui-s19.mjs`；本文件追加本节；新增 `test/ui-s19.mjs`（T1–T12 离线 mock；T11 干净 HEAD worktree 的 `build-index --check` + `ext-contract` 12/12 回归锁；T12 真机声明 + 无 CRLF）；`test/applio-ui.mjs` 仅同步 `BASE_PREREQS` 与 T1 need 列表（refinegan `f0D32k`/`f0G32k` 两行），其余断言零修改；其它既有测试零修改。

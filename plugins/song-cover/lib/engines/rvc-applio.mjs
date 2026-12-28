@@ -57,6 +57,9 @@ export const PREREQS = [
   ['rvc/models/predictors/swift.onnx', 'predictors/swift.onnx', ''],
   ['rvc/models/pretraineds/refinegan/f0D24k.pth', 'refinegan/f0D24k.pth', ''],
   ['rvc/models/pretraineds/refinegan/f0G24k.pth', 'refinegan/f0G24k.pth', ''],
+  // S19：prerequisites_download.py 的 pretraineds_refinegan_list 共 4 个（补 f0D32k/f0G32k）
+  ['rvc/models/pretraineds/refinegan/f0D32k.pth', 'refinegan/f0D32k.pth', ''],
+  ['rvc/models/pretraineds/refinegan/f0G32k.pth', 'refinegan/f0G32k.pth', ''],
   // Applio 只在 Windows（os.name == 'nt'）下载 exe；folder_mapping_list 无 "" 键 → 落到 Applio/ffmpeg.exe、Applio/ffprobe.exe
   ...(process.platform === 'win32' ? [
     ['ffmpeg.exe', 'ffmpeg.exe', ''],
@@ -98,6 +101,8 @@ export async function ensureUiPrereqs(root, cfg, opts = {}) {
     ? opts.verifySha
     : (typeof deps.verifySha === 'function' ? deps.verifySha : null);
   let downloaded = 0;
+  // S19：补齐开始/完成提示进 onProgress（actions 会同步写 ui.json.message 与 applio-ui.log）
+  note(`开始补齐 Applio 启动预检文件：缺 ${total} 个`);
   for (let i = 0; i < total; i++) {
     const [rel, hfRel, sha] = missing[i];
     const dest = join(root, 'Applio', rel);
@@ -134,6 +139,7 @@ export async function ensureUiPrereqs(root, cfg, opts = {}) {
       };
     }
   }
+  note(`启动预检文件已补齐（${total} 个）`);
   return { ok: true, downloaded, total };
 }
 
@@ -1237,7 +1243,8 @@ function defaultSpawnDetached(cmd, args, o) {
   if (o && o.logFile) {
     try {
       mkdirSync(dirname(o.logFile), { recursive: true });
-      fd = openSync(o.logFile, 'w');
+      // S19：追加写（保留补齐阶段由 actions 写入的日志，不再用 'w' 截断）
+      fd = openSync(o.logFile, 'a');
     } catch {
       fd = null;
     }
@@ -1341,6 +1348,8 @@ export async function openApplioUi(root, cfg, opts = {}) {
   const url = 'http://127.0.0.1:' + port;
   let exited = false;
   let child = null;
+  // S19：spawn 前把启动提示写进 onProgress（message 与 applio-ui.log 都能看到）
+  progress('正在启动 Applio 界面（pythonw）…');
   try {
     child = spawnDetached(py, ['app.py', '--port', String(port), '--server-name', '127.0.0.1'], {
       cwd: applio,

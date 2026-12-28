@@ -142,6 +142,15 @@
 - **超时/提前退出清理与日志尾**：`openApplioUi` 超时或进程提前退出时杀进程树（win32 `taskkill /PID <pid> /T /F`；POSIX 进程组 kill；可经 `opts.killTree` / `deps.killTree` 注入），并把 `applio-ui.log` 末尾 12 行放进返回的 `logTail`；`ui.json` 的 `running` / `ready` / `error` 带 `logFile: 'applio-ui.log'`，`ready` / `error` 带 `logTail`；`{ uiPoll: true }` 追加 `logTail`（读 `applio-ui.log` 末尾 12 行，文件不存在为空串）。
 - **代码与测试**：`lib/engines/rvc-applio.mjs`（`PREREQS` / `missingPrereqs` / `ensureUiPrereqs` / `resolveUiSpawnCmd` / `openApplioUi`）、`actions-v5.mjs`、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/applio-ui.mjs`（T1–T12 离线 mock）。
 
+## Applio 界面启动补齐清单与活动超时（S19）
+
+- **补齐清单补全**：Applio `prerequisites_download.py` 的 `pretraineds_refinegan_list` 共 4 个（`f0D24k.pth` / `f0G24k.pth` / `f0D32k.pth` / `f0G32k.pth`）；S18 漏了后两个导致本机下完仍卡在 `Downloading all files`，S19 已把 `refinegan/f0D32k.pth`、`refinegan/f0G32k.pth` 追加进 `PREREQS`（在 `f0G24k` 之后，sha 为空串）。首次点「打开 Applio 界面」补齐全部启动预检文件约 **1.4 GB**（视网速可能 10+ 分钟），Windows 另含 `ffmpeg.exe` / `ffprobe.exe`。
+- **补齐进度与实时日志**：`install { ui: true, prefetch: true }` 开始即清空并写入 `<数据目录>/applio-ui.log`（首行「开始启动 Applio 界面（prefetch: …）」），补齐阶段的「开始补齐 Applio 启动预检文件：缺 N 个」「补齐 Applio 启动预检文件 i/N：文件名（pct%）」「启动预检文件已补齐（N 个）」与启动提示「正在启动 Applio 界面（pythonw）…」、完成/错误结果都会写进日志；面板 `#uiLogTail` 轮询即可看到实时日志。`defaultSpawnDetached` 改为追加写（`openSync(..., 'a')`），不再截断补齐阶段日志。（首次不带 `prefetch` 的 `{ ui: true }` 保持 S18 行为，不动已有 `applio-ui.log`。）
+- **活动超时 + 已用时**：面板去掉固定 180 秒总超时，改为**活动超时**——连续 180 秒 `status/message/logTail` 无变化才提示「Applio 界面启动已 180 秒没有新进展（已用时 mm:ss）」，总上限 30 分钟；运行中 `#uiMsg` 显示进度与「（已用时 mm:ss）」，`#btn-open-ui` 禁用，ready/error/超时后恢复。
+- **页面重开自动接上**：关闭或刷新面板后重新进入，`boot()` 会读一次 `{ uiPoll: true }`：运行中自动接着轮询并显示进度与日志尾（不打开空白窗、不重新触发启动），已就绪恢复界面地址与「复制界面地址」按钮，失败则显示错误与日志尾。
+- **运行中不会重复触发**：`ui.json` 每次更新都写 `updatedAt`；`{ ui: true }` 遇到 `status === 'running'` 且 180 秒内有过更新时直接返回 `running` 复用当前任务，不重启、不重复下载/启动；超过 180 秒无更新才允许重新开始（新日志截断重写）。
+- **代码与测试**：`lib/engines/rvc-applio.mjs`、`actions-v5.mjs`、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/ui-s19.mjs`（T1–T12 离线 mock），`test/applio-ui.mjs` 仅同步 `PREREQS` 期望（refinegan 补 2 项）。
+
 ## 云端引擎（自定义 HTTP 接口，S14）
 
 **何时用**：本机没有 GPU / 不想装 Python 时，可选云端引擎：`cover`（整首翻唱）只需 FFmpeg（宿主「功能包」可装），无需本地 Python 与人声分离；`convert`（仅换声）仍需本地人声分离环境（Python / 人声分离 / 分离模型）。接口完全自选——任何实现了下面契约的自定义 HTTP 接口或第三方服务都可以填。
@@ -242,6 +251,7 @@ test/ui-s13.mjs          # S13：分步安装 / 本机文件复用 / 结构化�
 test/cloud.mjs           # S14：云端引擎（自定义 HTTP 接口，cover/convert）+ runtime.json 测试（T1–T13，离线 mock；lib/engines/cloud.mjs）
 test/install-log.mjs     # S16：实时安装日志 / 依赖细粒度进度 / 取消安装 / 下载源切换 / 手动下载指南测试（T1–T14，离线 mock）
 test/applio-ui.mjs       # S18：Applio 界面无窗启动 / 日志落盘 / 启动预检补齐 / 超时清理与日志尾测试（T1–T12，离线 mock）
+test/ui-s19.mjs          # S19：Applio 启动补齐清单补全（refinegan 4 件）/ 活动超时 / 补齐阶段实时日志 / 防重入测试（T1–T12，离线 mock）
 ```
 
 ## 许可
