@@ -1292,6 +1292,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       : '一键安装会依次安装还没就绪的步骤（已装好的会跳过；可能下载好几个 GB），确认现在开始？';
     if (!window.confirm(ask)) return;
     lastError = '';
+    installPollFails = 0;
     resetInstallLog();
     setLogCollapsed(false);
     lastInstallSig = '';
@@ -1353,11 +1354,20 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       void pollInstall();
     } catch (error) { fail('engineError', error); }
   }
+  let installPollFails = 0;
   async function pollInstall(quiet = false) {
     try {
       const p = await action('install', { poll: true, logFrom: logOffset });
+      installPollFails = 0;
       renderInstall(p);
     } catch (error) {
+      // S23：偶发一次超时（例如安装进程正在忙）不立刻判死：连续 3 次失败才停轮询并报错
+      installPollFails += 1;
+      if (installPollFails < 3) {
+        if (!quiet) message('installMsg', '面板响应慢，正在重试（第 ' + installPollFails + ' 次）…');
+        return;
+      }
+      installPollFails = 0;
       if (installTimer) { clearInterval(installTimer); installTimer = null; }
       if (!quiet) fail('engineError', error);
     }

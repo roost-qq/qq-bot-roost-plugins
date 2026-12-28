@@ -709,20 +709,83 @@ function explainInstallError(msg) {
 }
 
 /** 目录体积（字节），统计失败静默跳过。 */
-function dirSizeOf(d) {
+function deadlineOf(budgetMs) {
+  return budgetMs > 0 ? Date.now() + budgetMs : 0;
+}
+
+function budgetHit(deadline, count) {
+  if (!deadline) return false;
+  if (count % 64 !== 0) return false;
+  return Date.now() > deadline;
+}
+
+/**
+ * 目录大小（带时间预算）：超时返回 -1（本次不完整），避免在巨大 site-packages 上同步遍历
+ * 阻塞事件循环导致面板轮询超时（S23）。
+ */
+function dirEntriesOf(dir) {
+  try { return readdirSync(dir, { withFileTypes: true }); } catch { return []; }
+}
+
+function fileSizeOf(file) {
+  try { return statSync(file).size; } catch { return 0; }
+}
+
+export function dirSizeOf(d, budgetMs = 0) {
+  const deadline = deadlineOf(budgetMs);
   let total = 0;
-  const stack = [d];
-  while (stack.length) {
+  let n = 0;
+  const stack = [{ p: d, dir: true }];
+  while (stack.length && !budgetHit(deadline, n)) {
+    n += 1;
     const cur = stack.pop();
-    let entries;
-    try { entries = readdirSync(cur, { withFileTypes: true }); } catch { continue; }
-    for (const e of entries) {
-      const full = join(cur, e.name);
-      if (e.isDirectory()) stack.push(full);
-      else { try { total += statSync(full).size; } catch { /* 文件可能刚被清理 */ } }
-    }
+    if (!cur.dir) { total += fileSizeOf(cur.p); continue; }
+    for (const e of dirEntriesOf(cur.p)) stack.push({ p: join(cur.p, e.name), dir: e.isDirectory() });
   }
-  return total;
+  return stack.length ? -1 : total;
+}
+
+/** S23：带缓存的目录大小采样器：只接受完整遍历的结果（-1 丢弃），读取用 get() 不触发遍历。 */
+export function createDirSampler(dir, budgetMs = 80) {
+  let last = -1;
+  const sample = (ms) => {
+    const v = dirSizeOf(dir, ms || budgetMs);
+    if (v >= 0) last = v;
+    return v;
+  };
+  return { get: () => last, sample };
+}
+
+/** S23：deps 步骤的目录大小跟踪（base/去抖/速度都封装在这里，避免撑大 install 的 deps 分支）。 */
+export function createDepSizeTracker(watchDir, budgetMs = 80) {
+  const sampler = createDirSampler(watchDir, budgetMs);
+  const first = sampler.sample(400);
+  let base = first >= 0 ? first : 0;
+  let ready = first >= 0;
+  let lastBytes = base;
+  let lastAt = Date.now();
+  let speedBps = 0;
+  return {
+    tick() {
+      const bytes = sampler.sample();
+      if (bytes < 0) return null;
+      if (!ready) { base = bytes; lastBytes = bytes; ready = true; return null; }
+      const nowT = Date.now();
+      const dt = Math.max(0.001, (nowT - lastAt) / 1000);
+      const delta = Math.max(0, bytes - lastBytes);
+      lastAt = nowT;
+      lastBytes = bytes;
+      speedBps = delta / dt;
+      if (delta <= 0) return null;
+      return { downloaded: Math.max(0, bytes - base), speedBps };
+    },
+    downloaded() {
+      const v = sampler.sample(400);
+      const size = v >= 0 ? v : Math.max(0, sampler.get());
+      return Math.max(0, size - base);
+    },
+    speed() { return speedBps; },
+  };
 }
 
 /** 找可用 uv：SONG_COVER_UV / root/bin / PATH / ~/.local/bin / ~/.cargo/bin，用 --version 校验。 */
@@ -1185,8 +1248,7 @@ export default {
           const watchDir = uv ? cacheDir : (win ? join(root, 'env', 'Lib', 'site-packages') : join(root, 'env', 'lib'));
           const started = Date.now();
           let lastAt = Date.now();
-          const baseBytes = dirSizeOf(watchDir);
-          let lastBytes = baseBytes;
+          const sizeTracker = createDepSizeTracker(watchDir);
           let emitted = false;
           let detailSent = false;
           const weightDeps = INSTALL_STEP_WEIGHTS.deps || 0;
@@ -1207,8 +1269,7 @@ export default {
             return v.toFixed(0) + ' B';
           };
           const depsDetail = () => {
-            const dirDownloaded = Math.max(0, dirSizeOf(watchDir) - baseBytes);
-            const doneBytes = Math.max(dirDownloaded, parsedBytes);
+            const doneBytes = Math.max(sizeTracker.downloaded(), parsedBytes);
             const settled = phase === '安装到环境' || phase === '完成';
             const depsPct = settled ? 100 : Math.min(85, (doneBytes / (2048 * 1024 * 1024)) * 100);
             const d = {
@@ -1216,7 +1277,7 @@ export default {
               doneBytes,
               totalBytes: 0,
               percent: depsPct,
-              speedBps: lastSpeedBps,
+              speedBps: sizeTracker.speed(),
               indeterminate: !settled,
               phase,
             };
@@ -1266,21 +1327,12 @@ export default {
           };
           const timer = setInterval(() => {
             try {
-              const bytes = dirSizeOf(watchDir);
-              const nowT = Date.now();
-              const dt = Math.max(0.001, (nowT - lastAt) / 1000);
-              const delta = Math.max(0, bytes - lastBytes);
-              const speedBps = delta / dt;
-              const speed = speedBps / (1024 * 1024);
-              lastAt = nowT;
-              lastBytes = bytes;
-              lastSpeedBps = speedBps;
-              if (delta > 0) {
-                emitted = true;
-                const downloadedBytes = Math.max(0, bytes - baseBytes);
-                note(`下载依赖：已下载 ${(downloadedBytes / (1024 * 1024)).toFixed(1)} MB（${speed.toFixed(1)} MB/s）`);
-                emitDeps();
-              }
+              const t = sizeTracker.tick();
+              if (!t) return;
+              emitted = true;
+              lastSpeedBps = t.speedBps;
+              note(`下载依赖：已下载 ${(t.downloaded / (1024 * 1024)).toFixed(1)} MB（${(t.speedBps / (1024 * 1024)).toFixed(1)} MB/s）`);
+              emitDeps();
             } catch { /* 统计失败不影响安装 */ }
           }, 1000);
           timer.unref?.();
@@ -1293,13 +1345,13 @@ export default {
             clearInterval(timer);
           }
           if (!emitted) {
-            const total = Math.max(0, dirSizeOf(watchDir) - baseBytes);
+            const total = sizeTracker.downloaded();
             const elapsed = Math.max(0.1, (Date.now() - started) / 1000);
             note(`下载依赖：已下载 ${(total / (1024 * 1024)).toFixed(1)} MB（${(total / elapsed / (1024 * 1024)).toFixed(1)} MB/s）`);
           }
           if (phase !== '完成' && phase !== '安装到环境') phase = '完成';
           if (!detailSent) {
-            const total = Math.max(0, dirSizeOf(watchDir) - baseBytes);
+            const total = sizeTracker.downloaded();
             const elapsed = Math.max(0.1, (Date.now() - started) / 1000);
             lastSpeedBps = total / elapsed;
             stepFraction = 1;

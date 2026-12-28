@@ -276,3 +276,9 @@ test/ui-s20.mjs          # S20：Applio 一键更新 / 关闭界面 / 链接指�
 - **DSH 退出自动关闭界面**：`server.mjs` 的 `stopEngineOnExit()` 在宿主退出（stdin `end`/`close`、SIGTERM/SIGINT/SIGHUP）时，若 `ui.json` 为 `ready`/`running` 或 pid 仍存活，则结束 Applio 界面进程并把 `ui.json` 写为 `stopped`（仅在宿主拉起环境 `ROOST_EXT_ID=song-cover` 生效；没有运行中界面时零开销直接返回）。
 - **Cookie 检查登录**：`doAccount()` 在输入框有值时会先自动保存再检查；输入框为空且未设置时提示「还没保存 Cookie：把 MUSIC_U 粘贴到上方输入框，再点『检查登录』（会自动保存）」。`#cookieGuide` 教程改为多浏览器通用写法（Network 请求头 / `>>` 折叠的 Application / Firefox 存储 / 浏览器站点数据），并提示 HttpOnly。
 - **引擎切换交互**：切换引擎/后端/引擎预设/云端模式后标记未保存：显示 `#engineDirtyHint`「已切换引擎/后端，尚未保存…（原引擎的文件不会被删除）」，旧就绪灯 `.stale` 变淡、`#readyHint` 改为提示；点「保存设置」后自动刷新新引擎就绪项。预设切换也会置 `cfgDirty`。
+
+## 依赖安装期间轮询防超时（S23）
+
+- deps 步骤的目录大小统计（`dirSizeOf`）改为**带时间预算遍历**：每 64 项检查一次耗时，超预算（默认 80ms）返回 `-1` 丢弃本轮，不再在巨大 `site-packages`/`uv-cache` 上同步遍历几十秒阻塞扩展事件循环（此前会导致面板 `/roost/api/quick` 20 秒超时报「请求超时或页面已切离，请重试。」，即使后台安装其实在正常进行）。
+- `createDirSampler` 只缓存完整遍历的结果；`createDepSizeTracker` 封装 base/去抖/速度，`depsDetail` 读缓存不触发遍历；没有完整样本时仍靠 pip/uv 输出解析显示阶段/当前包/包序号。
+- 面板 `pollInstall` 偶发超时不再立刻判死：连续 3 次失败才停轮询报错，中间显示「面板响应慢，正在重试…」；`doInstall` 开始时重置失败计数；刷新/重开页面仍会自动接上最新安装状态。

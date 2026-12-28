@@ -510,3 +510,9 @@ createQueue(opts) -> {
 - `rvc-applio.mjs` `updateApplio`：新增 `opts.beforeSwap`（替换前 await 回调）；`renameWithRetry(from,to,{ rename?, sleep?, attempts=15, waitMs=400 })` 对 EBUSY/EPERM/EACCES 重试（`deps.renameSync`/`deps.sleep` 可注入）；替换与回滚均走它；catch 中 EBUSY 类错误映射为「Applio 界面进程仍占用目录（请先点「关闭界面」，或手动结束残留的 pythonw.exe 后重试）」。
 - `server.mjs`：导出 `stopEngineOnExit()`；`startServer()` 在 `process.stdin` `end`/`close` 与 `SIGTERM`/`SIGINT`/`SIGHUP` 时调用并退出。仅当 `process.env.ROOST_EXT_ID === MANIFEST.id` 生效；`ui.json` 不存在或非 `ready/running` 且 pid 不存活时直接返回。
 - `page.html`：`#engineDirtyHint`（`<p hidden>`）+ `.parts.stale`；`setEngineDirty(flag)`；`cfg-engine`/`cfg-rvcBackend`/`cfg-svcBackend`/`cfg-engine-preset`/`cfg-cloudMode` change 时置 `cfgDirty` 与 `setEngineDirty(true)`；`loadConfig` 记 `secretSet`；`saveConfig` 返回 boolean 并更新 `secretSet`、成功时 `setEngineDirty(false)`；`doAccount()` 输入框有值先 `await saveConfig()` 再 `action('account')`，空值且未设置时提示先粘贴保存；`#cookieGuide` 改为 Network/`>>` Application/Firefox/站点数据多路径 + HttpOnly 提示。
+
+## S23 追加（2026-12-29）
+
+- `rvc-applio.mjs`：`dirSizeOf(d, budgetMs = 0)` 带时间预算（每 64 项检查，超时返回 `-1`；0 = 不限时），导出 `createDirSampler(dir, budgetMs = 80)`（`sample(ms)` 完整才更新缓存、`get()` 读缓存）与 `createDepSizeTracker(watchDir, budgetMs = 80)`（`tick()` 返回 `{ downloaded, speedBps } | null`、`downloaded()`、`speed()`）。deps 步骤改用 `sizeTracker`：定时器调 `tick()`、`depsDetail`/收尾读 `downloaded()`/`speed()`，不再直接遍历 `dirSizeOf(watchDir)`。
+- `page.html`：`pollInstall` 失败计数 `installPollFails`，`< 3` 时继续轮询并提示「面板响应慢，正在重试（第 N 次）…」，第 3 次才停表并报错；`doInstall` 开始时重置计数。
+- 新增 `test/ui-s23.mjs`（T1–T6：限时遍历/采样器/源码约束/页面重试/回归锁/真机声明+无 CRLF）。
