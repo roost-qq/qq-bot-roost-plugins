@@ -134,6 +134,14 @@
   8. 装好后接回面板：放到默认目录 → 点「检查环境」；或展开「已有文件？指定本机路径」填目录，校验 sha256 后直接复用（不重下）。
 - **代码与测试**：`lib/install-log.mjs`（`createLogWriter` / `readLogDelta`）、`lib/engines/rvc-applio.mjs`（`parseInstallLine` / `sourceMode` / `sourceUrls` / `onLog` / `onSpawn` / `isCancelled`）、`actions-v5.mjs`（`install.log` / `poll logFrom` / `cancel`）、`page.html`；新增 `test/install-log.mjs`（T1–T14 离线 mock）。
 
+## Applio 界面启动修复（S18）
+
+- **不弹终端窗口**：Windows 上 `defaultSpawnDetached` 用同目录的 `pythonw.exe` 启动 `app.py`（`resolveUiSpawnCmd` 解析：`python.exe` 同目录有 `pythonw.exe` 就换用），不再因 `detached` 新建控制台窗口；仍保留 `detached + windowsHide` 让宿主退出后界面可用（POSIX 行为不变）。
+- **启动日志落盘**：`openApplioUi` 支持 `opts.logFile`，`actions-v5` 传 `<数据目录>/applio-ui.log`（`<dataDir>/applio-ui.log`）；`defaultSpawnDetached` 在提供 `logFile` 时以 `stdio: ['ignore', fd, fd]` 把 stdout/stderr 重定向到该文件（spawn 后父进程关闭 fd，子进程保留句柄）。面板「训练音色」卡片的 `#uiLogTail` 在启动中/失败时显示日志尾（末尾 12 行），就绪后隐藏。
+- **启动预检文件补齐**：Applio `app.py` 启动时会无条件检查/下载启动预检文件（`prerequisites_download.py`，默认直连 `huggingface.co`）。`PREREQS` 在原有 5 项之后追加 `f0D32k/f0G32k/f0D48k/f0G48k.pth`、`fcpe.pt`、`swift.onnx`、`refinegan f0D24k/f0G24k.pth`，Windows 追加 `ffmpeg.exe` / `ffprobe.exe`（新增项 sha 为空串，只校验落盘存在）。面板点「打开 Applio 界面」时发 `{ ui: true, prefetch: true }`：先用扩展自己的下载器 `ensureUiPrereqs` 按当前下载源（`pypiMirror`：国内镜像 `hf-mirror.com` 优先 / 官方源 `huggingface.co` 优先）补齐缺失文件并显示「补齐 Applio 启动预检文件 i/N：…」进度，补齐失败则不启动并提示切换下载源后重试；全部就位后再启动界面。不带 `prefetch` 的 `{ ui: true }`（既有调用/测试）行为不变，不触发下载。
+- **超时/提前退出清理与日志尾**：`openApplioUi` 超时或进程提前退出时杀进程树（win32 `taskkill /PID <pid> /T /F`；POSIX 进程组 kill；可经 `opts.killTree` / `deps.killTree` 注入），并把 `applio-ui.log` 末尾 12 行放进返回的 `logTail`；`ui.json` 的 `running` / `ready` / `error` 带 `logFile: 'applio-ui.log'`，`ready` / `error` 带 `logTail`；`{ uiPoll: true }` 追加 `logTail`（读 `applio-ui.log` 末尾 12 行，文件不存在为空串）。
+- **代码与测试**：`lib/engines/rvc-applio.mjs`（`PREREQS` / `missingPrereqs` / `ensureUiPrereqs` / `resolveUiSpawnCmd` / `openApplioUi`）、`actions-v5.mjs`、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/applio-ui.mjs`（T1–T12 离线 mock）。
+
 ## 云端引擎（自定义 HTTP 接口，S14）
 
 **何时用**：本机没有 GPU / 不想装 Python 时，可选云端引擎：`cover`（整首翻唱）只需 FFmpeg（宿主「功能包」可装），无需本地 Python 与人声分离；`convert`（仅换声）仍需本地人声分离环境（Python / 人声分离 / 分离模型）。接口完全自选——任何实现了下面契约的自定义 HTTP 接口或第三方服务都可以填。
@@ -233,6 +241,7 @@ test/train.mjs           # S12：RVC·Applio 面板训练测试（T1–T11，离
 test/ui-s13.mjs          # S13：分步安装 / 本机文件复用 / 结构化进度与恢复 / 标签页界面 / 训练改走引擎界面测试（T1–T12，离线 mock）
 test/cloud.mjs           # S14：云端引擎（自定义 HTTP 接口，cover/convert）+ runtime.json 测试（T1–T13，离线 mock；lib/engines/cloud.mjs）
 test/install-log.mjs     # S16：实时安装日志 / 依赖细粒度进度 / 取消安装 / 下载源切换 / 手动下载指南测试（T1–T14，离线 mock）
+test/applio-ui.mjs       # S18：Applio 界面无窗启动 / 日志落盘 / 启动预检补齐 / 超时清理与日志尾测试（T1–T12，离线 mock）
 ```
 
 ## 许可

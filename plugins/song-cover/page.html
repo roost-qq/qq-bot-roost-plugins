@@ -106,6 +106,7 @@ progress::-moz-progress-bar{background:var(--sc-accent);border-radius:999px}
 .success{color:var(--sc-success)}
 code{font:12px ui-monospace,monospace;background:var(--sc-code-bg);border-radius:4px;padding:1px 4px}
 pre{font:12px ui-monospace,monospace;background:var(--sc-code-bg);border-radius:8px;padding:10px;overflow:auto;max-height:220px}
+.uilog{font:12px/1.5 ui-monospace,"SFMono-Regular",Consolas,monospace;background:var(--sc-code-bg);border:1px solid var(--sc-edge);border-radius:8px;padding:10px;max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
 table{width:100%;border-collapse:collapse;margin-top:8px}
 th,td{text-align:left;border-bottom:1px solid var(--sc-edge);padding:7px 8px;font-size:13px;vertical-align:top}
 th{color:var(--sc-muted);font-weight:500}
@@ -347,6 +348,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 </div>
 <p id="trainEngineHint" class="hint">面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。</p>
 <p id="uiMsg" class="message" role="status" aria-live="polite">尚未启动引擎界面。</p>
+<pre id="uiLogTail" class="uilog" hidden></pre>
 </section>
 
 <section class="card" data-panel="sound" aria-labelledby="soundTitle" hidden>
@@ -1340,45 +1342,61 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     void quiet;
     return null;
   }
+  function showUiLog(text) {
+    const el = $('uiLogTail');
+    if (!el) return;
+    const s = String(text || '');
+    if (!s) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.textContent = s;
+    el.scrollTop = el.scrollHeight;
+  }
   function doOpenUi() {
     if (!trainEngineOk()) { message('uiMsg', '面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。', 'error'); return; }
     const win = window.open('', '_blank');
     message('uiMsg', '正在启动 Applio 界面…');
+    showUiLog('');
     const stop = () => { if (uiTimer) { clearInterval(uiTimer); uiTimer = null; } };
     const closeBlank = () => { try { if (win && !win.closed) win.close(); } catch { /* 已关闭 */ } };
     const startedAt = Date.now();
+    const renderUi = (u) => {
+      if (!u) return;
+      if (u.status === 'ready' && u.url) {
+        stop();
+        uiUrl = u.url;
+        const copyBtn = $('btn-copy-ui');
+        if (copyBtn) copyBtn.disabled = false;
+        showUiLog('');
+        try { if (win) win.location.href = u.url; } catch { /* 窗口被拦截 */ }
+        message('uiMsg', 'Applio 界面已启动：' + u.url, 'success');
+      } else if (u.status === 'error') {
+        stop();
+        closeBlank();
+        message('uiMsg', u.message || 'Applio 界面启动失败', 'error');
+        if (u.logTail) showUiLog(u.logTail);
+      } else {
+        message('uiMsg', u.message || '正在启动 Applio 界面…');
+        if (u.logTail) showUiLog(u.logTail);
+      }
+    };
     stop();
-    void action('install', { ui: true })
+    // S18：启动前先补齐 Applio 启动预检文件（原调用 action('install', { ui: true }) 改为带 prefetch: true）
+    void action('install', { ui: true, prefetch: true })
       .then((r) => {
         if (r && r.status === 'ready' && r.url) {
-          uiUrl = r.url;
-          const copyBtn = $('btn-copy-ui');
-          if (copyBtn) copyBtn.disabled = false;
-          try { if (win) win.location.href = r.url; } catch { /* 窗口被拦截 */ }
-          message('uiMsg', 'Applio 界面已启动：' + r.url, 'success');
+          renderUi({ status: 'ready', url: r.url });
           return;
         }
         uiTimer = setInterval(() => {
           if (!active) return;
-          if (Date.now() - startedAt > 180000) { stop(); closeBlank(); message('uiMsg', 'Applio 界面启动超时，请稍后重试。', 'error'); return; }
+          if (Date.now() - startedAt > 180000) {
+            stop();
+            closeBlank();
+            message('uiMsg', 'Applio 界面启动超时，请稍后重试（可查看下方启动日志，或在「环境与安装」切换下载源后重试）。', 'error');
+            return;
+          }
           void action('install', { uiPoll: true })
-            .then((u) => {
-              if (!u) return;
-              if (u.status === 'ready' && u.url) {
-                stop();
-                uiUrl = u.url;
-                const copyBtn = $('btn-copy-ui');
-                if (copyBtn) copyBtn.disabled = false;
-                try { if (win) win.location.href = u.url; } catch { /* 窗口被拦截 */ }
-                message('uiMsg', 'Applio 界面已启动：' + u.url, 'success');
-              } else if (u.status === 'error') {
-                stop();
-                closeBlank();
-                message('uiMsg', u.message || 'Applio 界面启动失败', 'error');
-              } else if (u.message) {
-                message('uiMsg', u.message);
-              }
-            })
+            .then((u) => renderUi(u))
             .catch((error) => { stop(); closeBlank(); fail('uiMsg', error); });
         }, 1500);
       })

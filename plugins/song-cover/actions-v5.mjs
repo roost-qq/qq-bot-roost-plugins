@@ -24,7 +24,7 @@ import { pathsOf, readJson } from './lib/store.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
 import { createTrainer } from './lib/train.mjs';
-import applio, { INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi } from './lib/engines/rvc-applio.mjs';
+import applio, { INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi, ensureUiPrereqs } from './lib/engines/rvc-applio.mjs';
 import webui from './lib/engines/rvc-webui.mjs';
 import ddsp from './lib/engines/svc-ddsp.mjs';
 import sovits from './lib/engines/sovits.mjs';
@@ -130,6 +130,11 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
     } catch { /* 杀进程失败不抛错 */ }
   };
   const uiFile = join(dir, 'ui.json');
+  // S18：Applio 界面启动日志（pythonw 的 stdout/stderr 重定向落盘）
+  const uiLogFile = join(dir, 'applio-ui.log');
+  const uiLogTailOf = () => {
+    try { return readLogDelta(uiLogFile, null, { tailLines: 12 }).lines.join('\n'); } catch { return ''; }
+  };
   const installState = () => readJson(installFile, null);
   const writeInstall = (patch) => {
     const prev = installState() || {};
@@ -252,12 +257,14 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         try { writeRuntimeInfo(pipeline.status()); } catch { /* 忽略 */ }
         return { ok: true, cancelled: true, message: '正在取消安装…' };
       }
-      // S13：Applio 自带界面启动状态轮询
+      // S13：Applio 自带界面启动状态轮询（S18：追加 logTail 读 applio-ui.log 末尾 12 行）
       if (payload && payload.uiPoll === true) {
         const u = readJson(uiFile, null);
-        return u && typeof u === 'object' && !Array.isArray(u) ? u : { status: 'idle', url: '', message: '' };
+        const base = u && typeof u === 'object' && !Array.isArray(u) ? u : { status: 'idle', url: '', message: '' };
+        return { ...base, logTail: uiLogTailOf() };
       }
       // S13：快捷启动 Applio 自带 WebUI（后台启动 + ui.json 落盘，面板用 uiPoll 轮询）
+      // S18：payload.prefetch === true 时先补齐启动预检文件（ensureUiPrereqs），失败不 spawn；日志写 applio-ui.log
       if (payload && payload.ui === true) {
         const c = getConfig();
         must(engineOf(c).id === 'rvc-applio', '只有 RVC · Applio 支持从面板快捷打开界面；其它后端请按其官方文档手动启动');
@@ -268,29 +275,63 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
           try { process.kill(Number(prev.pid), 0); alive = true; } catch { alive = false; }
           if (alive) return { started: true, status: 'ready', url: prev.url, message: 'Applio 界面已在运行' };
         }
-        atomicJson(uiFile, { status: 'running', url: '', message: '正在启动 Applio 界面…', startedAt: Date.now() });
+        const prefetch = payload.prefetch === true;
+        atomicJson(uiFile, {
+          status: 'running', url: '', logFile: 'applio-ui.log',
+          message: prefetch ? '正在准备 Applio 启动预检文件…' : '正在启动 Applio 界面…',
+          startedAt: Date.now(),
+        });
+        const uiDeps = deps.uiDeps || {};
         Promise.resolve()
-          .then(() => openApplioUi(envRootOf(c), c, {
-            env, log, fetchHead: deps.fetch, deps: deps.uiDeps || {},
-            onProgress: (s) => {
-              const cur = readJson(uiFile, {}) || {};
-              atomicJson(uiFile, { ...cur, message: String(s) });
-            },
-          }))
+          .then(async () => {
+            if (prefetch) {
+              const pre = await ensureUiPrereqs(envRootOf(c), c, {
+                env,
+                deps: uiDeps,
+                fetchHead: deps.fetch,
+                fetchImpl: uiDeps.fetch,
+                onProgress: (s) => {
+                  const cur = readJson(uiFile, {}) || {};
+                  atomicJson(uiFile, { ...cur, message: String(s) });
+                },
+              });
+              if (!pre || pre.ok === false) {
+                atomicJson(uiFile, {
+                  status: 'error', ok: false, url: '', logFile: 'applio-ui.log',
+                  message: (pre && pre.message) || '补齐 Applio 启动预检文件失败，请在「环境与安装」切换下载源后重试',
+                  finishedAt: Date.now(),
+                });
+                return { __prefetchFailed: true };
+              }
+            }
+            return openApplioUi(envRootOf(c), c, {
+              env, log, fetchHead: deps.fetch, logFile: uiLogFile,
+              deps: { ...uiDeps, killTree: deps.killTree || uiDeps.killTree },
+              onProgress: (s) => {
+                const cur = readJson(uiFile, {}) || {};
+                atomicJson(uiFile, { ...cur, message: String(s) });
+              },
+            });
+          })
           .then((r) => {
+            if (r && r.__prefetchFailed) return;
+            const logTail = r && typeof r.logTail === 'string' ? r.logTail : '';
             if (r && r.ok) {
               atomicJson(uiFile, {
                 status: 'ready', ok: true, url: r.url, port: r.port, pid: r.pid,
+                logFile: 'applio-ui.log', logTail,
                 message: r.message || 'Applio 界面已启动', finishedAt: Date.now(),
               });
             } else {
               atomicJson(uiFile, {
-                status: 'error', ok: false, url: '', message: (r && r.message) || 'Applio 界面启动失败', finishedAt: Date.now(),
+                status: 'error', ok: false, url: '', logFile: 'applio-ui.log', logTail,
+                message: (r && r.message) || 'Applio 界面启动失败', finishedAt: Date.now(),
               });
             }
           })
           .catch((e) => atomicJson(uiFile, {
-            status: 'error', ok: false, url: '', message: String((e && e.message) || 'Applio 界面启动失败'), finishedAt: Date.now(),
+            status: 'error', ok: false, url: '', logFile: 'applio-ui.log', logTail: uiLogTailOf(),
+            message: String((e && e.message) || 'Applio 界面启动失败'), finishedAt: Date.now(),
           }));
         return { started: true, status: 'running', message: '正在启动 Applio 界面…' };
       }

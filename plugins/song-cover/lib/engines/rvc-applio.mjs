@@ -12,18 +12,19 @@
  *   stdout/stderr 逐行喂 log（log 只写日志/回调，绝不 console.log 到 stdout）。
  * - 超时由调用方（S05）包；这里每个 spawn 有 timeoutMs 兜底防挂死。
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createHash } from 'node:crypto';
 import {
   existsSync, mkdirSync, readdirSync, writeFileSync, readFileSync, renameSync, rmSync, statSync,
-  cpSync, copyFileSync,
+  cpSync, copyFileSync, openSync, closeSync,
 } from 'node:fs';
 import { join, basename, dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { readZip } from '../zip.mjs';
 import { fetchFile } from '../downloader.mjs';
 import { resolveFfmpeg } from '../envcheck.mjs';
+import { readLogDelta } from '../install-log.mjs';
 
 /** Applio 固定 commit（aurabot 已验证的可用版本）。 */
 const APPLIO_COMMIT = 'c817f1f83f689ef72e0dfeb1c17ae990b9248506';
@@ -47,8 +48,94 @@ export const PREREQS = [
   // S12：训练预训练（40k 采样率固定；Applio ensure_pretrained 要求 hifi-gan/f0G40k.pth + f0D40k.pth）
   ['rvc/models/pretraineds/hifi-gan/f0G40k.pth', 'pretrained_v2/f0G40k.pth', '3b2c44035e782c4b14ddc0bede9e2f4a724d025cd073f736d4f43708453adfcb'],
   ['rvc/models/pretraineds/hifi-gan/f0D40k.pth', 'pretrained_v2/f0D40k.pth', '6b6ab091e70801b28e3f41f335f2fc5f3f35c75b39ae2628d419644ec2b0fa09'],
+  // S18：Applio app.py 启动预检（prerequisites_download.py）会无条件检查/下载的文件；sha 为空表示只校验落盘存在
+  ['rvc/models/pretraineds/hifi-gan/f0D32k.pth', 'pretrained_v2/f0D32k.pth', ''],
+  ['rvc/models/pretraineds/hifi-gan/f0G32k.pth', 'pretrained_v2/f0G32k.pth', ''],
+  ['rvc/models/pretraineds/hifi-gan/f0D48k.pth', 'pretrained_v2/f0D48k.pth', ''],
+  ['rvc/models/pretraineds/hifi-gan/f0G48k.pth', 'pretrained_v2/f0G48k.pth', ''],
+  ['rvc/models/predictors/fcpe.pt', 'predictors/fcpe.pt', ''],
+  ['rvc/models/predictors/swift.onnx', 'predictors/swift.onnx', ''],
+  ['rvc/models/pretraineds/refinegan/f0D24k.pth', 'refinegan/f0D24k.pth', ''],
+  ['rvc/models/pretraineds/refinegan/f0G24k.pth', 'refinegan/f0G24k.pth', ''],
+  // Applio 只在 Windows（os.name == 'nt'）下载 exe；folder_mapping_list 无 "" 键 → 落到 Applio/ffmpeg.exe、Applio/ffprobe.exe
+  ...(process.platform === 'win32' ? [
+    ['ffmpeg.exe', 'ffmpeg.exe', ''],
+    ['ffprobe.exe', 'ffprobe.exe', ''],
+  ] : []),
 ];
 const HF_HOSTS = ['https://hf-mirror.com', 'https://huggingface.co'];
+
+/** S18：返回 PREREQS 中 `<root>/Applio/<rel>` 不存在或 0 字节的条目。 */
+export function missingPrereqs(root) {
+  const applio = join(root, 'Applio');
+  return PREREQS.filter(([rel]) => {
+    const f = join(applio, rel);
+    try {
+      return !existsSync(f) || statSync(f).size === 0;
+    } catch {
+      return true;
+    }
+  });
+}
+
+/**
+ * S18：补齐 Applio 启动预检文件（复用扩展下载器 + 下载源重排）。
+ * opts: { env, fetchHead, fetchImpl, deps:{ fetch }, onProgress, verifySha }
+ * 返回 { ok:true, downloaded, total } 或 { ok:false, downloaded, missing, message }。
+ */
+export async function ensureUiPrereqs(root, cfg, opts = {}) {
+  const c = cfg && typeof cfg === 'object' ? cfg : {};
+  const deps = opts.deps || {};
+  const fetchImpl = opts.fetchImpl || deps.fetch || fetchFile;
+  const py = pythonOf(root, opts.env || process.env);
+  const missing = missingPrereqs(root);
+  const total = missing.length;
+  if (!total) return { ok: true, downloaded: 0, total: 0 };
+  let mode = 'official';
+  try { mode = await sourceMode(c.pypiMirror, opts.fetchHead || fetch); } catch { mode = 'official'; }
+  const note = (s) => { try { opts.onProgress?.(String(s)); } catch { /* 回调失败不影响补齐 */ } };
+  const verifySha = typeof opts.verifySha === 'function'
+    ? opts.verifySha
+    : (typeof deps.verifySha === 'function' ? deps.verifySha : null);
+  let downloaded = 0;
+  for (let i = 0; i < total; i++) {
+    const [rel, hfRel, sha] = missing[i];
+    const dest = join(root, 'Applio', rel);
+    const urls = sourceUrls(HF_HOSTS.map((h) => `${h}/IAHispano/Applio/resolve/main/Resources/${hfRel}`), mode);
+    const label = `补齐 Applio 启动预检文件 ${i + 1}/${total}：${basename(rel)}`;
+    note(label);
+    let lastAt = 0;
+    let lastPct = -1;
+    const onProgress = (done, tot) => {
+      const d = Math.max(0, Number(done) || 0);
+      const t = Math.max(0, Number(tot) || 0);
+      const pct = t > 0 ? Math.floor((d / t) * 100) : 0;
+      const nowT = Date.now();
+      if (nowT - lastAt < 250 && pct - lastPct < 10 && pct < 100) return;
+      lastAt = nowT;
+      lastPct = pct;
+      note(`${label}（${pct}%）`);
+    };
+    try {
+      await fetchImpl(dest, urls, {
+        sha256: sha || undefined, python: py, timeoutMs: 60 * 60_000, onProgress,
+      });
+      if (!existsSync(dest) || statSync(dest).size === 0) throw new Error('下载后的文件不存在或为空');
+      if (sha && verifySha && !verifySha(dest, sha)) throw new Error('sha256 校验不通过');
+      downloaded += 1;
+    } catch (e) {
+      const remaining = total - downloaded;
+      const why = explainInstallError(e && e.message);
+      return {
+        ok: false,
+        downloaded,
+        missing: missing.slice(downloaded),
+        message: `补齐 Applio 启动预检文件失败（还缺 ${remaining} 个，镜像与官方源都试过了）：${why}；可在「环境与安装」切换下载源后重试，或点「一键安装」补齐`,
+      };
+    }
+  }
+  return { ok: true, downloaded, total };
+}
 
 /** 人声分离模型下载表（照 aurabot SEPARATOR_FILES / SEPARATOR_LIST 迁入）。 */
 const GH_UVR = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models';
@@ -1052,7 +1139,7 @@ export default {
           }
           if (reused) continue;
           try {
-            await fetchImpl(dest, urls, { sha256: sha, python: py, onProgress: progressOf(basename(rel), i, PREREQS.length), timeoutMs: 60 * 60_000, ...fetchExtra });
+            await fetchImpl(dest, urls, { sha256: sha || undefined, python: py, onProgress: progressOf(basename(rel), i, PREREQS.length), timeoutMs: 60 * 60_000, ...fetchExtra });
           } catch (e) {
             note(`预训练文件 ${basename(rel)} 未就绪`);
             return { ok: false, message: `预训练文件 ${basename(rel)} 下载失败：${explainInstallError(e && e.message)}` };
@@ -1127,9 +1214,46 @@ function defaultPickPort() {
   });
 }
 
-/** 默认后台启动（detached + unref + ignore stdio），返回 { pid, onExit(cb) }。 */
+/**
+ * S18：解析 Applio 界面启动用的命令：Windows 且 cmd 为 python.exe 时，同目录有 pythonw.exe 就换用它
+ * （pythonw 无控制台，不会弹终端窗口）；否则原样返回。
+ */
+export function resolveUiSpawnCmd(cmd, platform = process.platform) {
+  const c = String(cmd || '');
+  if (platform !== 'win32') return c;
+  if (basename(c).toLowerCase() !== 'python.exe') return c;
+  const pyw = join(dirname(c), 'pythonw.exe');
+  try { return existsSync(pyw) ? pyw : c; } catch { return c; }
+}
+
+/**
+ * 默认后台启动（detached + unref），返回 { pid, onExit(cb) }。
+ * S18：Windows 用 pythonw.exe 避免弹终端窗口；o.logFile 提供时把 stdout/stderr 重定向到该文件
+ * （spawn 后父进程立即关 fd，子进程保留句柄），否则维持 ignore。
+ */
 function defaultSpawnDetached(cmd, args, o) {
-  const child = spawn(cmd, args, { cwd: o.cwd, env: o.env, detached: true, windowsHide: true, stdio: 'ignore' });
+  const realCmd = resolveUiSpawnCmd(cmd, process.platform);
+  let fd = null;
+  if (o && o.logFile) {
+    try {
+      mkdirSync(dirname(o.logFile), { recursive: true });
+      fd = openSync(o.logFile, 'w');
+    } catch {
+      fd = null;
+    }
+  }
+  let child;
+  try {
+    child = spawn(realCmd, args, {
+      cwd: o.cwd,
+      env: o.env,
+      detached: true,
+      windowsHide: true,
+      stdio: fd !== null ? ['ignore', fd, fd] : 'ignore',
+    });
+  } finally {
+    if (fd !== null) { try { closeSync(fd); } catch { /* 子进程已持有句柄 */ } }
+  }
   child.unref();
   return {
     pid: child.pid,
@@ -1139,10 +1263,25 @@ function defaultSpawnDetached(cmd, args, o) {
   };
 }
 
+/** S18：杀 Applio 界面进程树（win32 taskkill /T /F；POSIX 进程组 kill）；吞错。 */
+function defaultKillTree(pid) {
+  const p = Number(pid) || 0;
+  if (!p || p <= 0) return;
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/PID', String(p), '/T', '/F'], { windowsHide: true });
+    } else {
+      try { process.kill(-p, 'SIGTERM'); } catch { try { process.kill(p, 'SIGKILL'); } catch { /* 已退出 */ } }
+    }
+  } catch { /* 杀进程失败不抛错 */ }
+}
+
 /**
  * S13：启动 Applio 自带的 Gradio WebUI（训练/推理界面），供面板「打开 Applio 界面」调用。
  * 首次会补装界面依赖 gradio + pypresence；全部进程/端口/探针/睡眠经 opts.deps 注入（测试离线 mock）。
- * @returns {Promise<{ ok:boolean, url?:string, port?:number, pid?:number, message:string }>}
+ * S18：opts.logFile 透传给 spawnDetached（日志落盘）；超时/提前退出杀进程树（可注入 opts.killTree / deps.killTree）
+ * 并返回 logTail（applio-ui.log 末尾 12 行）。
+ * @returns {Promise<{ ok:boolean, url?:string, port?:number, pid?:number, message:string, logTail?:string }>}
  */
 export async function openApplioUi(root, cfg, opts = {}) {
   const c = cfg && typeof cfg === 'object' ? cfg : {};
@@ -1162,6 +1301,22 @@ export async function openApplioUi(root, cfg, opts = {}) {
   const pollTimeoutMs = Number.isFinite(Number(deps.pollTimeoutMs)) ? Number(deps.pollTimeoutMs) : 120_000;
   const pollIntervalMs = Number.isFinite(Number(deps.pollIntervalMs)) ? Number(deps.pollIntervalMs) : 1000;
   const progress = (s) => { try { opts.onProgress?.(String(s)); } catch { /* 忽略 */ } };
+  const logFile = typeof opts.logFile === 'string' && opts.logFile ? opts.logFile : '';
+  const readLogTail = () => {
+    if (!logFile) return '';
+    try { return readLogDelta(logFile, null, { tailLines: 12 }).lines.join('\n'); } catch { return ''; }
+  };
+  // 注入的 killTree 优先；未注入时只在真实默认 spawnDetached 路径下杀（测试注入 spawnDetached 时不杀，避免误杀测试进程）
+  const injectedKillTree = typeof opts.killTree === 'function'
+    ? opts.killTree
+    : (typeof deps.killTree === 'function' ? deps.killTree : null);
+  const killTree = (pid) => {
+    const p = Number(pid) || 0;
+    if (!p) return;
+    if (injectedKillTree) { try { injectedKillTree(p); } catch { /* 忽略 */ } return; }
+    if (deps.spawnDetached) return;
+    defaultKillTree(p);
+  };
 
   // 探测 gradio / pypresence，缺则首次补装（与引擎依赖同源镜像策略）
   let hasUiDeps = false;
@@ -1190,6 +1345,7 @@ export async function openApplioUi(root, cfg, opts = {}) {
     child = spawnDetached(py, ['app.py', '--port', String(port), '--server-name', '127.0.0.1'], {
       cwd: applio,
       env: { ...env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+      ...(logFile ? { logFile } : {}),
     });
   } catch {
     return { ok: false, message: 'Applio 界面启动失败（进程已退出），请检查环境或手动运行 python app.py' };
@@ -1198,15 +1354,24 @@ export async function openApplioUi(root, cfg, opts = {}) {
   try { child?.onExit?.(() => { exited = true; }); } catch { /* 忽略 */ }
   const startedAt = now();
   for (;;) {
-    if (exited) return { ok: false, message: 'Applio 界面启动失败（进程已退出），请检查环境或手动运行 python app.py' };
+    if (exited) {
+      killTree(pid);
+      const logTail = readLogTail();
+      return { ok: false, message: 'Applio 界面启动失败（进程已退出，请检查环境或手动运行 python app.py）', logTail };
+    }
     try {
       const res = await fetchProbe(url);
       if (res && Number(res.status) < 500) {
-        return { ok: true, url, port, pid, message: 'Applio 界面已启动' };
+        return {
+          ok: true, url, port, pid, message: 'Applio 界面已启动', logTail: '',
+          ...(logFile ? { logFile } : {}),
+        };
       }
     } catch { /* 还没就绪，继续等 */ }
     if (now() - startedAt >= pollTimeoutMs) {
-      return { ok: false, message: 'Applio 界面启动超时（首次启动较慢，可稍后重试或手动运行 python app.py）' };
+      killTree(pid);
+      const logTail = readLogTail();
+      return { ok: false, message: 'Applio 界面启动超时（首次启动较慢，可稍后重试或手动运行 python app.py）', logTail };
     }
     await sleep(pollIntervalMs);
   }
