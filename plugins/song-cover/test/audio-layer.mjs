@@ -278,7 +278,7 @@ test('T11 mixArgs 含/不含 inst 两分支', async () => {
   const withInst = mixArgs({ vocals: 'v.wav', inst: 'i.wav', vol: 1.2, iv: 0.8, out: 'o.m4a' });
   assert.deepEqual(withInst.slice(0, 8), ['-y', '-hide_banner', '-loglevel', 'error', '-i', 'v.wav', '-i', 'i.wav']);
   const fc = withInst[withInst.indexOf('-filter_complex') + 1];
-  assert.match(fc, /amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0\.95/);
+  assert.match(fc, /amix=inputs=2:duration=longest,volume=2,alimiter=limit=0\.95/);
   assert.deepEqual(withInst.slice(-7), ['-ac', '2', '-ar', '44100', '-b:a', '192k', 'o.m4a']);
   const noInst = mixArgs({ vocals: 'v.wav', inst: '', vol: 1, iv: 0.5, out: 'o.m4a' });
   assert.ok(noInst.includes('volume=1,alimiter=limit=0.95'));

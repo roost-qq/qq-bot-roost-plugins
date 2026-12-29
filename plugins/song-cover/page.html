@@ -862,7 +862,8 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
     }
     for (const row of rows) {
       const tr = document.createElement('tr');
-      for (const text of [new Date(row.at || Date.now()).toLocaleString(), row.title || row.taskId || '—', row.ok ? '成功' : (scrub(row.message || '失败'))]) {
+      const failText = row.ok ? '成功' : ('[' + (row.stage || '—') + '] ' + scrub(row.message || '失败') + (row.detail && row.detail !== row.message ? ' · ' + scrub(row.detail).slice(0, 160) : ''));
+      for (const text of [new Date(row.at || Date.now()).toLocaleString(), row.title || row.taskId || '—', failText]) {
         const td = document.createElement('td');
         td.textContent = String(text);
         tr.appendChild(td);

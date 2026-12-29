@@ -403,7 +403,7 @@ test('T8 actions {uiStop:true}：ready pid 4242 → killTree(4242)、ui.json sto
     status: 'ready', ok: true, url: 'http://127.0.0.1:13049', pid: 4242, message: 'Applio 界面已启动',
   }));
   writeFile(path.join(dataDir, 'applio-ui.log'), 'OLD-UI-LINE\n');
-  const actions = mkActions(mod, { dataDir, envRoot, deps: { killTree: (pid) => kills.push(pid) } });
+  const actions = mkActions(mod, { dataDir, envRoot, deps: { killTree: (pid) => kills.push(pid), listPids: () => [], isAlive: () => false } });
   const r = await actions.install({ uiStop: true });
   assert.equal(r.ok, true);
   assert.equal(r.data.ok, true);
@@ -423,7 +423,7 @@ test('T8 actions {uiStop:true}：ready pid 4242 → killTree(4242)、ui.json sto
   assert.deepEqual(kills, [4242], '未运行时不应再杀进程');
 
   const freshDir = tmp('t8-fresh');
-  const freshActions = mkActions(mod, { dataDir: freshDir, envRoot, deps: { killTree: (pid) => kills.push(pid) } });
+  const freshActions = mkActions(mod, { dataDir: freshDir, envRoot, deps: { killTree: (pid) => kills.push(pid), listPids: () => [], isAlive: () => false } });
   const idle = await freshActions.install({ uiStop: true });
   assert.equal(idle.ok, true);
   assert.equal(idle.data.status, 'idle');

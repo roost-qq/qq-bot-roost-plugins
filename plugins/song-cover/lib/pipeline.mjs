@@ -17,7 +17,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, rmSync } from 'node:fs';
 import { basename, delimiter, dirname, join } from 'node:path';
 
 import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
@@ -28,6 +28,7 @@ import { rankCandidates } from './rank.mjs';
 import { checkRoot, listDrives, resolveFfmpeg, separatorOk, separatorModelOk } from './envcheck.mjs';
 import { nudgeMood, llmText } from './hoststate.mjs';
 import { failPrompt, cleanFailLine } from './feedback.mjs';
+import { cleanDetail } from './studio-errors.mjs';
 
 // S03 六模块 + S04 四引擎（真实实现；deps 可覆盖用于离线测试）
 import * as neteaseMod from './netease.mjs';
@@ -263,13 +264,39 @@ function separatorEnv(env) {
   return sepEnv;
 }
 
+/**
+ * S32：解析 audio-separator 可执行文件。显式 cfg/env 优先；否则用环境根 venv 里的
+ * `<envRoot>/env/Scripts/audio-separator.exe`（win）或 `.../bin/audio-separator`（posix）——
+ * 扩展进程的 PATH 通常不含 venv Scripts，裸名 `audio-separator` 会 ENOENT（试唱失败根因）。
+ */
+function explicitSeparator(c, env) {
+  return (c && c.separatorExe) || (env && env.SONG_COVER_SEPARATOR) || process.env.SONG_COVER_SEPARATOR || '';
+}
+
+function envRootOfConfig(c, dir) {
+  const root = c && c.envRoot ? String(c.envRoot).trim() : '';
+  return root || join(dir, 'env');
+}
+
+function safeExists(p) {
+  try { return existsSync(p); } catch { return false; }
+}
+
+export function separatorExeOf(c, dir, env) {
+  const explicit = explicitSeparator(c, env);
+  if (explicit) return String(explicit);
+  const win = process.platform === 'win32';
+  const cand = join(envRootOfConfig(c, dir), 'env', win ? 'Scripts' : 'bin', win ? 'audio-separator.exe' : 'audio-separator');
+  return safeExists(cand) ? cand : 'audio-separator';
+}
+
 /** 人声分离：spawn audio-separator，产物认 (vocals) / (instrumental) / (other)。 */
 export function makeSeparator({ run, cfgOf, dir, env }) {
   return {
     async separate(input, work, cfg) {
       const c = cfg || cfgOf();
       const sepEnv = separatorEnv(env);
-      const exe = String(c.separatorExe || env?.SONG_COVER_SEPARATOR || process.env.SONG_COVER_SEPARATOR || 'audio-separator');
+      const exe = separatorExeOf(c, dir, env);
       const modelDir = c.separatorModelDir || join(dir, 'separator-models');
       const model = String(c.separatorModel || DEFAULT_SEPARATOR_MODEL);
       const timeoutMs = Math.max(1, Number(c.timeoutMin) || 20) * 60_000;
@@ -695,16 +722,58 @@ export function createPipeline(deps = {}) {
     try { return eng.explainError ? eng.explainError(msg) : msg; } catch { return msg; }
   }
 
+  /** S32：任务日志落盘到 <dataDir>/logs/job-<taskId>.log（只追加，失败时记录阶段与原始错误）。 */
+  function writeJobLog(taskId, lines) {
+    try {
+      const logsDir = join(dir, 'logs');
+      ensureDir(logsDir);
+      const safe = String(taskId || 'x').replace(/[^\w.-]/g, '_');
+      appendFileSync(join(logsDir, `job-${safe}.log`), lines.map((x) => `[${new Date().toISOString()}] ${x}`).join('\n') + '\n');
+    } catch { /* 日志失败不影响任务 */ }
+  }
+
+  function finishSuccess(job, result, startedAt) {
+    pushHistory({
+      taskId: job.taskId, title: job.title, voice: result.voice, pitch: result.pitch,
+      ok: true, cached: Boolean(result.cached), message: result.cached ? '用了缓存，已发语音' : '做好了，已发语音', stage: '完成',
+    });
+    writeJobLog(job.taskId, [
+      `翻唱完成：${job.title || job.song || ''}`,
+      `voice=${result.voice || ''} pitch=${result.pitch ?? ''} cached=${Boolean(result.cached)} 用时=${Math.round((now() - startedAt) / 1000)}s`,
+    ]);
+  }
+
+  function finishFailure(job, e, lastStage) {
+    const raw = String((e && e.message) || e || '');
+    const why = explain(e);
+    const detail = cleanDetail(raw);
+    pushHistory({ taskId: job.taskId, title: job.title || job.song, ok: false, message: why, stage: lastStage, detail });
+    writeJobLog(job.taskId, [
+      `翻唱失败：${job.title || job.song || ''}`,
+      `阶段：${lastStage}`,
+      `原始错误：${raw.slice(0, 2000)}`,
+    ]);
+    noticeFail(job, why);
+    return { ok: false, message: why };
+  }
+
   function makeRun(job) {
     return async (ctx) => {
+      let lastStage = '排队';
+      const setStage = (s) => {
+        lastStage = String(s);
+        try { ctx?.setStage?.(s); } catch { /* 忽略 */ }
+      };
+      const wrapped = { ...(ctx || {}), setStage };
+      const startedAt = now();
       try {
-        ctx?.setStage?.('排队');
-        const result = await produce(job, ctx);
-        ctx?.setStage?.('发送');
+        setStage('排队');
+        const result = await produce(job, wrapped);
+        setStage('发送');
         const norm = normalizeTarget(job.chatId);
         const sent = await delivery.sendVoice({ file: result.file, scene: norm.scene, target: norm.target });
         if (sent && sent.dryRun === true) {
-          pushHistory({ taskId: job.taskId, title: job.title, ok: false, message: '已制作但没有实际送达（试运行或总开关关着）' });
+          pushHistory({ taskId: job.taskId, title: job.title, ok: false, message: '已制作但没有实际送达（试运行或总开关关着）', stage: '发送' });
           return { ok: false, message: '试运行，未实际送达', dryRun: true };
         }
         if (!sent || sent.ok !== true) throw new Error((sent && sent.message) || '语音发送失败，请稍后重试');
@@ -714,17 +783,11 @@ export function createPipeline(deps = {}) {
             title: job.title, voice: result.voice, pitch: result.pitch, at: now(),
           });
         } catch { /* 重发记录非必需 */ }
-        pushHistory({
-          taskId: job.taskId, title: job.title, voice: result.voice, pitch: result.pitch,
-          ok: true, cached: Boolean(result.cached), message: result.cached ? '用了缓存，已发语音' : '做好了，已发语音',
-        });
+        finishSuccess(job, result, startedAt);
         await nudgeAfterSong(job);
         return { ok: true, taskId: job.taskId };
       } catch (e) {
-        const why = explain(e);
-        pushHistory({ taskId: job.taskId, title: job.title || job.song, ok: false, message: why });
-        noticeFail(job, why);
-        return { ok: false, message: why };
+        return finishFailure(job, e, lastStage);
       }
     };
   }

@@ -590,3 +590,11 @@ createQueue(opts) -> {
 - JS：删除 `engineIsSvc()`、`trainHint`/`trainEngineHint` 引用、`panel-tab` 绑定、`cfg-svcBackend` 监听；`engineModeKey()` 仅返回 `cloud` 或 `applio`；`syncEngineUi()`/`trainEngineOk()`/`syncTrainUi()` 按单页精简；`doOpenUi` 非 Applio 文案改为「只有 Applio 本地引擎支持打开界面；云端引擎请到对应平台训练。」；`boot()` 直接调 `void doDiscovered();`。
 - `modelGuide` 精简为 Applio 版（训练走 Applio 界面 + S29 自动发现、Hugging Face RVC 搜索 + GitHub Applio 仓库、`<环境根>/models/`、合规红线）。
 - 测试更新：`panel` T1/T6、`ui-s10` T2–T4、`ui-s13` T8、`ui-s17` T3、`ui-s20` T9、`ui-s22` T9、`ui-s29` T4、`model-guide` T1–T4、`install-log` T9、`cloud` T10、`applio-ui` T9 改为单页精简断言。
+
+## S32 追加（2026-12-29）
+
+- 新模块 `lib/studio-errors.mjs`：`cleanDetail(msg, max=300)`（去盘符/UNC 路径、压空白、截断）；`explainError(msg)`（已知 7 类 + audio-separator ENOENT → 中文；未知返回 `cleanDetail(msg)`，不再返回「换声没有完成」）；`failureReason(error)`（已知返回中文短句，未知返回通用句）。`lib/engines/applio.mjs` 删除本地 `explainError`，改为从 `../studio-errors.mjs` 导入（`applio.explainError` 导出形状不变）。
+- `lib/pipeline.mjs`：新增命名导出 `separatorExeOf(c, dir, env)` 并用于 `makeSeparator.separate` 的 `exe`（解析顺序：`cfg.separatorExe` → `env.SONG_COVER_SEPARATOR` → `process.env.SONG_COVER_SEPARATOR` → `<envRoot>/env/Scripts/audio-separator.exe`（win）/ `<envRoot>/env/bin/audio-separator` → `'audio-separator'`；`envRoot` 缺省 `join(dir,'env')`）。`makeRun` 包装 `setStage` 记录 `lastStage`；失败时 `pushHistory({ ..., ok:false, message: explain(e), stage: lastStage, detail: cleanDetail(raw) })`、`noticeFail(job, failureReason(e))`；成功时 `stage:'完成'`；新增 `writeJobLog(taskId, lines)` 追加写 `<dataDir>/logs/job-<taskId>.log`（完成行 / 失败三行：标题、阶段、原始错误）。
+- `lib/audio.mjs`：`mixArgs` 双输入滤镜改为 `[0:a]volume=${vol}[v];[1:a]volume=${iv}[i];[v][i]amix=inputs=2:duration=longest,volume=2,alimiter=limit=0.95`（兼容旧版 FFmpeg 无 `normalize` 选项）。
+- `page.html`：`renderHistory` 失败行显示 `[stage] message · detail 摘要`。
+- 测试：新增 `test/ui-s32.mjs`（T1–T6 离线 mock + 回归锁）；`test/audio-layer.mjs` 同步 mixArgs 断言。

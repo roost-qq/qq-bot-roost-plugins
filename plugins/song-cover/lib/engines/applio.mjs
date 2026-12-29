@@ -26,6 +26,7 @@ import { fetchFile } from '../downloader.mjs';
 import { resolveFfmpeg } from '../envcheck.mjs';
 import { readLogDelta } from '../install-log.mjs';
 import { sleepSync } from '../applio-proc.mjs';
+import { explainError } from '../studio-errors.mjs';
 import {
   sourceUrls, prereqLayout, mapPrereqRel, prereqUrls, prereqRows, missingPrereqs, prereqCompatNote,
 } from '../applio-prereqs.mjs';
@@ -611,19 +612,6 @@ function run(cmd, args, { cwd, log, env, timeoutMs = 20 * 60_000, onLine, onSpaw
 export function looksLikePth(buf) {
   const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || '');
   return b.length > 1024 * 1024 && ((b[0] === 0x50 && b[1] === 0x4b) || b[0] === 0x80);
-}
-
-/** 把原始报错翻成人话：不回显英文原文、不外泄路径（CONTRACT §(a) / task §3.2(e)）。 */
-function explainError(msg) {
-  const m = String(msg || '');
-  if (/size mismatch|unexpected key|Missing key|state_dict|KeyError/i.test(m)) return '模型不兼容：可能把 so-vits-svc 之类训练的模型喂给了 RVC，请换用 RVC 格式的 .pth 模型';
-  if (/CUDA out of memory|OutOfMemoryError|not enough memory|out of memory/i.test(m)) return '显卡显存不够，请先关闭占用显存的程序（游戏、其它 AI）后再试';
-  if (/No module named|ModuleNotFoundError|环境不完整/i.test(m)) return '翻唱环境缺件，请在面板点「检查环境」后重新安装对应引擎';
-  if (/Permission denied|Errno 13|EACCES|EPERM|EBUSY/i.test(m)) return '有模型文件读不了，多半是杀毒软件正在扫描或拦截；请把翻唱目录加入信任区后重试，仍不行就重新下载该文件';
-  if (/没有人声|都没有人声|no vocal/i.test(m)) return '这段音频没有检测到人声，请换一个片段或换一版歌曲';
-  if (/会员|版权|copyright|付费/i.test(m)) return '该歌曲版本受版权或会员限制，暂时下载不了，请换一个版本或检查音乐账号设置';
-  if (/timeout|timed? out|超时|处理时间太长/i.test(m)) return '这次处理超时了，请缩短片段后再试';
-  return '换声没有完成，详细原因请查看本机翻唱面板的日志';
 }
 
 /** 安装/下载报错翻中文人话（照 aurabot explainInstallError 精简迁入）。 */

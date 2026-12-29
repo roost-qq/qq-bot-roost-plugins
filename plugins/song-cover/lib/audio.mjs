@@ -102,7 +102,7 @@ export function mixArgs(opts) {
   if (!inst) return [...head, '-af', `volume=${vol},alimiter=limit=0.95`, ...tail];
   return [
     ...head, '-i', inst, '-filter_complex',
-    `[0:a]volume=${vol}[v];[1:a]volume=${iv}[i];[v][i]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95`,
+    `[0:a]volume=${vol}[v];[1:a]volume=${iv}[i];[v][i]amix=inputs=2:duration=longest,volume=2,alimiter=limit=0.95`,
     ...tail,
   ];
 }

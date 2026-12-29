@@ -348,3 +348,12 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - 「打开 Applio 界面/复制界面地址/关闭界面」移入「翻唱」卡片内的「训练音色：打开 Applio 自带界面」折叠区（`#applioUiBox`）。
 - 引擎下拉只留 `rvc`（Applio 本地）与 `cloud`（云端接口）；`#engine-preset` 只留 `applio` / `cloud` 两项；`rvcBackend` 固定 `applio`；`data-cfg` 仍映射 23 键中的实际使用项。
 - 测试更新：`panel` / `ui-s10` / `ui-s13` / `ui-s17` / `ui-s20` / `ui-s22` / `ui-s29` / `model-guide` / `install-log` / `cloud` / `applio-ui` 页面静态断言同步为单页精简版。
+
+## 试唱失败根因修复与错误透出（S32）
+
+- **根因 1（人声分离）**：扩展进程 PATH 不含 venv Scripts，`makeSeparator` 用裸名 `audio-separator` → spawn ENOENT → 分离目录为空、换声从未开始。新增 `separatorExeOf(c, dir, env)`：`cfg.separatorExe > env.SONG_COVER_SEPARATOR > <envRoot>/env/Scripts/audio-separator.exe（posix: bin/audio-separator）> 裸名`。
+- **根因 2（混音）**：共享 FFmpeg（N-92722，2018 版）的 `amix` 不支持 `normalize=0` → `Option 'normalize' not found`。`audio.mixArgs` 改为旧版兼容写法：`amix=inputs=2:duration=longest,volume=2,alimiter=limit=0.95`（旧版 amix 默认按输入数均分，`volume=2` 恢复原比例；新版一致）。
+- **错误透出**：新增 `lib/studio-errors.mjs`：`explainError` 已知模式翻中文（含 audio-separator ENOENT），未知返回脱敏原文（不再统一糊成「换声没有完成」）；`failureReason` 给聊天简短原因；`applio.explainError` 委托它。
+- **stage / 日志**：失败历史记录 `stage`（失败阶段）+ `detail`（脱敏原文）+ `message`（中文解释），面板「最近任务」显示 `[阶段] 原因 · 原文摘要`；任务日志落盘 `<dataDir>/logs/job-<taskId>.log`（完成/失败阶段与原始错误）。
+- **真机验证**：用本机真实 env 跑通 分离(148s, 21MB×2) → 换声(9.6MB converted) → 混音(21MB mixed) → encodeSilk(506900 bytes, 120s)。
+- 测试：新增 `test/ui-s32.mjs`（T1–T6）；`test/audio-layer.mjs` 同步 mixArgs 断言。
