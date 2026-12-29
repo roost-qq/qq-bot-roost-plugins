@@ -457,8 +457,8 @@ test('T9 页面静态：新按钮/版本提示/停止按钮/Cookie 教程；唯�
     if (bind[0] === 'data-role') roles.add(attr(tag, 'data-role'));
   }
   assert.equal(new Set(ids).size, ids.length, '控件 id 不许重复');
-  assert.equal(CONFIG_KEYS.length, 23, 'plugin.json config 应仍 23 键');
-  for (const k of cfgs) assert.ok(CONFIG_KEYS.includes(k), `data-cfg="${k}" 不在 23 键内`);
+  assert.equal(CONFIG_KEYS.length, 24, 'plugin.json config 应仍 24 键');
+  for (const k of cfgs) assert.ok(CONFIG_KEYS.includes(k), `data-cfg="${k}" 不在 24 键内`);
   for (const a of acts) assert.ok(ACTION_IDS.includes(a), `data-act="${a}" 不在九动作内`);
   assert.equal(ACTION_IDS.length, 9, 'plugin.json 9 actions 不变');
   const rolesMatch = js.match(/const\s+ROLES\s*=\s*\[([^\]]*)\]/);

@@ -154,25 +154,36 @@ function pipelineDeps(extra = {}) {
 /* ------------------------------------------------------------------ */
 /* T1 清单：ui.commands 恰 1 条 + config.enabled 默认 true               */
 /* ------------------------------------------------------------------ */
-test('T1 清单：ui.commands 恰 1 条 sing→test(ownerOnly)、九动作不变、scopes 扩为四项、config.enabled 默认 true', () => {
-  const ui = MANIFEST.ui || {};
+/** 取 ui.commands 唯一一条并校验数量。 */
+function singCommandOf(ui) {
   const cmds = ui.commands;
   assert.ok(Array.isArray(cmds), 'plugin.json 应有 ui.commands 数组');
   assert.equal(cmds.length, 1, `ui.commands 应恰 1 条，实际 ${cmds.length}`);
-  const c = cmds[0];
+  return cmds[0];
+}
+
+/** 校验 sing 命令声明本身（名称 / 别名 / action / 不带静态 ownerOnly 门）。 */
+function assertSingCommand(c) {
   assert.equal(c.name, 'sing', '命令名应为 sing');
   assert.ok(/^[a-z][a-z0-9_-]{0,15}$/.test(c.name), 'name 应匹配宿主规则');
-  assert.ok(Array.isArray(c.aliases) && c.aliases.includes('点歌') && c.aliases.includes('唱'), 'aliases 应含 点歌 与 唱');
-  assert.ok(c.aliases.length <= 3, 'aliases 最多 3 个');
+  assert.deepEqual(c.aliases, ['点歌', '唱', '翻唱'], 'aliases 应为 点歌 / 唱 / 翻唱');
   for (const a of c.aliases) assert.ok(/^[\p{L}\p{N}_-]{1,8}$/u.test(String(a).toLowerCase()), `别名 ${a} 不合法`);
+  assert.equal(c.action, 'test', 'action 应复用 test');
+  // S34：清单不再写死 ownerOnly 门（否则非主人根本到不了扩展，无法按等级/配置放行）；改由扩展内权限门判
+  assert.notEqual(c.ownerOnly, true, 'S34 起清单不应再写死 ownerOnly: true');
+}
+
+test('T1 清单：ui.commands 恰 1 条 sing→test（权限由扩展按 config.ownerOnly 判）、九动作不变、scopes 四项、config.enabled/ownerOnly 默认 true', () => {
+  const ui = MANIFEST.ui || {};
+  const c = singCommandOf(ui);
+  assertSingCommand(c);
   assert.equal(typeof c.desc, 'string');
   assert.ok(c.desc.trim().length > 0, 'desc 不能为空');
   assert.ok(c.desc.length <= 30, `desc UTF-16 长度应 ≤30，实际 ${c.desc.length}`);
-  assert.equal(c.action, 'test', 'action 应复用 test');
   const actionIds = (ui.actions || []).map((a) => a.id);
   assert.ok(actionIds.includes(c.action), 'action 必须在 ui.actions 里');
-  assert.equal(c.ownerOnly, true, 'ownerOnly 应为 true');
-
+  assert.equal(MANIFEST.config.ownerOnly?.type, 'boolean', 'config.ownerOnly 应为布尔开关');
+  assert.equal(MANIFEST.config.ownerOnly?.default, true, 'config.ownerOnly 默认 true（限制点歌权限）');
   assert.equal(actionIds.length, 9, 'ui.actions 仍应恰 9 个');
   assert.deepEqual(actionIds, ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'], '九动作 id 与顺序不动');
   assert.deepEqual(MANIFEST.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 扩为四项');
@@ -242,53 +253,63 @@ test('T3 chatIdFromMsg：group→group:<id>、c2c→openid、guild/dm/null→空
 /* ------------------------------------------------------------------ */
 /* T4 actions.test 命令分支                                             */
 /* ------------------------------------------------------------------ */
+/** 造一个带宿主权限 mock 的 actions 实例（T4/T4b 共用）。 */
+function makeCommandActions(mod, config, extra = {}) {
+  const queue = fakeQueue();
+  const captured = extra.captured || {};
+  const level = extra.level === undefined ? 0 : extra.level;
+  const fail = extra.fail === true;
+  const actions = mod.createActions({
+    config,
+    secrets: {},
+    env: { SONG_COVER_DATA_DIR: tmp('actions'), ROOST_API_URL: 'http://host.test/v1', ROOST_API_TOKEN: 'tok' },
+    deps: {
+      fetch: async (url) => {
+        if (String(url).endsWith('/roost.call')) {
+          if (fail) return { status: 503, ok: false, json: async () => ({ ok: false }) };
+          return { status: 200, ok: true, json: async () => ({ ok: true, data: { bucket: 'x', level } }) };
+        }
+        return { status: 200, ok: true, arrayBuffer: async () => Buffer.from('MP3'), json: async () => ({ ok: true }) };
+      },
+      pipelineDeps: {
+        engines: fakeEngines(),
+        queue,
+        ...(extra.segment ? { segment: extra.segment } : {}),
+        audio: {
+          probeDuration: async () => 200,
+          readPcm: async () => null,
+          meanVolume: async () => -20,
+          medianF0: () => 220,
+          mixArgs: () => ['-y', 'mix.wav'],
+          fadeArgs: () => 'afade=t=in',
+          encodeSilk: async () => ({ silk: Buffer.from('SILK'), durationSec: 30 }),
+        },
+        separator: { separate: async (input, d) => ({ vocals: 'v.wav', inst: 'i.wav' }) },
+        delivery: { sendVoice: async () => ({ ok: true, id: 'm1' }) },
+        netease: {
+          searchSongs: async () => [{ id: 'n1', name: '红日', artists: '李克勤', vip: false, durationSec: 200 }],
+          songUrl: async () => ({ url: 'https://example.test/n1.mp3', trial: false }),
+          account: async () => ({ ok: true }),
+        },
+        fetch: async () => ({ status: 200, ok: true, json: async () => ({ ok: true, targets: [] }) }),
+        fetchImpl: async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from('MP3') }),
+        runProc: async () => '',
+        now: () => Date.now(),
+        log: () => {},
+      },
+    },
+  });
+  return { actions, queue, pushed: queue.pushed, captured };
+}
+
 test('T4 actions.test({command,msg})：顶层 {reply}、群/私聊接单、guild 拒绝、空参用法、错误参数、enabled:false', async () => {
   const mod = await importFresh(path.join(EXT, 'actions-v5.mjs'));
   assert.equal(typeof mod.createActions, 'function');
 
-  const mk = (config, extra = {}) => {
-    const q = fakeQueue();
-    const dataDir = tmp('actions');
-    const captured = extra.captured || {};
-    const actions = mod.createActions({
-      config,
-      secrets: {},
-      env: { SONG_COVER_DATA_DIR: dataDir },
-      deps: {
-        pipelineDeps: {
-          engines: fakeEngines(),
-          queue: q,
-          ...(extra.segment ? { segment: extra.segment } : {}),
-          audio: {
-            probeDuration: async () => 200,
-            readPcm: async () => null,
-            meanVolume: async () => -20,
-            medianF0: () => 220,
-            mixArgs: () => ['-y', 'mix.wav'],
-            fadeArgs: () => 'afade=t=in',
-            encodeSilk: async () => ({ silk: Buffer.from('SILK'), durationSec: 30 }),
-          },
-          separator: { separate: async (input, d) => ({ vocals: 'v.wav', inst: 'i.wav' }) },
-          delivery: { sendVoice: async () => ({ ok: true, id: 'm1' }) },
-          netease: {
-            searchSongs: async () => [{ id: 'n1', name: '红日', artists: '李克勤', vip: false, durationSec: 200 }],
-            songUrl: async () => ({ url: 'https://example.test/n1.mp3', trial: false }),
-            account: async () => ({ ok: true }),
-          },
-          fetch: async () => ({ status: 200, ok: true, json: async () => ({ ok: true, targets: [] }) }),
-          fetchImpl: async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from('MP3') }),
-          runProc: async () => '',
-          now: () => Date.now(),
-          log: () => {},
-        },
-      },
-    });
-    return { actions, queue: q, captured };
-  };
-
-  const groupMsg = { chat: { kind: 'group', chatId: 'g1', groupId: 'g1' } };
-  const c2cMsg = { chat: { kind: 'c2c', chatId: 'u1' } };
-  const guildMsg = { chat: { kind: 'guild', chatId: 'c1', groupId: 'c1' } };
+  const mk = (config, extra = {}) => makeCommandActions(mod, config, extra);
+  const groupMsg = { chat: { kind: 'group', chatId: 'g1', groupId: 'g1' }, sender: { openid: 'u1' } };
+  const c2cMsg = { chat: { kind: 'c2c', chatId: 'u1' }, sender: { openid: 'u1' } };
+  const guildMsg = { chat: { kind: 'guild', chatId: 'c1', groupId: 'c1' }, sender: { openid: 'u1' } };
 
   {
     const captured = { convert: null, clip: null };
@@ -310,8 +331,11 @@ test('T4 actions.test({command,msg})：顶层 {reply}、群/私聊接单、guild
     const actions2 = mod.createActions({
       config: { enabled: true },
       secrets: {},
-      env: { SONG_COVER_DATA_DIR: dataDir },
+      env: { SONG_COVER_DATA_DIR: dataDir, ROOST_API_URL: 'http://host.test/v1', ROOST_API_TOKEN: 'tok' },
       deps: {
+        fetch: async (url) => (String(url).endsWith('/roost.call')
+          ? { status: 200, ok: true, json: async () => ({ ok: true, data: { level: 0 } }) }
+          : { status: 200, ok: true, arrayBuffer: async () => Buffer.from('MP3'), json: async () => ({ ok: true }) }),
         pipelineDeps: {
           engines, queue: q2, segment,
           audio: {
@@ -383,6 +407,29 @@ test('T4 actions.test({command,msg})：顶层 {reply}、群/私聊接单、guild
     assert.equal(typeof r.message, 'string');
     assert.match(r.message, /试唱要给歌名/);
   }
+});
+
+/* ------------------------------------------------------------------ */
+/* T4b S34 权限门：ownerOnly + 框架等级                                */
+/* ------------------------------------------------------------------ */
+test('T4b 命令权限门：ownerOnly 默认仅主人/管理员；关闭后助手及以上；普通成员与查档失败一律拒绝', async () => {
+  const mod = await importFresh(path.join(EXT, 'actions-v5.mjs'));
+  const payload = { command: { name: 'sing', args: ['稻香'], content: '/sing 稻香' }, msg: { chat: { kind: 'c2c', chatId: 'u1' }, sender: { openid: 'u1' } } };
+  const ask = async (opts) => (await makeCommandActions(mod, opts.config, opts).actions.test(payload)).reply;
+
+  const helperDenied = await ask({ config: { enabled: true }, level: 3 });
+  assert.match(String(helperDenied), /仅限主人或管理员/, '默认 ownerOnly 下助手被拒');
+  const adminOk = await ask({ config: { enabled: true }, level: 1 });
+  assert.match(String(adminOk), /已接下/, '管理员应可点歌');
+  const helperOk = await ask({ config: { enabled: true, ownerOnly: false }, level: 3 });
+  assert.match(String(helperOk), /已接下/, '关闭限制后助手可点歌');
+  const memberDenied = await ask({ config: { enabled: true, ownerOnly: false }, level: 9999 });
+  assert.match(String(memberDenied), /助手及以上/, '普通成员始终被拒');
+  const failDenied = await ask({ config: { enabled: true }, level: 0, fail: true });
+  assert.match(String(failDenied), /查不到你的权限等级/, '权限查询失败应 fail-closed 拒绝');
+  const denied = makeCommandActions(mod, { enabled: true }, { level: 3 });
+  assert.match(String((await denied.actions.test(payload)).reply), /仅限主人或管理员/, '被拒文案');
+  assert.equal(denied.pushed.length, 0, '被拒不应入队');
 });
 
 /* ------------------------------------------------------------------ */

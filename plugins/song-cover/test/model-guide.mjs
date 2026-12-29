@@ -343,8 +343,8 @@ test('T8 文档与清单：README 含音色模型从哪来/预设/合规/test/mo
     'enabled', 'engine', 'rvcBackend', 'svcBackend', 'envRoot', 'pypiMirror', 'rvcVoice', 'svcVoice',
     'pitch', 'autoPitch', 'selfVoice', 'maxVoiceSec', 'clipStart', 'vocalVolume', 'instVolume',
     'timeoutMin', 'keepWork', 'separatorModel', 'neteaseCookie',
-    'cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode',
-  ], 'config 键集合不变（19 键）');
+    'cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode', 'ownerOnly',
+  ], 'config 键集合固定（S34 起 24 键）');
 });
 
 /* ------------------------------------------------------------------ */

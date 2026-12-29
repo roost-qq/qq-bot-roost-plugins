@@ -144,6 +144,10 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 .loglive .logline{display:block}
 .loglive .logline.log-err{color:var(--sc-error);font-weight:600}
 .loglatest{position:absolute;right:10px;bottom:8px;padding:2px 10px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.range-field{margin-top:12px}
+.range-row{display:flex;align-items:center;gap:10px}
+input[type=range]{flex:1;width:auto;min-width:0;padding:0;border:0;background:transparent;accent-color:var(--sc-accent);cursor:pointer}
+.range-row output{flex:none;min-width:64px;text-align:right;font-variant-numeric:tabular-nums;color:var(--sc-muted)}
 @media(max-width:720px){.grid,.engine-cards{grid-template-columns:1fr}.page{padding:16px 12px 36px}}
 </style>
 </head>
@@ -356,27 +360,48 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 
 <section class="card" data-panel="sound" aria-labelledby="soundTitle" hidden>
 <h2 id="soundTitle">声音</h2>
-<p class="desc">点歌权限由宿主按会话决定；本页只保存制作参数。</p>
+<p class="desc">用哪个音色唱、默认变调和语音条的长度。</p>
 <div class="switch-row">
 <div><label for="cfg-enabled">开放点歌</label><p class="hint">关闭后 /sing、试唱与 MCP 点歌都不接。</p></div>
 <input id="cfg-enabled" type="checkbox" class="switch" data-cfg="enabled">
 </div>
-<h3>默认音色</h3>
-<div class="grid">
-<div class="field" id="row-rvcVoice"><label for="cfg-rvcVoice">默认音色 id</label><input id="cfg-rvcVoice" type="text" data-cfg="rvcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
+<div class="switch-row">
+<div><label for="cfg-autoPitch">自动定变调</label><p class="hint">没指定变调时，先听原唱人声是男声还是女声，再按下面的声线定 0 / +12 / -12（只升降整八度，不和伴奏跑调）</p></div>
+<input id="cfg-autoPitch" type="checkbox" class="switch" data-cfg="autoPitch">
 </div>
-<h3>变调与截取</h3>
 <div class="grid">
-<div class="field check"><input id="cfg-autoPitch" type="checkbox" data-cfg="autoPitch"><label for="cfg-autoPitch">自动变调（听原唱定调）</label></div>
-<div class="field"><label for="cfg-selfVoice">声线</label><select id="cfg-selfVoice" data-cfg="selfVoice"><option value="female">女声</option><option value="male">男声</option></select></div>
-<div class="field"><label for="cfg-pitch">默认变调（半音）</label><input id="cfg-pitch" type="number" data-cfg="pitch" min="-24" max="24" step="1"></div>
-<div class="field"><label for="cfg-maxVoiceSec">最长秒数</label><input id="cfg-maxVoiceSec" type="number" data-cfg="maxVoiceSec" min="30" max="300" step="1"></div>
-<div class="field"><label for="cfg-clipStart">截哪段</label><select id="cfg-clipStart" data-cfg="clipStart"><option value="auto">副歌</option><option value="head">开头</option></select></div>
+<div class="field" id="row-rvcVoice"><label for="cfg-rvcVoice">音色</label><select id="cfg-rvcVoice" data-cfg="rvcVoice"><option value="">默认（列表第一个）</option></select><p class="hint">默认用哪个音色唱；还没有模型时显示「还没有模型」。</p></div>
+<div class="field"><label for="cfg-selfVoice">她的声线</label><select id="cfg-selfVoice" data-cfg="selfVoice"><option value="female">女声</option><option value="male">男声</option></select><p class="hint">当前音色是女声还是男声，自动定变调按这个算</p></div>
 </div>
-<h3>音量与高级</h3>
+<div class="field range-field">
+<label for="cfg-pitch">默认变调</label>
+<div class="range-row"><input id="cfg-pitch" type="range" data-cfg="pitch" min="-24" max="24" step="1"><output id="out-pitch" for="cfg-pitch">0 半音</output></div>
+<p class="hint">自动定变调关着、或者测不出原唱音高时用；面板试唱也按这个</p>
+</div>
+<div class="field range-field">
+<label for="cfg-maxVoiceSec">语音条最长</label>
+<div class="range-row"><input id="cfg-maxVoiceSec" type="range" data-cfg="maxVoiceSec" min="30" max="300" step="1"><output id="out-maxVoiceSec" for="cfg-maxVoiceSec">120 秒</output></div>
+<p class="hint">歌比这个长就截一段</p>
+</div>
+<div class="field range-field">
+<label for="cfg-clipStart">截哪一段</label>
+<select id="cfg-clipStart" data-cfg="clipStart"><option value="auto">副歌附近</option><option value="head">从头开始</option></select>
+<p class="hint">副歌附近：自动分析音量和重复段找副歌入口（分析失败回退约 30%）；从头开始：从歌曲开头截取。</p>
+</div>
+<div class="field range-field">
+<label for="cfg-vocalVolume">人声音量</label>
+<div class="range-row"><input id="cfg-vocalVolume" type="range" data-cfg="vocalVolume" min="0.2" max="2" step="0.05"><output id="out-vocalVolume" for="cfg-vocalVolume">100%</output></div>
+</div>
+<div class="field range-field">
+<label for="cfg-instVolume">伴奏音量</label>
+<div class="range-row"><input id="cfg-instVolume" type="range" data-cfg="instVolume" min="0.1" max="2" step="0.05"><output id="out-instVolume" for="cfg-instVolume">80%</output></div>
+</div>
+<div class="switch-row" style="margin-top:12px">
+<div><label for="cfg-ownerOnly">限制点歌权限</label><p class="hint">翻唱需要助手及以上；开启后仅限主人、管理员或单独授权的用户。</p></div>
+<input id="cfg-ownerOnly" type="checkbox" class="switch" data-cfg="ownerOnly">
+</div>
+<h3>高级</h3>
 <div class="grid">
-<div class="field"><label for="cfg-vocalVolume">人声音量</label><input id="cfg-vocalVolume" type="number" data-cfg="vocalVolume" min="0.2" max="2" step="0.1"></div>
-<div class="field"><label for="cfg-instVolume">伴奏音量</label><input id="cfg-instVolume" type="number" data-cfg="instVolume" min="0.1" max="2" step="0.1"></div>
 <div class="field"><label for="cfg-timeoutMin">超时分钟</label><input id="cfg-timeoutMin" type="number" data-cfg="timeoutMin" min="5" max="60" step="1"></div>
 <div class="field check"><input id="cfg-keepWork" type="checkbox" data-cfg="keepWork"><label for="cfg-keepWork">保留工作目录（排错用）</label></div>
 </div>
@@ -921,6 +946,47 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     if (currentVoice && list.some((v) => v.id === currentVoice)) sel.value = currentVoice;
     if (sel.value) currentVoice = sel.value;
   }
+  /** S34：声音页「音色」下拉——列出音色库（带 HSVC / RVC 标签），空列表显示「还没有模型」。 */
+  function fillDefaultVoiceSelect(list) {
+    const sel = $('cfg-rvcVoice');
+    if (!sel) return;
+    const rows = Array.isArray(list) ? list : [];
+    const keep = sel.value;
+    sel.replaceChildren();
+    if (!rows.length) {
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = '还没有模型';
+      sel.appendChild(none);
+      if (keep) {
+        const cur = document.createElement('option');
+        cur.value = keep;
+        cur.textContent = keep;
+        sel.appendChild(cur);
+      }
+      sel.value = keep;
+      sel.disabled = !keep;
+      return;
+    }
+    sel.disabled = false;
+    const def = document.createElement('option');
+    def.value = '';
+    def.textContent = '默认（列表第一个）';
+    sel.appendChild(def);
+    for (const v of rows) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = archLabel(v) + ' · ' + v.id + (v.hasIndex ? '（含索引）' : '');
+      sel.appendChild(opt);
+    }
+    if (keep && !rows.some((v) => v.id === keep)) {
+      const cur = document.createElement('option');
+      cur.value = keep;
+      cur.textContent = keep + '（不在列表）';
+      sel.appendChild(cur);
+    }
+    sel.value = keep;
+  }
   function voiceGroupOf(v) {
     if (v.architecture === 'hsvc') return 'hsvc';
     if (v.architecture === 'rvc') return 'rvc';
@@ -951,6 +1017,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       groups.appendChild(ul);
     }
     fillVoiceSelect(rows);
+    fillDefaultVoiceSelect(rows);
     if (engineIsCloud() && !rows.length) {
       const modelEl = $('cfg-cloudModel');
       const modelName = modelEl && modelEl.value.trim() ? modelEl.value.trim() : '未填写';
@@ -1009,14 +1076,41 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   }
 
   /* ---------- 配置读取与保存（草稿式，保存才提交） ---------- */
+  /** S34：滑杆读数格式（对照 aurabot：半音带正负号、秒、百分比）。 */
+  const RANGE_FMT = {
+    pitch: (v) => (v > 0 ? '+' : '') + v + ' 半音',
+    maxVoiceSec: (v) => v + ' 秒',
+    vocalVolume: (v) => Math.round(v * 100) + '%',
+    instVolume: (v) => Math.round(v * 100) + '%',
+  };
+  function syncRangeOutput(el) {
+    const key = el.getAttribute('data-cfg');
+    const out = $('out-' + key);
+    if (!out) return;
+    const n = Number(el.value);
+    const fmt = RANGE_FMT[key];
+    out.textContent = fmt && Number.isFinite(n) ? fmt(n) : String(el.value);
+  }
+  function syncRangeOutputs() {
+    for (const el of document.querySelectorAll('input[type=range][data-cfg]')) syncRangeOutput(el);
+  }
   function readCfgValue(el) {
     if (el.type === 'checkbox') return el.checked;
-    if (el.type === 'number') return el.value.trim() === '' ? null : Number(el.value);
+    if (el.type === 'number' || el.type === 'range') return el.value.trim() === '' ? null : Number(el.value);
     return el.value;
   }
   function writeCfgValue(el, value) {
-    if (el.type === 'checkbox') el.checked = Boolean(value);
-    else el.value = value === null || value === undefined ? '' : String(value);
+    if (el.type === 'checkbox') { el.checked = Boolean(value); return; }
+    const v = value === null || value === undefined ? '' : String(value);
+    // S34：默认音色下拉的选项由音色列表动态生成；配置先到而列表未到时补一个临时项保住已存值
+    if (el.tagName === 'SELECT' && v && !Array.from(el.options).some((o) => o.value === v)) {
+      const opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = v;
+      el.appendChild(opt);
+    }
+    el.value = v;
+    if (el.type === 'range') syncRangeOutput(el);
   }
   function syncSaveButton() {
     $('btn-save').disabled = !active || !statusReady || !configReady || !canEdit;
@@ -1039,6 +1133,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
         }
         writeCfgValue(el, own(out.values, key) ? out.values[key] : el.value);
       }
+      syncRangeOutputs();
       syncEngineUi();
       cfgDirty = false;
       canEdit = out.canEdit;
@@ -1637,8 +1732,8 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 
   /* ---------- 统一绑定：每个可见控件都绑到动作或配置键 ---------- */
   for (const el of document.querySelectorAll('[data-cfg]')) {
-    el.addEventListener('input', () => { cfgDirty = true; });
-    el.addEventListener('change', () => { cfgDirty = true; });
+    el.addEventListener('input', () => { cfgDirty = true; if (el.type === 'range') syncRangeOutput(el); });
+    el.addEventListener('change', () => { cfgDirty = true; if (el.type === 'range') syncRangeOutput(el); });
   }
   for (const el of document.querySelectorAll('[data-act]')) {
     el.addEventListener('click', () => {

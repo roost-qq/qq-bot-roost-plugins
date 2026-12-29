@@ -493,8 +493,8 @@ test('T10 文档：README 含只跟随宿主/SVC/GPT-SoVITS/功能包/ui-s10；C
     'enabled', 'engine', 'rvcBackend', 'svcBackend', 'envRoot', 'pypiMirror', 'rvcVoice', 'svcVoice',
     'pitch', 'autoPitch', 'selfVoice', 'maxVoiceSec', 'clipStart', 'vocalVolume', 'instVolume',
     'timeoutMin', 'keepWork', 'separatorModel', 'neteaseCookie',
-    'cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode',
-  ], 'config 键集合不变（19 键）');
+    'cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode', 'ownerOnly',
+  ], 'config 键集合固定（S34 起 24 键）');
 });
 
 /* ------------------------------------------------------------------ */

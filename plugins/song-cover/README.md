@@ -2,7 +2,7 @@
 
 点歌翻唱扩展：搜歌 → 截段 → 人声分离 → RVC / SVC 换声 → 混音编码成**语音条**发回会话；也可切到**云端引擎（自定义 HTTP 接口）**，把整首翻唱交给你自己填写的第三方服务（`cover` 免本地 Python，`convert` 仅换声）。
 
-- **聊天指令**：`/sing 歌名 [±变调] [开始=秒 时长=秒]`（别名 `/点歌`、`/唱`），群里或私聊都能用；只有主人能用（`ownerOnly`），由框架按 `owners` 判定。
+- **聊天指令**：`/sing 歌名 [±变调] [开始=秒 时长=秒]`（别名 `/点歌`、`/唱`、`/翻唱`），群里或私聊都能用；不走模型，宿主把命令直接转给扩展的 `test` 动作。默认只有主人、管理员能用（面板「声音 → 限制点歌权限」开启）；关掉后助手及以上可用；权限等级由扩展调宿主 `POST /v1/roost.call` → 框架 `roles.resolve` 查询，查不到一律拒绝。
 - **面板**：浅色卡片六标签页（环境与安装 / 音色 / 训练 / 声音 / 音源 / 试唱），页首「刷新状态 / 检查环境 / 保存设置」，停用横幅；可一键安装或**分步安装**（Python 环境 / Applio 源码 / 依赖 / FFmpeg / 预训练文件 / 人声分离模型各自「安装」按钮）、指定本机已有文件复用、查看结构化进度（百分比、当前文件、已下载字节与速度）并在刷新/切回面板后**恢复**进度；导入音色、搜索网易云、试唱、看进度与重发。**界面只跟随宿主主题**（无外观切换），选 RVC 或 SVC 时自动显示对应的后端、默认音色与安装按钮；选**云端**时显示云端接口区（地址 / API Key / 模型 / 模式 / 测试连接）并隐藏本地安装区；引擎区显式显示**安装位置**（不显示在宿主「功能包」页）。训练改走引擎自带图形界面（Applio 界面）。
 - **三种引擎**：RVC（Applio 支持面板一键安装；RVC-WebUI 手动部署）、SVC（DDSP-SVC 6.3 用 `.pt + .yaml`、so-vits-svc 用 `G_*.pth + config.json`，均需自带模型）与**云端（自定义 HTTP 接口，`cover` 整首翻唱 / `convert` 仅换声自选）**。
 - **共享功能包 FFmpeg**：宿主「功能包」装好的 FFmpeg（`<dataDir>/deps`）通过 `ROOST_DEPS_DIR` 只读接入，面板显示来源；没装时回退系统 PATH 或显式路径。
@@ -29,7 +29,7 @@
 ```
 
 - 别名：`/点歌`、`/唱`。
-- 权限：`ownerOnly`，只有主人能用；非主人触发由框架挡下。
+- 权限：面板「声音 → 限制点歌权限」（`config.ownerOnly`，默认开）。开启时仅主人（level 0）、管理员（level 1）或单独设到该等级的用户可用；关闭后助手及以上（level ≤ 3）可用；普通成员（level ≥ 4）始终拒绝；查不到档位或宿主接口失败一律拒绝（fail-closed）。框架等级：0 主人 / 1 管理员 / 2 群管 / 3 助手 / ≥4 普通成员。
 - 会话：群聊接到 `group:<群号>`，私聊接到发送者 openid；频道/私信（guild/dm）会话不支持，会回「目前只支持在群聊或私聊里点歌」。
 - 参数：`±变调` 范围 `-24..+24`（半音），每项只写一次；`开始=`/`时长=` 是整数秒，放在歌名后面。
 - 依赖：需要框架 ≥1.2.0 且宿主把扩展的 `ui.commands` 上报给框架；命令注册结果以宿主上报回执为准。
@@ -369,3 +369,11 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
   - 按 docs.applio.org HSVC 指引：HSVC 模型 `--index-rate 0.3`（RVC 保持 0.5）；无外部 `.index` 但模型内嵌 `feature_index` 时也开 `index-rate`（`index-path` 传空）以启用内嵌索引；把模型记录的 `embedder_model` 传给 `--embedder-model`（HSVC `spin-v2`、RVC `contentvec`）。
   - 缓存键前缀升到 `v2`，旧的 16 kHz 低质缓存不再命中。
 - **验证**：新增 `test/ui-s33.mjs`（T1–T7：pth 元数据、发现、convert argv、cutSong/缓存键、页面静态、actions-v5 集成、回归锁）；`engines` / `cloud` / `model-guide` / `ui-s10` / `ui-s13` / `ui-s22` 同步；6 项改坏实证均变红。
+
+## 点歌权限分级 + 声音页对齐（S34）
+
+- **限制点歌权限**：`plugin.json` 新增配置 `ownerOnly`（布尔，默认 `true`，label「限制点歌权限」，hint「翻唱需要助手及以上；开启后仅限主人、管理员或单独授权的用户。」）；`ui.commands` 的 `sing` 去掉清单静态 `ownerOnly: true`，并补别名 `翻唱`（对齐 aurabot：`/sing`、`/点歌`、`/唱`、`/翻唱`），命令仍直连扩展 `test` 动作、不经过模型。
+- **权限判定**：新增 `lib/sing-perm.mjs`（`singAllowed({ ownerOnly, who })`，纯函数）：框架等级数字越小越高（0 主人 / 1 管理员 / 2 群管 / 3 助手 / ≥4 普通成员，9999 无权限）。`ownerOnly` 开启仅 `level ≤ 1`（主人、管理员）可用；关闭后 `level ≤ 3`（助手及以上）可用；普通成员始终拒绝；查不到档位/等级非法一律拒绝（fail-closed）。拒绝文案区分「仅限主人或管理员」「需要助手及以上」「查不到权限等级」。
+- **查档位**：`lib/sender-role.mjs` 新增 `resolveSender({ apiUrl, token, msg, fetchImpl })`：`POST ${base}/roost.call` → `{ method: 'roles.resolve', params: { userId, kind, chatId, groupId, guildId, channelId } }`（复用已有 `message:write` scope，无需扩权限）；`actions-v5` 的 `runSingCommand` 在参数解析与目标校验之后调用 `gateSing`（`lib/sing-perm.mjs`），拒绝时不入队。
+- **声音页文案/控件对齐 aurabot**（`page.html`「声音」标签页）：开关行（开放点歌 / 自动定变调 / 限制点歌权限）+ 音色下拉（`cfg-rvcVoice`，选项来自音色库并带 `HSVC / RVC` 标签，空列表显示「还没有模型」）+ 她的声线 + 滑杆与读数（默认变调 ±N 半音、语音条最长 N 秒、人声音量/伴奏音量百分比）+「截哪一段」选项改为「副歌附近 / 从头开始」并补说明；`readCfgValue` 把 `range` 读成数字，`writeCfgValue` 给动态下拉补临时项，`syncRangeOutputs` 在读取配置与拖动时刷新读数；「超时分钟」「保留工作目录」移入「高级」。
+- 测试：新增 `test/ui-s34.mjs`（T1–T6）；`commands.mjs` T1/T4 增补权限矩阵；`applio-ui` / `cloud` / `feedback` / `model-guide` / `ui-s10` / `ui-s13` / `ui-s19` / `ui-s20` 的 config 键断言更新为 24 键（含 `ownerOnly`）。

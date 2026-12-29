@@ -23,6 +23,7 @@ import { createPipeline } from './lib/pipeline.mjs';
 import { currentConfig, dataDir, launcherDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
+import { gateSing } from './lib/sing-perm.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
 import applio, {
   INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi, ensureUiPrereqs,
@@ -166,8 +167,21 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   };
 
   /**
-   * 聊天命令分支（S08）：宿主触发 ui.commands 时 payload 带 `command` + `msg`，
+   * 把解析好的点歌参数交给 pipeline 入队，并把结果整理成聊天回复。
+   */
+  const queueSing = async (parsed, chatId) => {
+    const r = await pipeline.request({
+      song: parsed.song, chatId,
+      pitch: parsed.pitch, startSec: parsed.startSec, durationSec: parsed.durationSec,
+    }, true);
+    const fallback = r && r.ok ? '已接下，稍等' : '没接下';
+    return { reply: String((r && r.message) || fallback) };
+  };
+
+  /**
+   * 聊天命令分支（S08/S34）：宿主触发 ui.commands 时 payload 带 `command` + `msg`，
    * 宿主只读 `run.result?.reply` 代发，所以这里必须返回顶层 `{ reply }`，不能走 wrap。
+   * S34：参数/目标校验后先过权限门（config.ownerOnly + 发送者框架等级），不通过不入队。
    * 不抛错，任何情况都 resolve 成 { reply: string }。
    */
   const runSingCommand = async (payload) => {
@@ -176,13 +190,19 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       const parsed = parseSingCommand(cmd.args ?? cmd.content ?? '');
       if (parsed.error) return { reply: parsed.error };
       if (!parsed.song) return { reply: SING_USAGE };
-      const chatId = chatIdFromMsg(payload && payload.msg);
+      const msg = payload && payload.msg;
+      const chatId = chatIdFromMsg(msg);
       if (!chatId) return { reply: '目前只支持在群聊或私聊里点歌。' };
-      const r = await pipeline.request({
-        song: parsed.song, chatId,
-        pitch: parsed.pitch, startSec: parsed.startSec, durationSec: parsed.durationSec,
-      }, true);
-      return { reply: String((r && r.message) || (r && r.ok ? '已接下，稍等' : '没接下')) };
+      const gate = await gateSing({
+        ownerOnly: getConfig().ownerOnly !== false,
+        apiUrl: env.ROOST_API_URL || '',
+        token: env.ROOST_API_TOKEN || '',
+        msg,
+        fetchImpl: deps.fetch,
+        log,
+      });
+      if (!gate.ok) return { reply: gate.reply };
+      return await queueSing(parsed, chatId);
     } catch (e) {
       return { reply: String((e && e.message) || '点歌没接下') };
     }

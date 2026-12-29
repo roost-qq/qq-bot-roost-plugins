@@ -225,8 +225,8 @@ createQueue(opts) -> {
 > 以下为 S08 新增的指令 / 总开关 / 试唱目标 / 面板外观约定，既有段落与签名文字不变（只增不改）。
 
 - `plugin.json` 的 `ui` 新增 `commands`（不改 `ui.actions` 9 项、不改 `version`、不改 `scopes`）：
-  - 恰 1 条：`{ name: "sing", aliases: ["点歌", "唱"], desc: "点歌：/sing 歌名 [±变调] [开始=秒 时长=秒]", action: "test", ownerOnly: true }`。
-  - `action` 复用既有 `test`；`ownerOnly: true` 由框架按 `cfg.owners` 判；触发时宿主调 `runInProcessAction({ action: "test", payload: { command: { name, args, content }, msg } })`，**只读 `run.result?.reply`**。
+  - 恰 1 条：`{ name: "sing", aliases: ["点歌", "唱", "翻唱"], desc: "点歌：/sing 歌名 [±变调] [开始=秒 时长=秒]", action: "test" }`（S34 起去掉清单静态 `ownerOnly: true`，改由扩展按 `config.ownerOnly` + 发送者等级判定）。
+  - `action` 复用既有 `test`；触发时宿主调 `runInProcessAction({ action: "test", payload: { command: { name, args, content }, msg } })`，**只读 `run.result?.reply`**。S34 起权限由扩展 `gateSing` 判定（`resolveSender` → `singAllowed`），不再依赖框架按 `owners` 的静态门。
   - `actions-v5.mjs` 的 `test` 在 `payload.command` 为对象时走 `runSingCommand(payload)`，**返回顶层 `{ reply: string }`**（不包 `{ ok, data }`，也不抛错）；无 `command` 时保持原试唱 `wrap` 语义（`{ ok:false, message }` / `{ ok:true, data }`）。
 - 新增 `lib/sing-command.mjs`（纯函数、零依赖，行为迁移自 aurabot v2 `parseSingRequest`）：
   - `parseSingCommand(input)`：`input` 可为字符串或 `command.args` 字符串数组（按单个空格 join）。从右往左吃 `开始=<整数>` / `时长=<整数>`（`/^\d+$/` 且安全整数，映射 `startSec`/`durationSec`，重复或非法报「片段参数每项只写一次，用整数秒数…」）与 `[+-]\d{1,2}`（变调，重复报「变调只写一次，例如 +12」，超 `-24..24` 报「变调范围是 -24 到 +24（半音）」）；剩余词里仍含 `开始=`/`时长=` 开头报「把片段参数放在歌名后面…」。返回 `{ song, pitch?, startSec?, durationSec?, error? }`，空输入回 `{ song:  }`。
@@ -608,3 +608,13 @@ createQueue(opts) -> {
 - `lib/pipeline.mjs`：`cutSong` 截取参数改为 `['-y','-hide_banner','-loglevel','error','-ss',start,'-t',length,'-i',file,'-ar','44100',part]`（保留声道）；`cacheKey` 版本前缀 `'v1'` → `'v2'`。
 - `page.html`：恢复 6 标签页 / `#trainCard` / `#manualGuide` / `#btn-copy-sources` / `SOURCES_TEXT`（去 SVC/WebUI/DDSP/so-vits 内容）；新增 `archLabel(v)`，`fillVoiceSelect` 文案 `archLabel(v) + ' · ' + v.id`，`VOICE_GROUPS = { hsvc:'HSVC 音色', rvc:'RVC 音色', other:'其他音色（未识别架构）' }`，`voiceGroupOf` 按 `architecture` 分组，`renderDiscovered` 列表项加 `archLabel(v)` 前缀。
 - 测试：新增 `test/ui-s33.mjs`（T1–T7）；`engines.mjs` T6 `--f0-method auto`；`cloud.mjs` T10、`ui-s13.mjs` T8 关键词改 HSVC/RVC 并断言无 SVC 文案；`model-guide.mjs` T1–T4 改为 Applio 版；`ui-s10.mjs` T3/T4 改为 RVC/云端两项与 accept `.pth,.index,.zip,.ckpt,.onnx,.yaml,.yml`；`ui-s22.mjs` T9 去掉 `svcBackendSel` 监听断言。
+
+## S34 追加（2026-12-29）
+
+- `plugin.json`：`config` 末尾新增 `ownerOnly: { type: 'boolean', label: '限制点歌权限', default: true, hint: '翻唱需要助手及以上；开启后仅限主人、管理员或单独授权的用户。' }`（config 共 24 键）；`ui.commands[0]` 改为 `{ name: 'sing', aliases: ['点歌','唱','翻唱'], desc: '点歌：/sing 歌名 [±变调] [开始=秒 时长=秒]', action: 'test' }`（去掉静态 `ownerOnly: true`）。
+- 新模块 `lib/sing-perm.mjs`：`singAllowed({ ownerOnly, who }) -> { ok, reply? }`；常量 `SING_DENY_OWNER_ONLY` / `SING_DENY_LEVEL` / `SING_DENY_UNKNOWN`；规则：`who.ok !== true` 或 `level` 非 ≥0 有限数 → 拒绝（UNKNOWN）；`level ≤ 1` 放行；`ownerOnly` 为真且 `level > 1` → 拒绝（OWNER_ONLY）；否则 `level ≤ 3` 放行、`> 3` 拒绝（LEVEL）。
+- 新模块 `lib/sender-role.mjs`：`resolveSender({ apiUrl, token, msg, fetchImpl, timeoutMs })`：从 `msg.sender.openid|id` 与 `msg.chat` 取参数，`POST ${base}/roost.call`，body `{ method: 'roles.resolve', params }`，返回 `{ ok, bucket, level, role, why? }`；缺凭据/无发送者/非 200/无 data/异常一律 `ok:false`。
+- `lib/sing-perm.mjs` 另导出 `gateSing({ ownerOnly, apiUrl, token, msg, fetchImpl, log })`：`resolveSender` → `singAllowed`，查询失败写日志并按 fail-closed 拒绝。
+- `actions-v5.mjs`：新增 `queueSing(parsed, chatId)` 整理入队回复；`runSingCommand` 在 `chatIdFromMsg` 校验后调 `gateSing`，拒绝直接返回 `{ reply }` 不入队。
+- `page.html`：`声音` 标签页改为 aurabot 风格（`.switch-row` 开关、`input[type=range]` 滑杆 + `<output id="out-<key>">` 读数、`RANGE_FMT`/`syncRangeOutput`/`syncRangeOutputs`、`fillDefaultVoiceSelect`、`cfg-rvcVoice` 由文本框改为下拉、`cfg-clipStart` 选项文案「副歌附近 / 从头开始」并补说明、新增 `cfg-ownerOnly` 开关）；`readCfgValue` 支持 `range`；`writeCfgValue` 为 `select` 缺项补临时 option；`renderVoices` 同步刷新默认音色下拉。
+- 测试：新增 `test/ui-s34.mjs`（T1–T6）；`commands.mjs` T1 清单断言改（命令无静态 ownerOnly、别名含翻唱、config.ownerOnly 默认 true）与 T4 增补等级矩阵（owner 放行 / helper 拒 / ownerOnly=false 放行 helper、拒 member / 查档位失败拒）；config 键断言 23→24 的测试：`applio-ui`、`cloud`、`feedback`、`model-guide`、`ui-s10`、`ui-s13`、`ui-s19`、`ui-s20`。

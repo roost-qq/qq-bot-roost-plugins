@@ -146,13 +146,13 @@ test('T1 清单：engine.options 含 cloud；新增 4 键默认值/secret/option
   assert.deepEqual(m.config.engine.options, ['rvc', 'cloud'], 'S30 起 engine.options 应为 rvc/cloud（svc 已删）');
   assert.deepEqual(m.config.rvcBackend.options, ['applio'], 'S30 起 rvcBackend 只保留 applio');
   const keys = Object.keys(m.config || {});
-  assert.equal(keys.length, 23, `config 应 23 键，实得 ${keys.length}`);
+  assert.equal(keys.length, 24, `config 应 24 键，实得 ${keys.length}`);
   assert.deepEqual(keys.slice(0, 19), [
     'enabled', 'engine', 'rvcBackend', 'svcBackend', 'envRoot', 'pypiMirror', 'rvcVoice', 'svcVoice',
     'pitch', 'autoPitch', 'selfVoice', 'maxVoiceSec', 'clipStart', 'vocalVolume', 'instVolume',
     'timeoutMin', 'keepWork', 'separatorModel', 'neteaseCookie',
   ], '既有 19 键顺序/内容不变');
-  assert.deepEqual(keys.slice(19), ['cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode'], '末尾新增 4 键顺序固定');
+  assert.deepEqual(keys.slice(19), ['cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode', 'ownerOnly'], 'S14 新增 4 键 + S34 ownerOnly 顺序固定');
 
   const url = m.config.cloudApiUrl;
   assert.equal(url.type, 'string');
@@ -1127,7 +1127,7 @@ test('T10 面板静态（云端）：engine/preset 含 cloud；cloudFields 控�
     if (bind[0] === 'data-role') roles.add(attr(tag, 'data-role'));
   }
   assert.equal(new Set(ids).size, ids.length, '控件 id 不许重复');
-  assert.equal(CONFIG_KEYS.length, 23);
+  assert.equal(CONFIG_KEYS.length, 24);
   for (const k of cfgs) assert.ok(CONFIG_KEYS.includes(k), `data-cfg="${k}" 不在 23 键配置清单里`);
   for (const a of acts) assert.ok(ACTION_IDS.includes(a), `data-act="${a}" 不在九动作里`);
   for (const role of roles) {
