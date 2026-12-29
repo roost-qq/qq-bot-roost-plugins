@@ -81,9 +81,9 @@ function fakeEngines({ ready = true } = {}) {
     explainError: (m) => String(m),
     convert: async ({ output }) => { writeFile(output, 'FAKE-WAV-DATA'); return output; },
   });
-  const rvc = mk('rvc-applio', 'rvc');
+  const rvc = mk('applio', 'rvc');
   const svc = mk('svc-ddsp', 'svc');
-  return { 'rvc-applio': rvc, 'rvc-webui': rvc, 'svc-ddsp': svc, sovits: svc };
+  return { 'applio': rvc, 'rvc-webui': rvc, 'svc-ddsp': svc, sovits: svc };
 }
 
 function fakeQueue() {

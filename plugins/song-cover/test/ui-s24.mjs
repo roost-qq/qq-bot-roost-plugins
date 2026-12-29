@@ -93,7 +93,7 @@ test('T2 源码接线：runPython 的 stdout data 回调 onStdout；fetchFile �
   const prog = fs.readFileSync(path.join(EXT, 'lib', 'dl-progress.mjs'), 'utf8');
   assert.ok(prog.includes('export function createLineSplitter('), 'dl-progress 应导出 createLineSplitter');
   assert.ok(prog.includes('export function parseProgressLine('), 'dl-progress 应导出 parseProgressLine');
-  const applioSrc = fs.readFileSync(path.join(EXT, 'lib', 'engines', 'rvc-applio.mjs'), 'utf8');
+  const applioSrc = fs.readFileSync(path.join(EXT, 'lib', 'engines', 'applio.mjs'), 'utf8');
   assert.ok(applioSrc.includes('onRawLine: (line) => forwardRawLine(opts, line)'), 'ensureUiPrereqs 应把原始行转给 onLog');
   assert.ok(applioSrc.includes('function forwardRawLine(opts, line)'), '应有 forwardRawLine 转给 opts.onLog');
   const actions = fs.readFileSync(path.join(EXT, 'actions-v5.mjs'), 'utf8');
@@ -115,7 +115,7 @@ test('T2b createLineSplitter：分块按行切分、去空行、end 收尾尾行
 
 /* T3 ensureUiPrereqs 进度回调：onProgress 连续推进时 notes 多次更新（含百分比） */
 test('T3 ensureUiPrereqs：下载器持续 onProgress 时进度文案多次更新并带百分比', async () => {
-  const mod = await importFresh(path.join(EXT, 'lib', 'engines', 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(EXT, 'lib', 'engines', 'applio.mjs'));
   const root = tmp('t3');
   writeFile(path.join(root, 'env', 'Scripts', 'python.exe'), 'PY');
   writeFile(path.join(root, 'env', 'bin', 'python'), 'PY');
@@ -148,7 +148,7 @@ test('T4 actions {ui:true,prefetch:true}：下载器 onRawLine 的原始行写�
     env: { SONG_COVER_DATA_DIR: dataDir, SONG_COVER_PYTHON: '', PATH: '' },
     root: EXT,
     deps: {
-      engines: { 'rvc-applio': { id: 'rvc-applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }), install: async () => ({ ok: true }) } },
+      engines: { 'applio': { id: 'applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }), install: async () => ({ ok: true }) } },
       uiDeps: {
         run: async () => '',
         fetch: async (dest, urls, opts = {}) => {

@@ -181,7 +181,7 @@ test('T3 引擎预设：#engine-preset 是 data-role 的 select，4 个预设同
   const opts = [...block[0].matchAll(/<option\b[^>]*value="([^"]*)"[^>]*>([\s\S]*?)<\/option>/gi)].map((x) => ({ value: x[1], text: x[2] }));
   const byVal = new Map(opts.map((o) => [o.value, o.text]));
   for (const [v, kws] of [
-    ['rvc-applio', ['RVC', 'Applio']],
+    ['applio', ['RVC', 'Applio']],
     ['rvc-webui', ['RVC', 'WebUI']],
     ['ddsp', ['DDSP', 'SVC']],
     ['sovits', ['so-vits', 'SVC']],
@@ -244,32 +244,24 @@ test('T4 动态导入格式与复制来源：voiceImportHint / accept 按引擎�
 /* ------------------------------------------------------------------ */
 /* T5 引擎适配器目录对照                                                */
 /* ------------------------------------------------------------------ */
-test('T5 引擎适配器目录对照：四引擎 voices(root) 读取目录与指引一致（id/backend/hasIndex）', async () => {
+test('T5 引擎适配器目录对照：Applio voices(root) 读取 <root>/models（id/backend/hasIndex）', async () => {
   const root = tmp('engdir');
   writeFile(path.join(root, 'models', 'a.pth'), 'A');
-  writeFile(path.join(root, 'webui', 'assets', 'weights', 'b.pth'), 'B');
-  writeFile(path.join(root, 'webui', 'assets', 'indices', 'b.index'), 'BI');
-  writeFile(path.join(root, 'ddsp', 'voices', 'c', 'model.pt'), 'C');
-  writeFile(path.join(root, 'ddsp', 'voices', 'c', 'config.yaml'), 'c: 1');
-  writeFile(path.join(root, 'sovits', 'logs', '44k', 'G_d.pth'), 'D');
-  writeFile(path.join(root, 'sovits', 'logs', '44k', 'config.json'), '{}');
+  writeFile(path.join(root, 'models', 'b.pth'), 'B');
+  writeFile(path.join(root, 'models', 'b.index'), 'BI');
 
-  const applio = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
-  const webui = await importFresh(path.join(ENGINES, 'rvc-webui.mjs'));
-  const ddsp = await importFresh(path.join(ENGINES, 'svc-ddsp.mjs'));
-  const sovits = await importFresh(path.join(ENGINES, 'sovits.mjs'));
-
+  const applio = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const pick = (list) => list.map((v) => ({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) }));
-  assert.deepEqual(pick(applio.default.voices(root)), [{ id: 'a', engine: 'rvc', backend: 'rvc-applio', hasIndex: false }]);
-  assert.deepEqual(pick(webui.default.voices(root)), [{ id: 'b', engine: 'rvc', backend: 'rvc-webui', hasIndex: true }]);
-  assert.deepEqual(pick(ddsp.default.voices(root)), [{ id: 'c', engine: 'svc', backend: 'svc-ddsp', hasIndex: false }]);
-  assert.deepEqual(pick(sovits.default.voices(root)), [{ id: 'G_d', engine: 'svc', backend: 'sovits', hasIndex: false }]);
+  assert.deepEqual(pick(applio.default.voices(root)), [
+    { id: 'a', engine: 'rvc', backend: 'applio', hasIndex: false },
+    { id: 'b', engine: 'rvc', backend: 'applio', hasIndex: true },
+  ]);
 });
 
 /* ------------------------------------------------------------------ */
 /* T6 真引擎导入→列表→删除（四引擎）                                    */
 /* ------------------------------------------------------------------ */
-test('T6 四引擎导入→列表→删除（真 createPipeline）：Applio / RVC-WebUI / DDSP-SVC / so-vits-svc', async () => {
+test('T6 Applio 导入→列表→删除（真 createPipeline）', async () => {
   const { createPipeline } = await importFresh(path.join(LIB, 'pipeline.mjs'));
   const mk = (cfg, envRoot) => {
     const dir = tmp('pipe-data');
@@ -280,138 +272,48 @@ test('T6 四引擎导入→列表→删除（真 createPipeline）：Applio / RV
       log: () => {},
     });
   };
-
-  // ① RVC Applio
-  {
-    const envRoot = tmp('env-applio');
-    const p = mk({ engine: 'rvc', rvcBackend: 'applio', svcBackend: 'ddsp' }, envRoot);
-    const r = p.importModels('testvoice.pth', fakePth());
-    assert.equal(r.ok, true, `Applio 导入应成功：${JSON.stringify(r)}`);
-    assert.ok(r.added.includes('testvoice'), `added 应含 testvoice：${JSON.stringify(r)}`);
-    assert.ok(fs.existsSync(path.join(envRoot, 'models', 'testvoice.pth')), '应落到 <envRoot>/models/testvoice.pth');
-    const list = p.voices();
-    assert.ok(list.some((v) => v.id === 'testvoice' && v.engine === 'rvc' && v.backend === 'rvc-applio'), `voices() 应列出 testvoice：${JSON.stringify(list)}`);
-    const st = p.status();
-    assert.ok(st.voices.some((v) => v.id === 'testvoice'), 'status().voices 应含 testvoice');
-    const d = p.deleteVoice('testvoice');
-    assert.equal(d.ok, true, `Applio 删除应成功：${JSON.stringify(d)}`);
-    assert.equal(p.voices().length, 0, '删除后 voices() 应为空');
-    assert.ok(!fs.existsSync(path.join(envRoot, 'models', 'testvoice.pth')), '删除后文件应不存在');
-  }
-
-  // ② RVC-WebUI（zip 含 .pth + .index，.index 移到 indices/）
-  {
-    const envRoot = tmp('env-webui');
-    const p = mk({ engine: 'rvc', rvcBackend: 'rvc-webui', svcBackend: 'ddsp' }, envRoot);
-    const zip = makeZip([
-      { name: 'wv.pth', data: fakePth() },
-      { name: 'wv.index', data: Buffer.from('IDX') },
-    ]);
-    const r = p.importModels('pack.zip', zip);
-    assert.equal(r.ok, true, `WebUI 导入应成功：${JSON.stringify(r)}`);
-    assert.ok(fs.existsSync(path.join(envRoot, 'webui', 'assets', 'weights', 'wv.pth')), '应落到 webui/assets/weights/wv.pth');
-    assert.ok(fs.existsSync(path.join(envRoot, 'webui', 'assets', 'indices', 'wv.index')), '.index 应移到 webui/assets/indices/wv.index');
-    const list = p.voices();
-    const hit = list.find((v) => v.id === 'wv');
-    assert.ok(hit && hit.backend === 'rvc-webui' && hit.hasIndex === true, `voices() 应列出 wv 且 hasIndex:true：${JSON.stringify(list)}`);
-    const d = p.deleteVoice('wv');
-    assert.equal(d.ok, true, `WebUI 删除应成功：${JSON.stringify(d)}`);
-    assert.equal(p.voices().length, 0, 'WebUI 删除后 voices() 应为空');
-    assert.ok(!fs.existsSync(path.join(envRoot, 'webui', 'assets', 'weights', 'wv.pth')), 'weights 里 .pth 应被删');
-    assert.ok(!fs.existsSync(path.join(envRoot, 'webui', 'assets', 'indices', 'wv.index')), 'indices 里 .index 应被删');
-  }
-
-  // ③ DDSP-SVC（zip 含 model.pt + config.yaml，避免裸 .yaml 被当分离模型）
-  {
-    const envRoot = tmp('env-ddsp');
-    const p = mk({ engine: 'svc', svcBackend: 'ddsp' }, envRoot);
-    const zip = makeZip([
-      { name: 'model.pt', data: Buffer.from('PT-DATA') },
-      { name: 'config.yaml', data: Buffer.from('model: ddsp\n') },
-    ]);
-    const r = p.importModels('pack.zip', zip);
-    assert.equal(r.ok, true, `DDSP 导入应成功：${JSON.stringify(r)}`);
-    assert.ok(fs.existsSync(path.join(envRoot, 'ddsp', 'voices', 'model', 'model.pt')), '应落到 ddsp/voices/model/model.pt');
-    assert.ok(fs.existsSync(path.join(envRoot, 'ddsp', 'voices', 'model', 'config.yaml')), '应落到 ddsp/voices/model/config.yaml');
-    const list = p.voices();
-    assert.ok(list.some((v) => v.id === 'model' && v.engine === 'svc' && v.backend === 'svc-ddsp'), `voices() 应列出 SVC 音色：${JSON.stringify(list)}`);
-    const st = p.status();
-    assert.ok(st.voices.some((v) => v.id === 'model' && v.backend === 'svc-ddsp'), 'status().voices 应含该 SVC 音色');
-    const d = p.deleteVoice('model');
-    assert.equal(d.ok, true, `DDSP 删除应成功：${JSON.stringify(d)}`);
-    assert.equal(p.voices().length, 0, 'DDSP 删除后 voices() 应为空');
-    assert.ok(!fs.existsSync(path.join(envRoot, 'ddsp', 'voices', 'model')), '该 id 目录应被清掉');
-  }
-
-  // ④ so-vits-svc（手动放置；删除只删 G_*.pth 不碰 config.json）
-  {
-    const envRoot = tmp('env-sovits');
-    const p = mk({ engine: 'svc', svcBackend: 'sovits' }, envRoot);
-    const dir = path.join(envRoot, 'sovits', 'logs', '44k');
-    writeFile(path.join(dir, 'G_x.pth'), 'G-X');
-    writeFile(path.join(dir, 'config.json'), '{"spk":{}}');
-    const list = p.voices();
-    assert.ok(list.some((v) => v.id === 'G_x' && v.backend === 'sovits'), `voices() 应列出 G_x：${JSON.stringify(list)}`);
-    const d = p.deleteVoice('G_x');
-    assert.equal(d.ok, true, `so-vits 删除应成功：${JSON.stringify(d)}`);
-    assert.ok(!fs.existsSync(path.join(dir, 'G_x.pth')), 'G_x.pth 应被删');
-    assert.ok(fs.existsSync(path.join(dir, 'config.json')), 'config.json 应保留');
-    assert.equal(p.voices().length, 0, '删除后 voices() 应为空');
-  }
+  const envRoot = tmp('env-applio');
+  const p = mk({ engine: 'rvc', rvcBackend: 'applio' }, envRoot);
+  const r = p.importModels('testvoice.pth', fakePth());
+  assert.equal(r.ok, true, `Applio 导入应成功：${JSON.stringify(r)}`);
+  assert.ok(r.added.includes('testvoice'), `added 应含 testvoice：${JSON.stringify(r)}`);
+  assert.ok(fs.existsSync(path.join(envRoot, 'models', 'testvoice.pth')), '应落到 <envRoot>/models/testvoice.pth');
+  const list = p.voices();
+  assert.ok(list.some((v) => v.id === 'testvoice' && v.engine === 'rvc' && v.backend === 'applio'), `voices() 应列出 testvoice：${JSON.stringify(list)}`);
+  const st = p.status();
+  assert.ok(st.voices.some((v) => v.id === 'testvoice'), 'status().voices 应含 testvoice');
+  const d = p.deleteVoice('testvoice');
+  assert.equal(d.ok, true, `Applio 删除应成功：${JSON.stringify(d)}`);
+  assert.equal(p.voices().length, 0, '删除后 voices() 应为空');
+  assert.ok(!fs.existsSync(path.join(envRoot, 'models', 'testvoice.pth')), '删除后文件应不存在');
 });
 
 /* ------------------------------------------------------------------ */
 /* T7 actions-v5 音色动作（真实 createActions）                          */
 /* ------------------------------------------------------------------ */
-test('T7 actions-v5：voices 导入→列表→删除，当前引擎为 RVC 也能删对 DDSP 音色', async () => {
+test('T7 actions-v5：voices 导入→列表→删除（Applio）', async () => {
   const mod = await importFresh(path.join(EXT, 'actions-v5.mjs'));
   assert.equal(typeof mod.createActions, 'function');
 
-  const zip = makeZip([
-    { name: 'model.pt', data: Buffer.from('PT-DATA') },
-    { name: 'config.yaml', data: Buffer.from('model: ddsp\n') },
-  ]);
-
-  {
-    const dataDir = tmp('act-data');
-    const envRoot = tmp('act-env');
-    const actions = mod.createActions({
-      config: { engine: 'svc', svcBackend: 'ddsp', envRoot },
-      secrets: {},
-      env: { SONG_COVER_DATA_DIR: dataDir },
-      root: EXT,
-    });
-    const imp = await actions.voices({ op: 'import', filename: 'p.zip', data: zip.toString('base64') });
-    assert.equal(imp.ok, true, `voices import 应成功：${JSON.stringify(imp)}`);
-    assert.ok(fs.existsSync(path.join(envRoot, 'ddsp', 'voices', 'model', 'model.pt')), '应落到 envRoot/ddsp/voices/model/model.pt');
-    const list = await actions.voices({ op: 'list' });
-    assert.equal(list.ok, true, `voices list 应成功：${JSON.stringify(list)}`);
-    assert.ok(Array.isArray(list.data) && list.data.some((v) => v.id === 'model' && v.backend === 'svc-ddsp'), `list 应含该 SVC 音色：${JSON.stringify(list.data)}`);
-    const del = await actions.voices({ op: 'delete', id: 'model' });
-    assert.equal(del.ok, true, `voices delete 应成功：${JSON.stringify(del)}`);
-    const list2 = await actions.voices({ op: 'list' });
-    assert.equal(list2.ok, true);
-    assert.deepEqual(list2.data, [], '删除后列表应为空');
-  }
-
-  {
-    const dataDir = tmp('act-data2');
-    const envRoot = tmp('act-env2');
-    writeFile(path.join(envRoot, 'ddsp', 'voices', 'keep', 'model.pt'), 'PT-KEEP');
-    writeFile(path.join(envRoot, 'ddsp', 'voices', 'keep', 'config.yaml'), 'model: ddsp\n');
-    const actions = mod.createActions({
-      config: { engine: 'rvc', rvcBackend: 'applio', svcBackend: 'ddsp', envRoot },
-      secrets: {},
-      env: { SONG_COVER_DATA_DIR: dataDir },
-      root: EXT,
-    });
-    const del = await actions.voices({ op: 'delete', id: 'keep' });
-    assert.equal(del.ok, true, `当前引擎 RVC 删除 DDSP 音色应成功：${JSON.stringify(del)}`);
-    assert.ok(!fs.existsSync(path.join(envRoot, 'ddsp', 'voices', 'keep')), 'DDSP 该 id 目录应被删');
-    const list = await actions.voices({ op: 'list' });
-    assert.equal(list.ok, true);
-    assert.deepEqual(list.data, [], '删除后列表应为空');
-  }
+  const dataDir = tmp('act-data');
+  const envRoot = tmp('act-env');
+  const actions = mod.createActions({
+    config: { engine: 'rvc', rvcBackend: 'applio', envRoot },
+    secrets: {},
+    env: { SONG_COVER_DATA_DIR: dataDir },
+    root: EXT,
+  });
+  const imp = await actions.voices({ op: 'import', filename: 'testvoice.pth', data: fakePth().toString('base64') });
+  assert.equal(imp.ok, true, `voices import 应成功：${JSON.stringify(imp)}`);
+  assert.ok(fs.existsSync(path.join(envRoot, 'models', 'testvoice.pth')), '应落到 envRoot/models/testvoice.pth');
+  const list = await actions.voices({ op: 'list' });
+  assert.equal(list.ok, true, `voices list 应成功：${JSON.stringify(list)}`);
+  assert.ok(Array.isArray(list.data) && list.data.some((v) => v.id === 'testvoice' && v.backend === 'applio'), `list 应含该音色：${JSON.stringify(list.data)}`);
+  const del = await actions.voices({ op: 'delete', id: 'testvoice' });
+  assert.equal(del.ok, true, `voices delete 应成功：${JSON.stringify(del)}`);
+  const list2 = await actions.voices({ op: 'list' });
+  assert.equal(list2.ok, true);
+  assert.deepEqual(list2.data, [], '删除后列表应为空');
 });
 
 /* ------------------------------------------------------------------ */

@@ -41,8 +41,8 @@ const importFresh = (p) => import(pathToFileURL(p).href + `?t=${Date.now()}_${Ma
 const engine = (id) => importFresh(path.join(ENGINES, `${id}.mjs`)).then((m) => m.default);
 const tmp = (tag) => fs.mkdtempSync(path.join(os.tmpdir(), `s04-${tag}-`));
 
-const IDS = ['rvc-applio', 'rvc-webui', 'svc-ddsp', 'sovits'];
-const EXPECT_ENGINE = { 'rvc-applio': 'rvc', 'rvc-webui': 'rvc', 'svc-ddsp': 'svc', sovits: 'svc' };
+const IDS = ['applio'];
+const EXPECT_ENGINE = { applio: 'rvc' };
 
 /* --------------------------- 测试辅助 --------------------------- */
 
@@ -109,7 +109,7 @@ function withCleanWorktree(fn) {
 
 /* ------------------------------------------------------------------ */
 
-test('T1 四模块默认导出形状齐全，且无桩残留', async () => {
+test('T1 引擎模块默认导出形状齐全，且无桩残留（S30 起只保留 Applio）', async () => {
   for (const id of IDS) {
     const mod = await engine(id);
     assert.equal(typeof mod, 'object', `${id} 默认导出应是对象`);
@@ -124,7 +124,7 @@ test('T1 四模块默认导出形状齐全，且无桩残留', async () => {
   }
 });
 
-test('T2 id / engine 值正确（rvc-applio+rvc-webui→rvc，svc-ddsp+sovits→svc）', async () => {
+test('T2 id / engine 值正确（applio→rvc）', async () => {
   for (const id of IDS) {
     const mod = await engine(id);
     assert.equal(mod.id, id, `${id}.id 值`);
@@ -133,38 +133,25 @@ test('T2 id / engine 值正确（rvc-applio+rvc-webui→rvc，svc-ddsp+sovits→
 });
 
 test('T3 voices() 对临时目录假模型列出正确形状（含 index 配对 / 无 index）', async () => {
-  // rvc-applio: root/models 下 .pth + 同名 .index 配对
+  // applio: root/models 下 .pth + 同名 .index 配对
   {
     const root = tmp('voices-applio');
     const models = path.join(root, 'models'); fs.mkdirSync(models, { recursive: true });
     fs.writeFileSync(path.join(models, 'a.pth'), 'x');
     fs.writeFileSync(path.join(models, 'a.index'), 'x');
     fs.writeFileSync(path.join(models, 'b.pth'), 'x');
-    const list = await (await engine('rvc-applio')).voices(root);
+    const list = await (await engine('applio')).voices(root);
     assert.equal(list.length, 2);
     const a = list.find((v) => v.id === 'a');
     const b = list.find((v) => v.id === 'b');
-    assert.equal(a.engine, 'rvc'); assert.equal(a.backend, 'rvc-applio');
+    assert.equal(a.engine, 'rvc'); assert.equal(a.backend, 'applio');
     assert.equal(a.hasIndex, true); assert.ok(path.isAbsolute(a.files.pth)); assert.ok(a.files.index);
     assert.equal(b.hasIndex, false); assert.equal(b.files.index, '');
-  }
-  // svc-ddsp: root/ddsp/voices/<id>/{model.pt,config.yaml}
-  {
-    const root = tmp('voices-ddsp');
-    const v = path.join(root, 'ddsp', 'voices', 'singer'); fs.mkdirSync(v, { recursive: true });
-    fs.writeFileSync(path.join(v, 'model.pt'), 'x');
-    fs.writeFileSync(path.join(v, 'config.yaml'), 'x');
-    const list = await (await engine('svc-ddsp')).voices(root);
-    assert.equal(list.length, 1);
-    assert.equal(list[0].id, 'singer');
-    assert.equal(list[0].engine, 'svc'); assert.equal(list[0].backend, 'svc-ddsp');
-    assert.equal(list[0].hasIndex, false);
-    assert.ok(path.isAbsolute(list[0].files.pt)); assert.ok(list[0].files.yaml);
   }
 });
 
 test('T4 importVoice 导入 .pth（魔数）/ zip（Node 生成）/ 非法文件名穿越被拒', async () => {
-  const applio = await engine('rvc-applio');
+  const applio = await engine('applio');
   const dir = tmp('import-applio'); fs.mkdirSync(dir, { recursive: true });
   // 裸 .pth（PK 魔数、>1MB）
   const pth = fakePth();
@@ -186,7 +173,7 @@ test('T4 importVoice 导入 .pth（魔数）/ zip（Node 生成）/ 非法文件
 });
 
 test('T5 probe()：空目录 ready:false 且 parts 逐项；伪造齐备目录 ready:true', async () => {
-  const applio = await engine('rvc-applio');
+  const applio = await engine('applio');
   const empty = tmp('probe-empty');
   const r0 = applio.probe(empty);
   assert.equal(r0.ready, false);
@@ -213,29 +200,11 @@ test('T5 probe()：空目录 ready:false 且 parts 逐项；伪造齐备目录 r
 test('T6 convert()：spawn 参数数组 / 禁 shell / argv 顺序 / cwd / stderr 喂 log', async () => {
   const cases = [
     {
-      id: 'rvc-applio', project: 'Applio', script: 'core.py',
+      id: 'applio', project: 'Applio', script: 'core.py',
       voice: { id: 'v', files: { pth: 'C:\\path with space\\v.pth', index: 'C:\\idx\\v.index' } },
       want: (inOut) => [inOut.script, 'infer', '--input-path', inOut.input, '--output-path', inOut.output,
         '--pth-path', 'C:\\path with space\\v.pth', '--index-path', 'C:\\idx\\v.index',
         '--pitch', '3', '--index-rate', '0.5', '--protect', '0.33', '--f0-method', 'rmvpe', '--export-format', 'WAV'],
-    },
-    {
-      id: 'rvc-webui', project: 'webui', script: 'tools/infer_cli.py',
-      voice: { id: 'v', files: { pth: 'C:\\m\\w.pth', index: 'C:\\idx\\w.index' } },
-      want: (inOut) => [inOut.script, '--input_path', inOut.input, '--opt_path', inOut.output,
-        '--f0up_key', '3', '--model_name', 'C:\\m\\w.pth', '--index_path', 'C:\\idx\\w.index', '--f0method', 'rmvpe'],
-    },
-    {
-      id: 'svc-ddsp', project: 'ddsp', script: 'main_reflow.py',
-      voice: { id: 'v', files: { pt: 'C:\\m\\v.pt', yaml: 'C:\\m\\v.yaml' } },
-      want: (inOut) => [inOut.script, '-i', inOut.input, '-m', 'C:\\m\\v.pt', '-o', inOut.output,
-        '-k', '3', '-id', '0', '-step', '30', '-method', 'rk4', '-ts', '0.0'],
-    },
-    {
-      id: 'sovits', project: 'sovits', script: 'inference_main.py',
-      voice: { id: 'v', files: { pth: 'C:\\m\\G_44k.pth', config: 'C:\\m\\config.json' } },
-      want: (inOut) => [inOut.script, '-m', 'C:\\m\\G_44k.pth', '-c', 'C:\\m\\config.json',
-        '-n', 'in.wav', '-t', '3', '-s', '0'],
     },
   ];
   const savedPy = process.env.SONG_COVER_PYTHON;
@@ -267,10 +236,10 @@ test('T6 convert()：spawn 参数数组 / 禁 shell / argv 顺序 / cwd / stderr
       assert.equal(rec.cwd, proj, `${c.id} cwd（禁 shell 由空格参数不拆分间接证明）`);
       assert.ok(lines.includes('STDERR_MARK'), `${c.id} stderr 行应喂给 log`);
     }
-    // 四个引擎源码不得有 console.log（stdout 是 MCP 协议通道）
-    for (const id of IDS) {
-      const src = fs.readFileSync(path.join(ENGINES, `${id}.mjs`), 'utf8');
-      assert.ok(!src.includes('console.log('), `${id} 不得 console.log 污染 stdout`);
+    // 引擎源码不得有 console.log（stdout 是 MCP 协议通道）
+    for (const file of ['applio.mjs', 'cloud.mjs']) {
+      const src = fs.readFileSync(path.join(ENGINES, file), 'utf8');
+      assert.ok(!src.includes('console.log('), `${file} 不得 console.log 污染 stdout`);
     }
   } finally {
     if (savedPy === undefined) delete process.env.SONG_COVER_PYTHON; else process.env.SONG_COVER_PYTHON = savedPy;
@@ -284,7 +253,7 @@ test('T7 installSteps 非空且每步是字符串；install() 调 onProgress 且
     assert.ok(mod.installSteps.length >= 1, `${id} installSteps 非空`);
     for (const s of mod.installSteps) assert.equal(typeof s, 'string', `${id} installSteps 元素是字符串`);
   }
-  const applio = await engine('rvc-applio');
+  const applio = await engine('applio');
   const root = tmp('install');
   // 利用 fetchFile「目标已存在且非空就跳过」的契约预置文件，避免真下载（mock fetch）。
   const downloads = path.join(root, 'downloads'); fs.mkdirSync(downloads, { recursive: true });
@@ -304,7 +273,7 @@ test('T7 installSteps 非空且每步是字符串；install() 调 onProgress 且
 });
 
 test('T8 explainError 七类原始报错映射到中文，不含路径/英文原文', async () => {
-  const applio = await engine('rvc-applio');
+  const applio = await engine('applio');
   const cases = [
     ['size mismatch when loading state_dict', '模型不兼容'],
     ['CUDA out of memory. Tried to allocate', '显存'],
@@ -323,15 +292,9 @@ test('T8 explainError 七类原始报错映射到中文，不含路径/英文原
   }
 });
 
-test('T9 SVC 导入 .pth 被拒并中文提示（不能拿 RVC 模型喂 SVC）', async () => {
-  const ddsp = await engine('svc-ddsp');
-  const dir = tmp('import-svc'); fs.mkdirSync(dir, { recursive: true });
-  const r = ddsp.importVoice(dir, 'rvc_model.pth', fakePth());
-  assert.equal(r.ok, false, '裸 .pth 必须被拒');
-  assert.equal(typeof r.message, 'string');
-  assert.ok(/[一-龥]/.test(r.message), '拒绝提示须含中文');
-  assert.ok(/pth|RVC|rvc|\.pt/.test(r.message), '提示应点明需要 .pt/.yaml');
-  assert.equal(fs.readdirSync(dir).filter((f) => f.endsWith('.pth')).length, 0, '不应写入 .pth');
+test('T9 S30 起只保留 applio / cloud 两个引擎模块（webui/ddsp/sovits 已删除）', () => {
+  const files = fs.readdirSync(ENGINES).filter((f) => f.endsWith('.mjs')).sort();
+  assert.deepEqual(files, ['applio.mjs', 'cloud.mjs']);
 });
 
 test('T10 全仓 ext-contract 与 build-index --check（各自独立干净检出，回归锁）', () => {

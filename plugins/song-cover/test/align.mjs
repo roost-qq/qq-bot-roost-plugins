@@ -102,7 +102,7 @@ function mkDeps(extra = {}) {
       return a.output;
     }),
   });
-  const rvcEngine = makeEngine('rvc-applio', 'rvc');
+  const rvcEngine = makeEngine('applio', 'rvc');
   const svcEngine = makeEngine('svc-ddsp', 'svc');
   const netease = {
     searchSongs: o.neteaseSearch || (async () => [
@@ -156,7 +156,7 @@ function mkDeps(extra = {}) {
   return {
     getConfig: () => config,
     dir,
-    engines: { 'rvc-applio': rvcEngine, 'rvc-webui': rvcEngine, 'svc-ddsp': svcEngine, sovits: svcEngine },
+    engines: { 'applio': rvcEngine, 'rvc-webui': rvcEngine, 'svc-ddsp': svcEngine, sovits: svcEngine },
     netease, audio, pitch, segment, delivery, separator, runProc, fetchImpl,
     onNotice: o.onNotice || (() => {}),
     log: o.log || (() => {}),
@@ -194,7 +194,7 @@ test('T1 server.mjs voice_convert 缺 input 返回 isError 且含 input；源码
 /* ------------------------------------------------------------------ */
 /* T2 pipeline.convertVoice                                             */
 /* ------------------------------------------------------------------ */
-test('T2 pipeline.convertVoice 成功/输入不存在/音色不存在/engine=svc 分支', async () => {
+test('T2 pipeline.convertVoice 成功/输入不存在/音色不存在/engine=rvc 分支', async () => {
   const { createPipeline } = await importFresh(path.join(LIB, 'pipeline.mjs'));
   const dir = tmp('conv');
   const deps = mkDeps({ dir });
@@ -220,10 +220,11 @@ test('T2 pipeline.convertVoice 成功/输入不存在/音色不存在/engine=svc
   assert.equal(r3.ok, false);
   assert.match(String(r3.message || ''), /没有这个音色|音色/, `音色不存在提示：${r3.message}`);
 
-  const r4 = await p.convertVoice({ input, voice: 'svcvoice1', engine: 'svc', pitch: 99 });
-  assert.equal(r4.ok, true, `engine=svc 应选到 svc 引擎：${r4.message}`);
+  // S30：svc 引擎已删，显式 engine=rvc 仍走 Applio，pitch 夹到 24
+  const r4 = await p.convertVoice({ input, voice: 'voice1', engine: 'rvc', pitch: 99 });
+  assert.equal(r4.ok, true, `engine=rvc 应选到 Applio 引擎：${r4.message}`);
   assert.equal(r4.pitch, 24, 'pitch 应夹到 24');
-  assert.equal(deps.calls.lastConvert.voice.id, 'svcvoice1');
+  assert.equal(deps.calls.lastConvert.voice.id, 'voice1');
 });
 
 /* ------------------------------------------------------------------ */
@@ -555,15 +556,15 @@ test('T10 timeoutMin:7 传到 ffmpeg 子进程、separator cfg 与引擎 convert
 /* ------------------------------------------------------------------ */
 /* T11 安装编排（离线）                                                 */
 /* ------------------------------------------------------------------ */
-test('T11 rvc-applio 安装编排离线：六步进度/依赖命令/分离模型/坏 zip 快速失败/纯函数导出', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+test('T11 applio 安装编排离线：六步进度/依赖命令/分离模型/坏 zip 快速失败/纯函数导出', async () => {
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   assert.equal(typeof mod.shouldUseCnMirror, 'function', '应导出 shouldUseCnMirror');
   assert.equal(typeof mod.pipInstallArgs, 'function', '应导出 pipInstallArgs');
   assert.ok(Array.isArray(mod.INSTALL_STEPS) && mod.INSTALL_STEPS.length === 6, '应导出 6 条 INSTALL_STEPS');
   assert.ok(Array.isArray(mod.PREREQS) && mod.PREREQS.length >= 3, '应导出 PREREQS');
   assert.ok(mod.SEPARATOR_FILES && typeof mod.SEPARATOR_FILES === 'object', '应导出 SEPARATOR_FILES');
-  const src = fs.readFileSync(path.join(ENGINES, 'rvc-applio.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ENGINES, 'applio.mjs'), 'utf8');
   assert.ok(!src.includes('留 S06'), '不应残留「留 S06」');
   assert.ok(!src.includes('手动下载到 separator-models'), '不应残留「手动下载到 separator-models」');
 

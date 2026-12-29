@@ -57,7 +57,7 @@ export function discoverVoices(root) {
     out.push({
       id: name,
       engine: 'rvc',
-      backend: 'rvc-applio',
+      backend: 'applio',
       pth: main.pth,
       index: hasIndex ? idx : '',
       hasIndex,

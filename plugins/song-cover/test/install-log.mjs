@@ -244,7 +244,7 @@ test('T3 readLogDelta：首次返回末尾 N 行 + reset；增量只返完整新
 /* T4 parseInstallLine                                                 */
 /* ------------------------------------------------------------------ */
 test('T4 parseInstallLine：pip/uv 各类行（Collecting/Downloading kB/MB/GB/Installing/Successfully/Resolved/Downloaded/Prepared/Installed/Resolving）与无法识别返回 null', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.equal(typeof mod.parseInstallLine, 'function', '应命名导出 parseInstallLine');
   const p = mod.parseInstallLine;
 
@@ -286,7 +286,7 @@ test('T4 parseInstallLine：pip/uv 各类行（Collecting/Downloading kB/MB/GB/I
 /* T5 deps 步骤细粒度 detail                                            */
 /* ------------------------------------------------------------------ */
 test('T5 deps 细粒度 detail：phase 解析依赖→下载安装包→安装到环境→完成、current、pkgIndex/pkgTotal、indeterminate、label 仍「依赖包」、onLog 收原始行与 note、onLog 抛错不影响成功', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   await withoutPyEnv(async () => {
     const root = tmp('t5');
@@ -368,7 +368,7 @@ test('T5 deps 细粒度 detail：phase 解析依赖→下载安装包→安装�
 /* T6 取消（引擎）                                                      */
 /* ------------------------------------------------------------------ */
 test('T6 取消（引擎）：isCancelled 在第一步后变 true → 后续步骤不执行、返回 {ok:false,cancelled:true}；onSpawn 被调用', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   await withoutPyEnv(async () => {
     const root = tmp('t6');
@@ -425,7 +425,7 @@ test('T7 actions install 写 install.log 且 install.json.steps 保留；poll �
   const dataDir = tmp('t7-data');
   const envRoot = tmp('t7-env');
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc',
+    id: 'applio', engine: 'rvc',
     voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
     install: async (root, cfg, onProgress, opts = {}) => {
       try { opts.onSpawn?.({ pid: 111 }); } catch { /* 忽略 */ }
@@ -441,7 +441,7 @@ test('T7 actions install 写 install.log 且 install.json.steps 保留；poll �
     secrets: {},
     env: { SONG_COVER_DATA_DIR: dataDir, PATH: '' },
     root: EXT,
-    deps: { engines: { 'rvc-applio': fakeApplio } },
+    deps: { engines: { 'applio': fakeApplio } },
   });
 
   const started = await actions.install({ confirm: true });
@@ -496,7 +496,7 @@ test('T8 actions cancel：killTree(4242) 被调用；install.json 变 cancelled/
   const kills = [];
   let spawned = false;
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc',
+    id: 'applio', engine: 'rvc',
     voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
     install: (root, cfg, onProgress, opts = {}) => new Promise(() => {
       try { opts.onLog?.('working'); } catch { /* 忽略 */ }
@@ -509,7 +509,7 @@ test('T8 actions cancel：killTree(4242) 被调用；install.json 变 cancelled/
     secrets: {},
     env: { SONG_COVER_DATA_DIR: dataDir, PATH: '' },
     root: EXT,
-    deps: { engines: { 'rvc-applio': fakeApplio }, killTree: (pid) => kills.push(pid) },
+    deps: { engines: { 'applio': fakeApplio }, killTree: (pid) => kills.push(pid) },
   });
 
   // 无安装时 cancel → ok:false
@@ -627,7 +627,7 @@ test('T9 页面静态：日志区/取消/手动指南控件齐全；唯一 id �
 /* T10 下载源切换                                                      */
 /* ------------------------------------------------------------------ */
 test('T10 下载源：sourceMode/sourceUrls 纯函数；pypiMirror=off 时 uvEnv 无 UV_PYTHON_INSTALL_MIRROR 且预训练首候选 huggingface.co；cn 时 hf-mirror.com 优先', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   assert.equal(typeof mod.sourceMode, 'function', '应命名导出 sourceMode');
   assert.equal(typeof mod.sourceUrls, 'function', '应命名导出 sourceUrls');
@@ -758,7 +758,7 @@ test('T12 旧格式兼容：install.json 无 logFile/plan 时 poll 不抛错、�
     secrets: {},
     env: { SONG_COVER_DATA_DIR: dataDir, PATH: '' },
     root: EXT,
-    deps: { engines: { 'rvc-applio': { id: 'rvc-applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }), install: async () => ({ ok: true, message: 'ok' }) } } },
+    deps: { engines: { 'applio': { id: 'applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }), install: async () => ({ ok: true, message: 'ok' }) } } },
   });
   const p = await actions.install({ poll: true });
   assert.equal(p.ok, true, `旧格式 poll 不应抛错：${JSON.stringify(p)}`);
@@ -818,7 +818,7 @@ test('T15 取消补丁：取消后重装不被旧任务覆盖；下载 opts 透�
   let firstSpawned = false;
   let calls = 0;
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc',
+    id: 'applio', engine: 'rvc',
     voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
     install: (root, cfg, onProgress, opts = {}) => {
       calls += 1;
@@ -838,7 +838,7 @@ test('T15 取消补丁：取消后重装不被旧任务覆盖；下载 opts 透�
     secrets: {},
     env: { SONG_COVER_DATA_DIR: dataDir, PATH: '' },
     root: EXT,
-    deps: { engines: { 'rvc-applio': fakeApplio }, killTree: (pid) => kills.push(pid) },
+    deps: { engines: { 'applio': fakeApplio }, killTree: (pid) => kills.push(pid) },
   });
 
   const s1 = await actions.install({ confirm: true });
@@ -878,7 +878,7 @@ test('T15 取消补丁：取消后重装不被旧任务覆盖；下载 opts 透�
   assert.ok(!logText.includes('旧日志行'), `install.log 不应含旧任务迟到日志：\n${logText}`);
 
   /* (b) 引擎：fetch opts 透传 onSpawn/isCancelled，取消后立即返回 cancelled 且不再下载 */
-  const emod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const emod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = emod.default;
   await withoutPyEnv(async () => {
     const root = tmp('t15-eng');

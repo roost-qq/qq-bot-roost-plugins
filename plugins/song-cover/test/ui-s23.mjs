@@ -55,7 +55,7 @@ function withCleanWorktree(fn) {
 
 /* T1 dirSizeOf 预算：0 = 不限时返回完整大小；极小预算在大量文件上返回 -1（不阻塞） */
 test('T1 dirSizeOf：budgetMs=0 返回完整字节；极小预算遇大量文件返回 -1 且耗时有界', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.equal(typeof mod.dirSizeOf, 'function', '应导出 dirSizeOf');
   const dir = tmp('t1');
   const N = 1500;
@@ -71,7 +71,7 @@ test('T1 dirSizeOf：budgetMs=0 返回完整字节；极小预算遇大量文件
 
 /* T2 createDirSampler：-1 不覆盖缓存，完整结果才更新；get 不触发遍历 */
 test('T2 createDirSampler：超预算样本(-1)丢弃保留上次完整值；完整样本更新 get()', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.equal(typeof mod.createDirSampler, 'function', '应导出 createDirSampler');
   const dir = tmp('t2');
   fs.writeFileSync(path.join(dir, 'a.bin'), Buffer.alloc(300));
@@ -91,7 +91,7 @@ test('T2 createDirSampler：超预算样本(-1)丢弃保留上次完整值；完
 
 /* T3 deps 步骤使用限时采样：不再在每秒定时器/详情里同步全量 dirSizeOf */
 test('T3 deps 步骤源码：用 createDepSizeTracker 限时采样（tick 遇 -1 跳过），depsDetail 读缓存', () => {
-  const src = fs.readFileSync(path.join(ENGINES, 'rvc-applio.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ENGINES, 'applio.mjs'), 'utf8');
   assert.ok(src.includes('const sizeTracker = createDepSizeTracker(watchDir)'), '应创建 sizeTracker');
   assert.ok(src.includes('const t = sizeTracker.tick();') && src.includes('if (!t) return;'), 'timer 应走 tick 并跳过空结果');
   assert.ok(src.includes('sizeTracker.downloaded()'), 'depsDetail/收尾应读缓存');

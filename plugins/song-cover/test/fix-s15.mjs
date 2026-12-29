@@ -71,7 +71,7 @@ const FORBIDDEN = [
   'value="self"', 'localStorage', 'roost:theme', 'roost-themed', '--dsw-alias-background-secondary',
 ];
 
-/** 平台默认的 venv python 路径（与 rvc-applio.pythonOf 一致）。 */
+/** 平台默认的 venv python 路径（与 applio.pythonOf 一致）。 */
 function pyPathOf(root) {
   return process.platform === 'win32'
     ? path.join(root, 'env', 'Scripts', 'python.exe')
@@ -138,7 +138,7 @@ test('T2 步骤状态静态：lastPlan + parts 合并 / skipped 按就绪推断 
   const rsBlock = js.slice(rsIdx, js.indexOf('function renderTargets', rsIdx));
   assert.ok(rsBlock.includes('Array.isArray(lastPlan)'), 'renderStepList 应回退到 lastPlan');
   assert.ok(rsBlock.includes("lastInstallStatus !== 'running'"), '运行中不渲染步骤按钮（条件应含 lastInstallStatus !== running）');
-  assert.match(rsBlock, /modeKey === 'rvc-applio' && lastInstallStatus !== 'running' && st !== 'running'/, '步骤按钮条件应排除运行中');
+  assert.match(rsBlock, /modeKey === 'applio' && lastInstallStatus !== 'running' && st !== 'running'/, '步骤按钮条件应排除运行中');
   assert.ok(rsBlock.includes('Boolean(parts[k])'), '应按 parts 就绪项推断步骤状态');
 
   const riIdx = js.indexOf('function renderInstall');
@@ -160,7 +160,7 @@ test('T2 步骤状态静态：lastPlan + parts 合并 / skipped 按就绪推断 
 /* T3 依赖单步自动重建 Python                                           */
 /* ------------------------------------------------------------------ */
 test('T3 依赖单步自动重建 Python：旧 venv 3.15 → 删旧重建 3.12（venv 在 pip 之前）', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   await withoutPyEnv(async () => {
     const root = tmp('t3');
@@ -201,7 +201,7 @@ test('T3 依赖单步自动重建 Python：旧 venv 3.15 → 删旧重建 3.12�
 /* T4 支持版本不重建                                                    */
 /* ------------------------------------------------------------------ */
 test('T4 支持版本不重建：Python 3.12.7 → 不调用 venv，直接 pip', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   await withoutPyEnv(async () => {
     const root = tmp('t4');
@@ -233,7 +233,7 @@ test('T4 支持版本不重建：Python 3.12.7 → 不调用 venv，直接 pip',
 /* T5 explainInstallError / explainError                               */
 /* ------------------------------------------------------------------ */
 test('T5 explainInstallError：numpy/wheel/No matching distribution → 含 3.12 与 重建；explainError 既有七类不回归', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   await withoutPyEnv(async () => {
     for (const raw of [
@@ -282,7 +282,7 @@ test('T6 pipeline parts.deps：仅信息位不参与 ready；三包齐才 true�
   const ff = path.join(tmp('t6-ff'), process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
   writeFile(ff, 'FF');
   const fakeEngine = {
-    id: 'rvc-applio',
+    id: 'applio',
     engine: 'rvc',
     probe: () => ({ ready: true, parts: { python: true, applio: true, rmvpe: true, contentvec: true }, message: 'ok' }),
     voices: () => [],
@@ -308,7 +308,7 @@ test('T6 pipeline parts.deps：仅信息位不参与 ready；三包齐才 true�
     log: () => {},
   });
 
-  const p = mk({}, { 'rvc-applio': fakeEngine });
+  const p = mk({}, { 'applio': fakeEngine });
   const s0 = p.status();
   assert.equal(s0.parts.deps, false, '没有 site-packages 时 parts.deps 应为 false');
   assert.equal(s0.ready, true, 'deps 不参与 ready：probe+三件齐应仍 ready true');
@@ -321,7 +321,7 @@ test('T6 pipeline parts.deps：仅信息位不参与 ready；三包齐才 true�
   assert.equal(s1.parts.deps, true, 'torch/audio_separator/sklearn 齐时 parts.deps 应为 true');
   assert.equal(s1.ready, true, 'deps true 不应改变 ready');
 
-  const cloud = mk({ engine: 'cloud', cloudApiUrl: 'https://cloud.example.test/api/cover', cloudMode: 'cover' }, { 'rvc-applio': fakeEngine });
+  const cloud = mk({ engine: 'cloud', cloudApiUrl: 'https://cloud.example.test/api/cover', cloudMode: 'cover' }, { 'applio': fakeEngine });
   const sc = cloud.status();
   assert.deepEqual(Object.keys(sc.parts).sort(), ['cloud', 'ffmpeg'], 'cloud parts 仍严格为 [cloud, ffmpeg]');
 });
@@ -330,7 +330,7 @@ test('T6 pipeline parts.deps：仅信息位不参与 ready；三包齐才 true�
 /* T7 单步完成文案                                                      */
 /* ------------------------------------------------------------------ */
 test('T7 单步完成文案：only:[\'ffmpeg\'] 成功消息含「准备 ffmpeg」与「已完成」', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   await withoutPyEnv(async () => {
     const root = tmp('t7');

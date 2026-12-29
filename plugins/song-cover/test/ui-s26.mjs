@@ -82,7 +82,7 @@ function mkNewRoot(tag) {
 
 function mkActions(mod, { dataDir, envRoot, uiDeps = {}, openUrl }) {
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
+    id: 'applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
     install: async () => ({ ok: true, message: 'ok' }),
   };
   return mod.createActions({
@@ -91,7 +91,7 @@ function mkActions(mod, { dataDir, envRoot, uiDeps = {}, openUrl }) {
     env: { SONG_COVER_DATA_DIR: dataDir, SONG_COVER_PYTHON: '', PATH: '' },
     root: EXT,
     deps: {
-      engines: { 'rvc-applio': fakeApplio },
+      engines: { 'applio': fakeApplio },
       uiDeps,
       listPids: () => [],
       killTree: () => {},
@@ -104,7 +104,7 @@ function mkActions(mod, { dataDir, envRoot, uiDeps = {}, openUrl }) {
 /* T1 HSVC_PREREQS 补 spin-v2 embedder                                  */
 /* ------------------------------------------------------------------ */
 test('T1 HSVC_PREREQS：补 spin-v2 embedder 2 件（官方 sha、Resources/embedders/spin-v2/），共 8 项；新布局 25/23 项；映射到 models/embedders/spin-v2', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const rows = mod.HSVC_PREREQS;
   assert.equal(rows.length, 8, 'HSVC_PREREQS 应 8 项（spin-v2 2 + HSPE 2 + HSVC/HSTTS 4）');
   const bin = rows.find((r) => r[0] === 'rvc/models/embedders/spin-v2/pytorch_model.bin');
@@ -125,7 +125,7 @@ test('T1 HSVC_PREREQS：补 spin-v2 embedder 2 件（官方 sha、Resources/embe
 /* T2 ensureUiPrereqs：spin-v2 走 hf-mirror + sha256，落 models/embedders/spin-v2 */
 /* ------------------------------------------------------------------ */
 test('T2 ensureUiPrereqs 新布局：spin-v2 两项下载到 models/embedders/spin-v2，URL 走 hf-mirror Resources/embedders/spin-v2 且带官方 sha256', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = mkNewRoot('t2');
   const fetches = [];
   const r = await mod.ensureUiPrereqs(root, { pypiMirror: 'cn' }, {
@@ -149,7 +149,7 @@ test('T2 ensureUiPrereqs 新布局：spin-v2 两项下载到 models/embedders/sp
 /* T3 openApplioUi：spawn env 关掉 UTF-8 模式                            */
 /* ------------------------------------------------------------------ */
 test("T3 openApplioUi：spawn env 为 PYTHONIOENCODING=utf-8 + PYTHONUTF8='0'（父 env 里是 '1' 也被覆盖），避免 ASIO 设备名解码失败", async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = mkNewRoot('t3');
   const spawnCalls = [];
   const deps = {
@@ -163,7 +163,7 @@ test("T3 openApplioUi：spawn env 为 PYTHONIOENCODING=utf-8 + PYTHONUTF8='0'（
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(spawnCalls[0].o.env.PYTHONIOENCODING, 'utf-8', '日志仍需 UTF-8');
   assert.equal(spawnCalls[0].o.env.PYTHONUTF8, '0', '必须显式关掉 UTF-8 模式（覆盖父 env 的 1）');
-  const src = readText(path.join(ENGINES, 'rvc-applio.mjs'));
+  const src = readText(path.join(ENGINES, 'applio.mjs'));
   assert.ok(!/PYTHONUTF8:\s*'1'/.test(src.slice(src.indexOf('export async function openApplioUi'))), 'openApplioUi 不应再设 PYTHONUTF8=1');
   assert.ok(src.includes('asio') || src.includes('ASIO'), '源码注释应说明 ASIO 设备名解码原因');
 });
@@ -172,7 +172,7 @@ test("T3 openApplioUi：spawn env 为 PYTHONIOENCODING=utf-8 + PYTHONUTF8='0'（
 /* T4 openInBrowser                                                     */
 /* ------------------------------------------------------------------ */
 test('T4 openInBrowser：win32 用 cmd /d /c start "" <url>、darwin 用 open、linux 用 xdg-open；只接受 http(s)；spawn 异常返回 false', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.equal(typeof mod.openInBrowser, 'function', '应命名导出 openInBrowser');
   const mk = () => { const calls = []; const spawn = (cmd, args, o) => { calls.push({ cmd, args, o }); return { unref() { calls[calls.length - 1].unreffed = true; } }; }; return { calls, spawn }; };
   const url = 'http://127.0.0.1:9425';

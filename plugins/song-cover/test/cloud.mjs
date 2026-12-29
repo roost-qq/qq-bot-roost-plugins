@@ -137,7 +137,8 @@ async function waitFor(fn, timeoutMs = 8000) {
 /* ------------------------------------------------------------------ */
 test('T1 清单：engine.options 含 cloud；新增 4 键默认值/secret/options 正确；既有 19 键顺序不变；9 actions/0.1.0/scopes 四项', () => {
   const m = MANIFEST;
-  assert.deepEqual(m.config.engine.options, ['rvc', 'svc', 'cloud'], 'engine.options 应为 rvc/svc/cloud');
+  assert.deepEqual(m.config.engine.options, ['rvc', 'cloud'], 'S30 起 engine.options 应为 rvc/cloud（svc 已删）');
+  assert.deepEqual(m.config.rvcBackend.options, ['applio'], 'S30 起 rvcBackend 只保留 applio');
   const keys = Object.keys(m.config || {});
   assert.equal(keys.length, 23, `config 应 23 键，实得 ${keys.length}`);
   assert.deepEqual(keys.slice(0, 19), [
@@ -932,7 +933,7 @@ test('T8 actions cloud：install 返回 started:false 不写 install.json；voic
   assert.equal(st.data.parts.ffmpeg, true);
   assert.deepEqual(st.data.voices, []);
   assert.ok(Array.isArray(st.data.targets), 'bootstrap 仍带 targets');
-  assert.ok(st.data.train && typeof st.data.train === 'object', 'bootstrap 仍带 train');
+  assert.equal(st.data.train, undefined, 'S30 起 bootstrap 不再带 train');
   assert.ok(st.data.ffmpegSource !== undefined, 'bootstrap 仍带 ffmpegSource');
   // runtime.json 也已写出（cloud）
   assert.ok(fs.existsSync(path.join(dataDir, 'runtime.json')), 'status bootstrap 应写 runtime.json');
@@ -950,8 +951,8 @@ test('T9 runtime.json：status bootstrap 写 label/dir/components/updatedAt；�
   writeFile(path.join(dataDir, 'separator-models', SEP_MODEL), 'CKPT');
   let installed = false;
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc',
-    voices: () => (installed ? [{ id: 'v1', engine: 'rvc', backend: 'rvc-applio', hasIndex: false }] : []),
+    id: 'applio', engine: 'rvc',
+    voices: () => (installed ? [{ id: 'v1', engine: 'rvc', backend: 'applio', hasIndex: false }] : []),
     probe: () => ({ ready: true, parts: installed ? { python: true, applio: true, rmvpe: true, contentvec: true } : { python: true }, message: 'ok' }),
     explainError: (m) => String(m),
     convert: async ({ output }) => { writeFile(output, 'X'); return output; },
@@ -962,7 +963,7 @@ test('T9 runtime.json：status bootstrap 写 label/dir/components/updatedAt；�
     secrets: {},
     env: { SONG_COVER_DATA_DIR: dataDir, PATH: '', SONG_COVER_FFMPEG: ff, SONG_COVER_SEPARATOR: '', SONG_COVER_PYTHON: '' },
     root: EXT,
-    deps: { engines: { 'rvc-applio': fakeApplio } },
+    deps: { engines: { 'applio': fakeApplio } },
   });
 
   // status bootstrap → 写 runtime.json
@@ -1034,11 +1035,11 @@ test('T9 runtime.json：status bootstrap 写 label/dir/components/updatedAt；�
       secrets: {},
       env: { SONG_COVER_DATA_DIR: badData, PATH: '', SONG_COVER_FFMPEG: ff },
       root: EXT,
-      deps: { engines: { 'rvc-applio': fakeApplio } },
+      deps: { engines: { 'applio': fakeApplio } },
     });
     const r = await a2.status({ bootstrap: true });
     assert.equal(r.ok, true, 'runtime.json 写入失败不应影响 status');
-    assert.equal(r.data.engine, 'rvc-applio');
+    assert.equal(r.data.engine, 'applio');
   }
 });
 
@@ -1169,7 +1170,7 @@ test('T11 文档/契约：README 含云端关键词与接口契约并保留既�
     'scikit-learn', 'f0G40k', 'f0D40k', '只支持 RVC · Applio',
     'mood/nudge', 'llm.text', 'lib/feedback.mjs', 'test/feedback.mjs', 'mood:write', 'agent:write', '心情', '失败',
     '分步', '进度', '恢复', '标签页', '安装位置', '本机', 'Applio 界面', 'gradio',
-    'test/ui-s13.mjs', 'lib/engines/rvc-applio.mjs',
+    'test/ui-s13.mjs', 'lib/engines/applio.mjs',
     '音色模型从哪来', '自己训练', 'Hugging Face', '引擎预设', 'huggingface.co', 'ddsp/voices', 'sovits/logs/44k', '合规',
     'test/model-guide.mjs',
   ]) {

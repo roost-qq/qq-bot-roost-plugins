@@ -74,7 +74,7 @@ function mkRoot(tag) {
 
 function mkActions(mod, { dataDir, envRoot, config }) {
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
+    id: 'applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
     install: async () => ({ ok: true, message: 'ok' }),
   };
   return mod.createActions({
@@ -82,7 +82,7 @@ function mkActions(mod, { dataDir, envRoot, config }) {
     secrets: {},
     env: { SONG_COVER_DATA_DIR: dataDir, SONG_COVER_PYTHON: '', PATH: '' },
     root: EXT,
-    deps: { engines: { 'rvc-applio': fakeApplio }, listPids: () => [], killTree: () => {} },
+    deps: { engines: { 'applio': fakeApplio }, listPids: () => [], killTree: () => {} },
   });
 }
 
@@ -90,7 +90,7 @@ function mkActions(mod, { dataDir, envRoot, config }) {
 /* T1 discoverVoices                                                    */
 /* ------------------------------------------------------------------ */
 test('T1 discoverVoices：只认主模型 <目录名>.pth（>1MB），排除中间权重/判别器/过小文件；hasIndex/imported 正确；目录不存在返回 []', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.equal(typeof mod.discoverVoices, 'function', '应命名导出 discoverVoices');
   const root = mkRoot('t1');
   const list = mod.discoverVoices(root);
@@ -99,7 +99,7 @@ test('T1 discoverVoices：只认主模型 <目录名>.pth（>1MB），排除中�
   assert.equal(cn.hasIndex, true, '同目录有 水月友希.index → hasIndex');
   assert.ok(cn.index.endsWith('水月友希.index'), 'index 应指向 logs/水月友希/水月友希.index');
   assert.equal(cn.imported, false, '未在 models/ 中 → imported:false');
-  assert.equal(cn.backend, 'rvc-applio');
+  assert.equal(cn.backend, 'applio');
   assert.equal(cn.engine, 'rvc');
   assert.equal(cn.size, bigBuf(1).length, 'size 应是主模型 pth 大小');
   const ascii = list.find((v) => v.id === 'ascii');
@@ -118,7 +118,7 @@ test('T1 discoverVoices：只认主模型 <目录名>.pth（>1MB），排除中�
 /* ------------------------------------------------------------------ */
 /* T2 actions voices {op:'discover'}                                    */
 /* ------------------------------------------------------------------ */
-test('T2 actions voices {op:discover}：rvc-applio 返回数组（含 imported 状态）；非 rvc-applio 引擎返回 []', async () => {
+test('T2 actions voices {op:discover}：applio 返回数组（含 imported 状态）；非 applio 引擎返回 []', async () => {
   const mod = await importFresh(path.join(EXT, 'actions-v5.mjs'));
   const root = mkRoot('t2');
   const actions = mkActions(mod, { dataDir: tmp('t2-d'), envRoot: root });
@@ -133,13 +133,13 @@ test('T2 actions voices {op:discover}：rvc-applio 返回数组（含 imported �
   });
   const r2 = await cloudActions.voices({ op: 'discover' });
   assert.equal(r2.ok, true, JSON.stringify(r2));
-  assert.deepEqual(r2.data, [], '非 rvc-applio 引擎不列 Applio 训练产物');
+  assert.deepEqual(r2.data, [], '非 applio 引擎不列 Applio 训练产物');
 });
 
 /* ------------------------------------------------------------------ */
 /* T3 actions voices {op:'import-discovered'}                           */
 /* ------------------------------------------------------------------ */
-test('T3 actions voices {op:import-discovered}：复制主 pth + index 到 models/（内容一致）；重复导入跳过；非法 id/空 ids/非 rvc-applio 报错', async () => {
+test('T3 actions voices {op:import-discovered}：复制主 pth + index 到 models/（内容一致）；重复导入跳过；非法 id/空 ids/非 applio 报错', async () => {
   const mod = await importFresh(path.join(EXT, 'actions-v5.mjs'));
   const root = mkRoot('t3');
   const dataDir = tmp('t3-d');
@@ -179,7 +179,7 @@ test('T3 actions voices {op:import-discovered}：复制主 pth + index 到 model
     config: { engine: 'cloud', rvcBackend: 'applio', svcBackend: 'ddsp', envRoot: root, cloudMode: 'cover' },
   });
   const wrong = await cloudActions.voices({ op: 'import-discovered', ids: ['水月友希'] });
-  assert.equal(wrong.ok, false, '非 rvc-applio 引擎应报错');
+  assert.equal(wrong.ok, false, '非 applio 引擎应报错');
   assert.match(wrong.message, /只有当前引擎是 RVC · Applio/);
 });
 

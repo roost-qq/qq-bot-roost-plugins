@@ -812,7 +812,7 @@ async function downloadUv(fetchImpl, root, py, platform, note, mode = 'auto', fe
 }
 
 export default {
-  id: 'rvc-applio',
+  id: 'applio',
   engine: 'rvc',
 
   voices(root) {
@@ -825,7 +825,7 @@ export default {
       return {
         id,
         engine: 'rvc',
-        backend: 'rvc-applio',
+        backend: 'applio',
         files: { pth: join(modelsDir, n), index: idx ? join(modelsDir, idx) : '' },
         hasIndex: Boolean(idx),
       };

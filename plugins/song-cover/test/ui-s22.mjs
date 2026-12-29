@@ -201,7 +201,7 @@ test('T3 stopApplioProcesses：杀 + 等，返回 { pids, left }', async () => {
 /* T4 updateApplio EBUSY 重试成功                                       */
 /* ------------------------------------------------------------------ */
 test('T4 updateApplio rename 遇 EBUSY 自动重试并成功（beforeSwap 被调用，deps.renameSync/sleep 可注入）', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = tmp('t4');
   mkOldApplio(root);
   let renames = 0;
@@ -238,7 +238,7 @@ test('T4 updateApplio rename 遇 EBUSY 自动重试并成功（beforeSwap 被调
 /* T5 updateApplio EBUSY 持续失败 → 友好提示 + 原版完好                  */
 /* ------------------------------------------------------------------ */
 test('T5 updateApplio EBUSY 持续失败：回滚原版、message 含「占用」「关闭界面」，不误报杀毒软件', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = tmp('t5');
   mkOldApplio(root);
   const r = await mod.updateApplio(root, { pypiMirror: 'off' }, () => {}, {

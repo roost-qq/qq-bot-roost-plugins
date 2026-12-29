@@ -59,7 +59,7 @@ function withCleanWorktree(fn) {
 /* T1 resolveUiSpawnCmd + defaultSpawnDetached 源码                    */
 /* ------------------------------------------------------------------ */
 test('T1 resolveUiSpawnCmd：win32 同目录有 pythonw.exe 也不再换用（原样返回 python.exe）；defaultSpawnDetached 用 detached + windowsHide:false + stdio:ignore，win32 经 cmd start "" /wait 启动（S28），不再重定向日志', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.equal(typeof mod.resolveUiSpawnCmd, 'function', '应保留命名导出 resolveUiSpawnCmd');
   const dir = tmp('t1');
   const py = path.join(dir, 'python.exe');
@@ -69,7 +69,7 @@ test('T1 resolveUiSpawnCmd：win32 同目录有 pythonw.exe 也不再换用（�
   assert.equal(mod.resolveUiSpawnCmd(py, 'linux'), py, '非 win 原样返回');
   assert.equal(mod.resolveUiSpawnCmd('', 'win32'), '', '空命令原样返回');
 
-  const src = readText(path.join(ENGINES, 'rvc-applio.mjs'));
+  const src = readText(path.join(ENGINES, 'applio.mjs'));
   const fnStart = src.indexOf('function defaultSpawnDetached');
   assert.ok(fnStart >= 0, '应有 defaultSpawnDetached');
   const body = src.slice(fnStart, src.indexOf('\n}', fnStart));
@@ -89,7 +89,7 @@ test('T1 resolveUiSpawnCmd：win32 同目录有 pythonw.exe 也不再换用（�
 /* T2 启动文案与 logFile 兼容                                          */
 /* ------------------------------------------------------------------ */
 test('T2 openApplioUi：启动进度文案为「正在启动 Applio 界面（控制台窗口）…」；仍把 logFile 传给 spawnDetached（兼容旧注入）', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = tmp('t2');
   writeFile(path.join(root, 'env', 'Scripts', 'python.exe'), 'PY');
   writeFile(path.join(root, 'env', 'bin', 'python'), 'PY');

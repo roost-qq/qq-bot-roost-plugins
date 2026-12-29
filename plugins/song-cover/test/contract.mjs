@@ -259,11 +259,9 @@ test('T5 每个桩模块导出的函数/对象形状与 CONTRACT.md 一致', asy
   }
 
   // 引擎默认对象：id/engine + 五方法 + installSteps/install
+  // S30：只保留 Applio（云端在 cloud.mjs，单独由 cloud 套件测）
   const engines = {
-    'rvc-applio.mjs': { id: 'rvc-applio', engine: 'rvc' },
-    'rvc-webui.mjs': { id: 'rvc-webui', engine: 'rvc' },
-    'svc-ddsp.mjs': { id: 'svc-ddsp', engine: 'svc' },
-    'sovits.mjs': { id: 'sovits', engine: 'svc' },
+    'applio.mjs': { id: 'applio', engine: 'rvc' },
   };
   for (const [file, { id, engine }] of Object.entries(engines)) {
     const p = lib(path.join('engines', file));

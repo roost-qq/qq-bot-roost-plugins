@@ -9,7 +9,7 @@
  *
  * 修前必红：把本文件单独放到基线 5f2b75d 的独立 worktree（只放新测试）跑，
  *          T1–T10 应红（旧面板带外观两档 / 无 SVC 字段显隐 / 无 resolveFfmpeg /
- *          pipeline 不上报 ffmpegSource / actions 不传 env / rvc-applio 不识别共享 /
+ *          pipeline 不上报 ffmpegSource / actions 不传 env / applio 不识别共享 /
  *          文档缺 S10 内容），T11/T12 应绿。原始输出见 handoff/S10-songcover-ui-svc-shareddeps/red-before.txt。
  *
  * 跨平台（CI Ubuntu + Windows）：临时目录用 os.tmpdir()，网络全部 mock（注入 fetchImpl），
@@ -115,9 +115,9 @@ function fakeEngines({ ready = true } = {}) {
     explainError: (m) => String(m),
     convert: async ({ output }) => { writeFile(output, 'FAKE-WAV-DATA'); return output; },
   });
-  const rvc = mk('rvc-applio', 'rvc');
+  const rvc = mk('applio', 'rvc');
   const svc = mk('svc-ddsp', 'svc');
-  return { 'rvc-applio': rvc, 'rvc-webui': rvc, 'svc-ddsp': svc, sovits: svc };
+  return { 'applio': rvc, 'rvc-webui': rvc, 'svc-ddsp': svc, sovits: svc };
 }
 
 function fakeQueue() {
@@ -451,13 +451,13 @@ test('T8 audio.mjs：用 resolveFfmpeg，probeDuration/readPcm/meanVolume 签名
 });
 
 /* ------------------------------------------------------------------ */
-/* T9 rvc-applio 安装第 4 步识别共享 FFmpeg                             */
+/* T9 applio 安装第 4 步识别共享 FFmpeg                             */
 /* ------------------------------------------------------------------ */
-test('T9 rvc-applio.mjs：导入 resolveFfmpeg，安装日志区分宿主功能包/系统 PATH/自定义路径', () => {
-  const src = fs.readFileSync(path.join(ENGINES, 'rvc-applio.mjs'), 'utf8');
-  assert.match(src, /import\s*\{[^}]*\bresolveFfmpeg\b[^}]*\}\s*from\s*['"]\.\.\/envcheck\.mjs['"]/, 'rvc-applio 应从 envcheck 导入 resolveFfmpeg');
+test('T9 applio.mjs：导入 resolveFfmpeg，安装日志区分宿主功能包/系统 PATH/自定义路径', () => {
+  const src = fs.readFileSync(path.join(ENGINES, 'applio.mjs'), 'utf8');
+  assert.match(src, /import\s*\{[^}]*\bresolveFfmpeg\b[^}]*\}\s*from\s*['"]\.\.\/envcheck\.mjs['"]/, 'applio 应从 envcheck 导入 resolveFfmpeg');
   for (const must of ['宿主功能包', '系统 PATH', '自定义路径']) {
-    assert.ok(src.includes(must), `rvc-applio 安装日志应含「${must}」`);
+    assert.ok(src.includes(must), `applio 安装日志应含「${must}」`);
   }
 });
 

@@ -141,7 +141,7 @@ function mkUiEnv(tag) {
 
 function mkActions(mod, { dataDir, envRoot, uiDeps, pypiMirror = 'cn' }) {
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
+    id: 'applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
     install: async () => ({ ok: true, message: 'ok' }),
   };
   return mod.createActions({
@@ -149,7 +149,7 @@ function mkActions(mod, { dataDir, envRoot, uiDeps, pypiMirror = 'cn' }) {
     secrets: {},
     env: { SONG_COVER_DATA_DIR: dataDir, SONG_COVER_PYTHON: '', PATH: '' },
     root: EXT,
-    deps: { engines: { 'rvc-applio': fakeApplio }, uiDeps },
+    deps: { engines: { 'applio': fakeApplio }, uiDeps },
   });
 }
 
@@ -157,7 +157,7 @@ function mkActions(mod, { dataDir, envRoot, uiDeps, pypiMirror = 'cn' }) {
 /* T1 PREREQS refinegan 4 件                                            */
 /* ------------------------------------------------------------------ */
 test('T1 PREREQS：refinegan 4 件（f0D24k/f0G24k/f0D32k/f0G32k）映射正确且在 f0G24k 之后；前 5 项不变；missingPrereqs 缺任一件都报缺；win 含 exe/非 win 不含', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const rows = mod.PREREQS;
   const idxOf = (rel) => rows.findIndex((r) => r[0] === rel);
   for (const [rel, hfRel] of REFINEGAN) {
@@ -215,7 +215,7 @@ test('T1 PREREQS：refinegan 4 件（f0D24k/f0G24k/f0D32k/f0G32k）映射正确�
 /* ------------------------------------------------------------------ */
 test('T2 补齐阶段写日志：actions {ui:true,prefetch:true} 写 applio-ui.log（含「开始启动」「补齐 Applio 启动预检文件 1/N」）；uiPoll.logTail 非空且含这些行；ui.json 带 updatedAt', async () => {
   const mod = await importFresh(path.join(EXT, 'actions-v5.mjs'));
-  const applio = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const applio = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const { dataDir, envRoot } = mkUiEnv('t2');
   // 预置除第 1 项外的全部预检文件 → 只缺 1 个，日志尾（12 行）能同时包含首行「开始启动」与补齐进度
   for (let i = 1; i < applio.PREREQS.length; i++) {
@@ -258,7 +258,7 @@ test('T2 补齐阶段写日志：actions {ui:true,prefetch:true} 写 applio-ui.l
 /* T3 spawn 追加不截断 + spawn 前进度文案                                */
 /* ------------------------------------------------------------------ */
 test('T3 spawn 启动（S27 改为控制台窗口）：defaultSpawnDetached 用 windowsHide:false + stdio:ignore（不再 fd 重定向到日志）；openApplioUi spawn 前 progress("正在启动 Applio 界面（控制台窗口）…")', () => {
-  const src = readText(path.join(ENGINES, 'rvc-applio.mjs'));
+  const src = readText(path.join(ENGINES, 'applio.mjs'));
   const fnStart = src.indexOf('function defaultSpawnDetached');
   assert.ok(fnStart >= 0, '应有 defaultSpawnDetached');
   const fnEnd = src.indexOf('\n}', fnStart);
@@ -506,7 +506,7 @@ test('T8 页面静态（既有约束回归）：uiLogTail/prefetch/logTail/ui �
 /* ------------------------------------------------------------------ */
 test('T9 兼容：{ui:true}（无 prefetch）不触发 fetch、ready 带 logFile/logTail；uiPoll 无文件 logTail:""；补齐失败/超时/提前退出文案保留关键词', async () => {
   const mod = await importFresh(path.join(EXT, 'actions-v5.mjs'));
-  const applio = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const applio = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const { dataDir, envRoot } = mkUiEnv('t9');
   let fetchCalls = 0;
   const uiDeps = {
@@ -587,7 +587,7 @@ test('T9 兼容：{ui:true}（无 prefetch）不触发 fetch、ready 带 logFile
 /* T10 openApplioUi 回归                                               */
 /* ------------------------------------------------------------------ */
 test('T10 openApplioUi 回归：直接调用（无 logFile/无 prefetch/root 仅 python+app.py）成功且 0 次 fetch；spawn 前 progress 含「正在启动 Applio 界面」；logFile 透传；超时/提前退出 killTree + logTail', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   await withoutPyOverride(async () => {
     const root = tmp('t10');
     writeFile(pyPathOf(root), 'PY');

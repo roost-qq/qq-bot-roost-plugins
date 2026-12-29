@@ -69,7 +69,7 @@ function fakePth(size = 1024 * 1024 + 16) {
   return b;
 }
 
-/** 平台默认的 venv python 路径（与 rvc-applio.pythonOf 一致）。 */
+/** 平台默认的 venv python 路径（与 applio.pythonOf 一致）。 */
 function pyPathOf(root) {
   return process.platform === 'win32'
     ? path.join(root, 'env', 'Scripts', 'python.exe')
@@ -133,10 +133,10 @@ const SEP_MODEL = 'model_bs_roformer_ep_317_sdr_12.9755.ckpt';
 const SEP_YAML = 'model_bs_roformer_ep_317_sdr_12.9755.yaml';
 
 /* ------------------------------------------------------------------ */
-/* T1 分步安装（rvc-applio）                                            */
+/* T1 分步安装（applio）                                            */
 /* ------------------------------------------------------------------ */
-test('T1 分步安装（rvc-applio）：INSTALL_STEP_KEYS 对齐 6 步；only 只跑所选步骤；deps/prereqs/separator 前置校验；未知步骤拒绝', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+test('T1 分步安装（applio）：INSTALL_STEP_KEYS 对齐 6 步；only 只跑所选步骤；deps/prereqs/separator 前置校验；未知步骤拒绝', async () => {
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   assert.deepEqual(mod.INSTALL_STEP_KEYS, ['python', 'applio', 'deps', 'ffmpeg', 'prereqs', 'separator'], 'INSTALL_STEP_KEYS 应为 6 个 key 且顺序固定');
   assert.equal(mod.INSTALL_STEP_KEYS.length, mod.INSTALL_STEPS.length, 'INSTALL_STEP_KEYS 与 INSTALL_STEPS 应对齐');
@@ -222,7 +222,7 @@ test('T1 分步安装（rvc-applio）：INSTALL_STEP_KEYS 对齐 6 步；only �
 /* T2 结构化进度事件                                                    */
 /* ------------------------------------------------------------------ */
 test('T2 结构化进度事件：detail 含 label/字节/percent/speedBps；最终 percent 100 且 detail null；进度字符串仍含 6 步/%/MB/s；onState 抛错不影响', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
 
   await withoutPyOverride(async () => {
@@ -286,7 +286,7 @@ test('T2 结构化进度事件：detail 含 label/字节/percent/speedBps；最�
 /* T3 本机已有文件复用                                                  */
 /* ------------------------------------------------------------------ */
 test('T3 本机已有文件复用：prereqs 目录校验复用/失败回退；applio 目录或 zip 复用；separator 目录按名复用、缺的仍下载', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   const baseNames = mod.PREREQS.map(([rel]) => path.basename(rel));
 
@@ -445,7 +445,7 @@ test('T4 actions-v5 install 动作：step/local/onState 合并与终态、运行
     const calls = [];
     let release = null;
     const engine = {
-      id: 'rvc-applio', engine: 'rvc',
+      id: 'applio', engine: 'rvc',
       voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
       install: (root, cfg, onProgress, opts) => {
         calls.push({ root, cfg, opts });
@@ -472,7 +472,7 @@ test('T4 actions-v5 install 动作：step/local/onState 合并与终态、运行
       secrets: {},
       env: { SONG_COVER_DATA_DIR: dataDir, PATH: '', ...(extra.env || {}) },
       root: EXT,
-      deps: { engines: { 'rvc-applio': fake.engine, ...(extra.engines || {}) } },
+      deps: { engines: { 'applio': fake.engine, ...(extra.engines || {}) } },
     });
     return { actions, dataDir, envRoot };
   };
@@ -563,14 +563,15 @@ test('T4 actions-v5 install 动作：step/local/onState 合并与终态、运行
     assert.match(r.message, /未知/, `未知步骤提示应含「未知」：${r.message}`);
   }
 
-  // f) 非 applio 引擎带 step → 不支持分步
+  // f) 非 applio 引擎带 step（S30 起唯一非 applio 引擎是云端：直接提示不需要本地安装，不启动安装）
   {
-    const fakeSvc = { id: 'svc-ddsp', engine: 'svc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }), install: async () => ({ ok: true, message: 'ok' }) };
+    const fakeCloud = { id: 'cloud', engine: 'cloud', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }), install: async () => ({ ok: true, message: 'ok' }) };
     const fake = mkFake();
-    const { actions } = mkActions(fake, 'svc', { config: { engine: 'svc', svcBackend: 'ddsp' }, engines: { 'svc-ddsp': fakeSvc } });
+    const { actions } = mkActions(fake, 'cloud', { config: { engine: 'cloud' }, engines: { cloud: fakeCloud } });
     const r = await actions.install({ confirm: true, step: 'prereqs' });
-    assert.equal(r.ok, false, '非 applio 分步应 ok:false');
-    assert.match(r.message, /不支持分步/, `应提示不支持分步：${r.message}`);
+    assert.equal(r.ok, true, `云端 install 应直接返回提示：${JSON.stringify(r)}`);
+    assert.equal(r.data.started, false, '云端不应启动本地安装');
+    assert.match(r.data.message, /云端引擎不需要本地安装/, `云端应提示不需要本地安装：${r.data.message}`);
   }
 
   // g) 旧格式兼容：原样返回
@@ -629,11 +630,11 @@ test('T5 voices import 本机路径：绝对路径导入落位并列出；相对
 });
 
 /* ------------------------------------------------------------------ */
-/* T6 openApplioUi（rvc-applio 导出）                                   */
+/* T6 openApplioUi（applio 导出）                                   */
 /* ------------------------------------------------------------------ */
 test('T6 openApplioUi：成功启动（spawn 参数/cwd/端口/轮询）；gradio 探测失败补装（cn 镜像）；缺件/提前退出/超时', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
-  assert.equal(typeof mod.openApplioUi, 'function', 'rvc-applio.mjs 应命名导出 openApplioUi');
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
+  assert.equal(typeof mod.openApplioUi, 'function', 'applio.mjs 应命名导出 openApplioUi');
   const ENV = { PATH: '', SONG_COVER_PYTHON: '' };
   const mkRoot = ({ py = true, app = true } = {}) => {
     const root = tmp('t6-root');
@@ -760,7 +761,7 @@ test('T7 actions-v5 ui 启动与轮询：ui:true→running→ready 写 ui.json �
   writeFile(pyPathOf(envRoot), 'PY');
   writeFile(path.join(envRoot, 'Applio', 'app.py'), '# fake app');
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
+    id: 'applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
     install: async () => ({ ok: true, message: 'ok' }),
   };
   const env = { SONG_COVER_DATA_DIR: dataDir, SONG_COVER_PYTHON: '', PATH: '' };
@@ -770,7 +771,7 @@ test('T7 actions-v5 ui 启动与轮询：ui:true→running→ready 写 ui.json �
     env,
     root: EXT,
     deps: {
-      engines: { 'rvc-applio': fakeApplio },
+      engines: { 'applio': fakeApplio },
       uiDeps: {
         run: async () => '',
         spawnDetached: () => ({ pid: process.pid, onExit() {} }),
@@ -810,16 +811,16 @@ test('T7 actions-v5 ui 启动与轮询：ui:true→running→ready 写 ui.json �
   assert.equal(again.data.status, 'ready', '已在运行应返回 ready');
   assert.match(again.data.message, /已在运行/, `应提示已在运行：${again.data.message}`);
 
-  // 非 applio 引擎 → 只有 RVC · Applio 支持
-  const fakeSvc = { id: 'svc-ddsp', engine: 'svc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }), install: async () => ({ ok: true, message: 'ok' }) };
-  const svcActions = mod.createActions({
-    config: { engine: 'svc', svcBackend: 'ddsp', envRoot },
+  // 非 applio 引擎 → 只有 Applio 支持（S30 起唯一非 applio 引擎是云端）
+  const fakeCloud = { id: 'cloud', engine: 'cloud', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }), install: async () => ({ ok: true, message: 'ok' }) };
+  const cloudActions = mod.createActions({
+    config: { engine: 'cloud', envRoot },
     secrets: {},
     env: { SONG_COVER_DATA_DIR: tmp('t7-data2'), SONG_COVER_PYTHON: '', PATH: '' },
     root: EXT,
-    deps: { engines: { 'svc-ddsp': fakeSvc } },
+    deps: { engines: { cloud: fakeCloud } },
   });
-  const no = await svcActions.install({ ui: true });
+  const no = await cloudActions.install({ ui: true });
   assert.equal(no.ok, false, '非 applio 应 ok:false');
   assert.match(no.message, /只有 RVC · Applio/, `非 applio 应提示只有 RVC · Applio：${no.message}`);
 });
@@ -966,7 +967,7 @@ test('T10 文档/契约：README 含 S13 关键词与既有必需字串；CONTRA
   const readme = readText(path.join(EXT, 'README.md'));
   for (const must of [
     '分步', '进度', '恢复', '标签页', '安装位置', '功能包', '本机', 'Applio 界面', 'gradio',
-    'test/ui-s13.mjs', 'lib/engines/rvc-applio.mjs',
+    'test/ui-s13.mjs', 'lib/engines/applio.mjs',
     '训练自己的音色', '只训练你有权使用的声音', 'lib/train.mjs', 'test/train.mjs',
     'scikit-learn', 'f0G40k', 'f0D40k', '只支持 RVC · Applio',
     'DDSP-SVC', 'so-vits-svc', 'GPT-SoVITS', 'lib/envcheck.mjs', 'test/ui-s10.mjs',
@@ -1026,7 +1027,7 @@ test('T12 真机声明：真实浏览器目视/真实联网安装/真实 Applio 
 /* T13 安装 Python 版本选择                                             */
 /* ------------------------------------------------------------------ */
 test('T13 安装 Python 版本选择：parse/isSupported 边界；findSystemPython 只选 3.9–3.12；不兼容已有 venv 自动重建；支持版本跳过', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const applio = mod.default;
   assert.equal(typeof mod.parsePythonVersion, 'function', '应命名导出 parsePythonVersion');
   assert.equal(typeof mod.isSupportedPython, 'function', '应命名导出 isSupportedPython');

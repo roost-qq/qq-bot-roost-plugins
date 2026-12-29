@@ -87,9 +87,9 @@ function mkDeps(extra = {}) {
   const o = extra.deps || {};
   const calls = o.calls || {};
   const engine = {
-    id: 'rvc-applio', engine: 'rvc',
+    id: 'applio', engine: 'rvc',
     probe: () => ({ ready: extra.ready !== false, parts: { python: true, engine: true }, message: extra.readyMsg || 'ok' }),
-    voices: () => [{ id: 'voice1', engine: 'rvc', backend: 'rvc-applio', files: { pth: 'p.pth' }, hasIndex: false }],
+    voices: () => [{ id: 'voice1', engine: 'rvc', backend: 'applio', files: { pth: 'p.pth' }, hasIndex: false }],
     explainError: (m) => String(m),
     convert: o.engineConvert || (async ({ output }) => {
       calls.convert = (calls.convert || 0) + 1;
@@ -142,7 +142,7 @@ function mkDeps(extra = {}) {
   return {
     getConfig: () => config,
     dir,
-    engines: { 'rvc-applio': engine, 'rvc-webui': engine, 'svc-ddsp': engine, sovits: engine },
+    engines: { 'applio': engine, 'rvc-webui': engine, 'svc-ddsp': engine, sovits: engine },
     netease, audio, pitch, segment, delivery, separator, runProc, fetchImpl,
     onNotice: o.onNotice || (() => {}),
     log: o.log || (() => {}),

@@ -86,7 +86,7 @@
 
 | 引擎 | 读取/写入目录 | 格式 |
 |---|---|---|
-| RVC · Applio（`rvc-applio`） | `<环境根>/models/` | `.pth`（可带同名 `.index`）或 zip |
+| RVC · Applio（`applio`） | `<环境根>/models/` | `.pth`（可带同名 `.index`）或 zip |
 | RVC · RVC-WebUI（`rvc-webui`） | `<环境根>/webui/assets/weights/`（`.pth`）与 `<环境根>/webui/assets/indices/`（`.index`） | `.pth` + `.index` 或 zip（导入时 `.index` 自动移到 `indices/`） |
 | DDSP-SVC（`svc-ddsp`） | `<环境根>/ddsp/voices/<id>/model.pt` + `config.yaml` | `.pt` + `.yaml`（建议 zip；裸 `.yaml` 会被当分离模型收走） |
 | so-vits-svc（`sovits`） | `<环境根>/sovits/logs/44k/G_*.pth` + `config.json` | 已归档，面板不导入，手动放置 |
@@ -99,7 +99,7 @@
 
 面板「训练音色」卡片（`#trainCard`，`data-panel="train"`）**不再内置训练流程**：训练用引擎自带的图形界面完成，训练好后把模型文件导入「音色」即可。**只支持 RVC · Applio** 从面板快捷打开界面；其它后端请用其自带界面/脚本训练后导入（DDSP-SVC 6.3 产出 `.pt + .yaml` 打 zip 导入；RVC-WebUI 用自带训练页；so-vits-svc 已归档，用自带脚本后放 `sovits/logs/44k/`）。
 
-- **打开 Applio 界面**：当前引擎为 RVC · Applio 时点「打开 Applio 界面」（`#btn-open-ui`，`data-role="open-ui"`）：面板调 `install` 动作 `{ ui: true }`，后台运行 `openApplioUi`（`lib/engines/rvc-applio.mjs`），首次会补装界面依赖 `gradio==6.20.0` + `pypresence==4.6.2`（与引擎依赖同源镜像策略），再用空闲端口启动 `python app.py --port <port> --server-name 127.0.0.1`，就绪后跳转 `http://127.0.0.1:<port>`；状态落盘 `<dataDir>/ui.json`，面板用 `{ uiPoll: true }` 轮询。「复制界面地址」（`#btn-copy-ui`，`data-role="copy-ui"`）复制已启动的地址。
+- **打开 Applio 界面**：当前引擎为 RVC · Applio 时点「打开 Applio 界面」（`#btn-open-ui`，`data-role="open-ui"`）：面板调 `install` 动作 `{ ui: true }`，后台运行 `openApplioUi`（`lib/engines/applio.mjs`），首次会补装界面依赖 `gradio==6.20.0` + `pypresence==4.6.2`（与引擎依赖同源镜像策略），再用空闲端口启动 `python app.py --port <port> --server-name 127.0.0.1`，就绪后跳转 `http://127.0.0.1:<port>`；状态落盘 `<dataDir>/ui.json`，面板用 `{ uiPoll: true }` 轮询。「复制界面地址」（`#btn-copy-ui`，`data-role="copy-ui"`）复制已启动的地址。
 - **合规硬门**：只训练你有权使用的声音（自己或已获明确授权）；不得用于冒充他人或违法用途。面板有醒目提示。
 - **后端保留**：`lib/train.mjs`（数据集校验/扁平复制、`buildCommands`、`preflight`、状态机/取消/产物落位）与 `voices` 动作的 `train-preflight` / `train-start` / `train-poll` / `train-cancel` 分支保留不动（供既有接口/自动化调用），只是面板不再暴露训练表单；`test/train.mjs` 覆盖其离线 mock 行为。
 - **依赖与预训练**：一键安装已随包补齐训练所需的 `scikit-learn>=1.5` 与 40k 训练预训练 `f0G40k.pth`、`f0D40k.pth`（sha256 校验，安装步骤仍为 6 步）；Applio 自带界面训练同样需要它们。
@@ -109,13 +109,13 @@
 ## 分步安装 / 本机文件复用 / 进度恢复 / 标签页（S13）
 
 - **标签页**：面板分为 6 个标签页（环境与安装 / 音色 / 训练 / 声音 / 音源 / 试唱），默认停在「环境与安装」；不做本机存储记忆（不用 `localStorage`），外观仍只跟随宿主主题。
-- **分步安装**：`install` 动作支持 `{ confirm: true, step }`（`step` 为 `INSTALL_STEP_KEYS` 之一：`python` / `applio` / `deps` / `ffmpeg` / `prereqs` / `separator`）；`rvc-applio.install` 支持 `opts.only`，只跑所选步骤并做前置校验（依赖需 Python 环境 + Applio；预训练需 Applio；分离模型需 Python 环境）。面板 6 步清单各自带「安装 / 重试 / 重装」按钮。
+- **分步安装**：`install` 动作支持 `{ confirm: true, step }`（`step` 为 `INSTALL_STEP_KEYS` 之一：`python` / `applio` / `deps` / `ffmpeg` / `prereqs` / `separator`）；`applio.install` 支持 `opts.only`，只跑所选步骤并做前置校验（依赖需 Python 环境 + Applio；预训练需 Applio；分离模型需 Python 环境）。面板 6 步清单各自带「安装 / 重试 / 重装」按钮。
 - **结构化进度与恢复**：`install` 动作支持 `opts.onState` 回调，把 `{ plan, current, percent, detail }`（`detail` 含 `label/doneBytes/totalBytes/percent/speedBps`）合并写入 `install.json`；面板 `renderInstall` 显示大号百分比、当前文件/字节/速度与 6 步状态，并在 `boot()` 与 `visibilitychange` 回到前台时恢复轮询；兼容旧格式 `install.json`（只有 `steps` 日志时按步数 ×10 兜底）。
-- **本机已有文件复用**：`install` 动作支持 `{ confirm: true, local: { applio, prereqs, separator } }`（绝对路径，空串丢弃、上限 1024 字），`rvc-applio.install` 支持 `opts.local`：Applio 源码目录或 zip、预训练文件目录（最多 3 层递归按同名找 + sha256 校验）、分离模型目录（含 1 层子目录）或 `.ckpt`，命中且校验通过则直接复制并跳过下载，否则回退下载；面板提供折叠区 `#localFiles`（`#local-applio` / `#local-prereqs` / `#local-separator`）。
+- **本机已有文件复用**：`install` 动作支持 `{ confirm: true, local: { applio, prereqs, separator } }`（绝对路径，空串丢弃、上限 1024 字），`applio.install` 支持 `opts.local`：Applio 源码目录或 zip、预训练文件目录（最多 3 层递归按同名找 + sha256 校验）、分离模型目录（含 1 层子目录）或 `.ckpt`，命中且校验通过则直接复制并跳过下载，否则回退下载；面板提供折叠区 `#localFiles`（`#local-applio` / `#local-prereqs` / `#local-separator`）。
 - **音色导入本机路径**：`voices` 动作 `op: 'import'` 新增 `{ path }`（绝对路径、≤300 MB、非空），面板音色区新增 `#voice-path`；未选文件时用路径导入，两者都空则提示。
-- **训练改走引擎自带界面**：`page.html` 的训练卡只保留提示 +「打开 Applio 界面」（`data-role="open-ui"`）+「复制界面地址」（`data-role="copy-ui"`）；`rvc-applio.mjs` 命名导出 `openApplioUi(root, cfg, opts)`（首次补装 `gradio`，空闲端口启动 `app.py`，轮询就绪）；`actions-v5` 的 `install` 动作支持 `{ ui: true }`（后台启动并写 `ui.json`）与 `{ uiPoll: true }`（读 `ui.json`）。
+- **训练改走引擎自带界面**：`page.html` 的训练卡只保留提示 +「打开 Applio 界面」（`data-role="open-ui"`）+「复制界面地址」（`data-role="copy-ui"`）；`applio.mjs` 命名导出 `openApplioUi(root, cfg, opts)`（首次补装 `gradio`，空闲端口启动 `app.py`，轮询就绪）；`actions-v5` 的 `install` 动作支持 `{ ui: true }`（后台启动并写 `ui.json`）与 `{ uiPoll: true }`（读 `ui.json`）。
 - **安装位置**：`pipeline.status()` 新增 `envRoot`（环境根绝对路径），面板 `#envRootHint` 显式显示「安装位置：…（由翻唱扩展管理，不显示在宿主「功能包」页）」。
-- **代码与测试**：`lib/engines/rvc-applio.mjs`、`actions-v5.mjs`、`page.html`、`test/ui-s13.mjs`（T1–T12 离线 mock）；`test/train.mjs` 的 T9 同步为新训练卡断言。
+- **代码与测试**：`lib/engines/applio.mjs`、`actions-v5.mjs`、`page.html`、`test/ui-s13.mjs`（T1–T12 离线 mock）；`test/train.mjs` 的 T9 同步为新训练卡断言。
 
 ## 安装日志与手动下载 / 离线安装（S16）
 
@@ -132,7 +132,7 @@
   6. 人声分离模型：`model_bs_roformer_ep_317_sdr_12.9755.ckpt` / `.yaml` / `download_checks.json` 链接，放到 `<envRoot>/separator-models`。
   7. FFmpeg：宿主功能包已自带；手动装放 PATH 或设 `SONG_COVER_FFMPEG`。
   8. 装好后接回面板：放到默认目录 → 点「检查环境」；或展开「已有文件？指定本机路径」填目录，校验 sha256 后直接复用（不重下）。
-- **代码与测试**：`lib/install-log.mjs`（`createLogWriter` / `readLogDelta`）、`lib/engines/rvc-applio.mjs`（`parseInstallLine` / `sourceMode` / `sourceUrls` / `onLog` / `onSpawn` / `isCancelled`）、`actions-v5.mjs`（`install.log` / `poll logFrom` / `cancel`）、`page.html`；新增 `test/install-log.mjs`（T1–T14 离线 mock）。
+- **代码与测试**：`lib/install-log.mjs`（`createLogWriter` / `readLogDelta`）、`lib/engines/applio.mjs`（`parseInstallLine` / `sourceMode` / `sourceUrls` / `onLog` / `onSpawn` / `isCancelled`）、`actions-v5.mjs`（`install.log` / `poll logFrom` / `cancel`）、`page.html`；新增 `test/install-log.mjs`（T1–T14 离线 mock）。
 
 ## Applio 界面启动修复（S18）
 
@@ -140,7 +140,7 @@
 - **启动日志落盘**：`openApplioUi` 支持 `opts.logFile`，`actions-v5` 传 `<数据目录>/applio-ui.log`（`<dataDir>/applio-ui.log`）；`defaultSpawnDetached` 在提供 `logFile` 时以 `stdio: ['ignore', fd, fd]` 把 stdout/stderr 重定向到该文件（spawn 后父进程关闭 fd，子进程保留句柄）。面板「训练音色」卡片的 `#uiLogTail` 在启动中/失败时显示日志尾（末尾 12 行），就绪后隐藏。
 - **启动预检文件补齐**：Applio `app.py` 启动时会无条件检查/下载启动预检文件（`prerequisites_download.py`，默认直连 `huggingface.co`）。`PREREQS` 在原有 5 项之后追加 `f0D32k/f0G32k/f0D48k/f0G48k.pth`、`fcpe.pt`、`swift.onnx`、`refinegan f0D24k/f0G24k.pth`，Windows 追加 `ffmpeg.exe` / `ffprobe.exe`（新增项 sha 为空串，只校验落盘存在）。面板点「打开 Applio 界面」时发 `{ ui: true, prefetch: true }`：先用扩展自己的下载器 `ensureUiPrereqs` 按当前下载源（`pypiMirror`：国内镜像 `hf-mirror.com` 优先 / 官方源 `huggingface.co` 优先）补齐缺失文件并显示「补齐 Applio 启动预检文件 i/N：…」进度，补齐失败则不启动并提示切换下载源后重试；全部就位后再启动界面。不带 `prefetch` 的 `{ ui: true }`（既有调用/测试）行为不变，不触发下载。
 - **超时/提前退出清理与日志尾**：`openApplioUi` 超时或进程提前退出时杀进程树（win32 `taskkill /PID <pid> /T /F`；POSIX 进程组 kill；可经 `opts.killTree` / `deps.killTree` 注入），并把 `applio-ui.log` 末尾 12 行放进返回的 `logTail`；`ui.json` 的 `running` / `ready` / `error` 带 `logFile: 'applio-ui.log'`，`ready` / `error` 带 `logTail`；`{ uiPoll: true }` 追加 `logTail`（读 `applio-ui.log` 末尾 12 行，文件不存在为空串）。
-- **代码与测试**：`lib/engines/rvc-applio.mjs`（`PREREQS` / `missingPrereqs` / `ensureUiPrereqs` / `resolveUiSpawnCmd` / `openApplioUi`）、`actions-v5.mjs`、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/applio-ui.mjs`（T1–T12 离线 mock）。
+- **代码与测试**：`lib/engines/applio.mjs`（`PREREQS` / `missingPrereqs` / `ensureUiPrereqs` / `resolveUiSpawnCmd` / `openApplioUi`）、`actions-v5.mjs`、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/applio-ui.mjs`（T1–T12 离线 mock）。
 
 ## Applio 界面启动补齐清单与活动超时（S19）
 
@@ -149,7 +149,7 @@
 - **活动超时 + 已用时**：面板去掉固定 180 秒总超时，改为**活动超时**——连续 180 秒 `status/message/logTail` 无变化才提示「Applio 界面启动已 180 秒没有新进展（已用时 mm:ss）」，总上限 30 分钟；运行中 `#uiMsg` 显示进度与「（已用时 mm:ss）」，`#btn-open-ui` 禁用，ready/error/超时后恢复。
 - **页面重开自动接上**：关闭或刷新面板后重新进入，`boot()` 会读一次 `{ uiPoll: true }`：运行中自动接着轮询并显示进度与日志尾（不打开空白窗、不重新触发启动），已就绪恢复界面地址与「复制界面地址」按钮，失败则显示错误与日志尾。
 - **运行中不会重复触发**：`ui.json` 每次更新都写 `updatedAt`；`{ ui: true }` 遇到 `status === 'running'` 且 180 秒内有过更新时直接返回 `running` 复用当前任务，不重启、不重复下载/启动；超过 180 秒无更新才允许重新开始（新日志截断重写）。
-- **代码与测试**：`lib/engines/rvc-applio.mjs`、`actions-v5.mjs`、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/ui-s19.mjs`（T1–T12 离线 mock），`test/applio-ui.mjs` 仅同步 `PREREQS` 期望（refinegan 补 2 项）。
+- **代码与测试**：`lib/engines/applio.mjs`、`actions-v5.mjs`、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/ui-s19.mjs`（T1–T12 离线 mock），`test/applio-ui.mjs` 仅同步 `PREREQS` 期望（refinegan 补 2 项）。
 
 ## Applio 一键更新 / 关闭界面 / 链接指南修整 / Cookie 教程（S20）
 
@@ -160,7 +160,7 @@
 - **关闭 Applio 服务**：训练卡片在界面 `ready` / `running` 时显示 `#btn-stop-ui`「关闭界面」（`data-role="ui-stop"`，其余状态隐藏）；点击确认后发 `action('install', { uiStop: true })`，按 `ui.json.pid` 杀进程树并写 `ui.json` `status:'stopped'`、清空 `url`，向 `applio-ui.log` 追加 `[停止] 已关闭 Applio 界面（pid …）`；未运行时幂等返回 `status:'idle'`。页面重开遇 `stopped` 显示「Applio 界面未在运行」且不恢复轮询。**一键更新前会自动关闭运行中的界面**，避免文件被占用。
 - **链接指南修整（2026-12-28 本机实测）**：`huggingface.co` / `www.python.org` 本机不通，`hf-mirror.com` / `mirrors.aliyun.com` / `registry.npmmirror.com` / GitHub 正常。`#manualGuide` 顶部提示改用「自动」或「国内镜像」，Python 3.12 新增 `https://registry.npmmirror.com/-/binary/python-build-standalone/` 为国内首选（带复制按钮），python.org 标注「官方源（国内常打不开）」，预训练/分离模型的 `hf-mirror.com` 标注「国内镜像·推荐」、`huggingface.co` 标注「官方源·国内常连不上」；既有复制按钮与关键词全部保留。
 - **网易云 Cookie 获取教程**：音源卡片 `#cfg-neteaseCookie` 下新增 `<details id="cookieGuide">`「怎么获取网易云 Cookie（MUSIC_U）？」：`https://music.163.com` 登录（外链 + 纯文本 URL + 复制按钮）→ `F12` → Application/存储 → Cookies → `music.163.com` → 复制 `MUSIC_U` 值或整段 Cookie（扩展 `musicU()` 自动提取，乱串拒绝）→ 粘贴并「保存设置」→「检查登录」显示昵称即成功；含过期/未登录网页版排错与隐私提示（只存本机 secret、不回显、不进清单、不发聊天）。
-- **代码与测试**：`lib/engines/rvc-applio.mjs`（`applioVersion` / `fetchLatestApplioCommit` / `updateApplio`）、`actions-v5.mjs`（`updateCheck` / `update` / `uiStop`）、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/ui-s20.mjs`（T1–T12 离线 mock）。
+- **代码与测试**：`lib/engines/applio.mjs`（`applioVersion` / `fetchLatestApplioCommit` / `updateApplio`）、`actions-v5.mjs`（`updateCheck` / `update` / `uiStop`）、`page.html`、`README.md`、`lib/CONTRACT.md`；新增 `test/ui-s20.mjs`（T1–T12 离线 mock）。
 
 ## 云端引擎（自定义 HTTP 接口，S14）
 
@@ -245,7 +245,7 @@ lib/train.mjs            # S12：RVC·Applio 面板训练（数据集校验/扁�
 lib/downloader.mjs       # 断点续传下载（vendor/fetch_file.py）
 lib/rank.mjs             # 挑歌排序（伴奏/纯音乐排后）
 lib/envcheck.mjs         # ffmpeg/分离器/模型/目录检查；resolveFfmpeg / sharedFfmpegPath 解析宿主共享功能包 FFmpeg
-lib/engines/*.mjs        # rvc-applio / rvc-webui / svc-ddsp / sovits 四个本地引擎适配器 + cloud（云端自定义 HTTP 接口，S14）
+lib/engines/*.mjs        # applio / rvc-webui / svc-ddsp / sovits 四个本地引擎适配器 + cloud（云端自定义 HTTP 接口，S14）
 lib/applio-prereqs.mjs   # S25：Applio 预检清单（RVC 17 + HSVC/HSPE 6）与 3.7.2 布局映射（rvc/models → models）、下载源重排
 vendor/                  # fetch_file.py 与 silk-wasm（第三方，许可见 THIRD-PARTY.md）
 test/contract.mjs        # 清单/握手/工具/动作契约测试
@@ -296,8 +296,8 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 ## Applio 3.7.2 布局适配与 HSVC/HSPE 预检补齐（S25）
 
 - **背景**：Applio 3.7.2 把权重从 `rvc/models/` 迁到 `models/`（`models/pretraineds/rvc/hifi-gan`、`models/pretraineds/rvc/refinegan`、`models/pretraineds/hsvc`、`models/predictors`、`models/embedders/contentvec`），预检脚本迁到 `backend/lib/tools/prerequisites_download.py`。旧清单仍认 `rvc/models/`，导致更新后重复下载 15 个文件；HSVC 训练（`hsvc.cli prepare` 默认 `--f0-method hspe` + `ensure_pretrained('HSVC')`）还缺 HSPE 2 件与 HSVC/HSTTS 预训练 4 件，缺失时 hsvc 包直连 huggingface.co 超时 → 训练报「Preparation failed for HSVC model …」。
-- **新模块 `lib/applio-prereqs.mjs`**：`PREREQS`（RVC 17 项 win / 15 项非 win，不变）+ `HSVC_PREREQS`（6 项：`hspe_offline.onnx`、`hspe_fast.onnx` 来自 `IAHispano/HSPE`，`HSVC-Base-48k_v5_21M.pth`、`_d.pth`、`_ref_encoder.pth`、`HSTTS-Base-48k_v5_31M.pth` 来自 `IAHispano/Applio` 的 `Resources/hsvc/`，sha256 均与 hsvc 包 `hub.py` 官方值一致）。`prereqLayout(root)`（存在 `<root>/Applio/models` → `'models'` 新布局，否则 `'legacy'`）、`mapPrereqRel(rel, layout)`（5 类前缀映射，`ffmpeg.exe`/`ffprobe.exe` 留在 Applio 根）、`prereqUrls(hfRel, repo, mode)`（按条目仓库拼 URL + 下载源重排）、`prereqRows(root)`（新布局 = PREREQS + HSVC_PREREQS）、`missingPrereqs(root)`、`sourceUrls`、`prereqCompatNote`；`rvc-applio.mjs` 原样再导出，既有导入路径不变。
-- **`lib/engines/rvc-applio.mjs`**：`ensureUiPrereqs` 与安装第 5 步 `prereqs` 按布局映射目标路径与 URL（新布局写 `models/…`，不再写 `rvc/models`；HSVC 扩展项仅新布局下载）；`probe(root)` 按布局看 `rmvpe`/`contentvec`；`checkApplioCompat` 两处预检脚本位置都认，且只把清单里真正列出的远端目录算「新增项」（3.7.2 不再误报）；`updateApplio` 保留用户数据时新增 `models`（与 `rvc/models` 并存）。
+- **新模块 `lib/applio-prereqs.mjs`**：`PREREQS`（RVC 17 项 win / 15 项非 win，不变）+ `HSVC_PREREQS`（6 项：`hspe_offline.onnx`、`hspe_fast.onnx` 来自 `IAHispano/HSPE`，`HSVC-Base-48k_v5_21M.pth`、`_d.pth`、`_ref_encoder.pth`、`HSTTS-Base-48k_v5_31M.pth` 来自 `IAHispano/Applio` 的 `Resources/hsvc/`，sha256 均与 hsvc 包 `hub.py` 官方值一致）。`prereqLayout(root)`（存在 `<root>/Applio/models` → `'models'` 新布局，否则 `'legacy'`）、`mapPrereqRel(rel, layout)`（5 类前缀映射，`ffmpeg.exe`/`ffprobe.exe` 留在 Applio 根）、`prereqUrls(hfRel, repo, mode)`（按条目仓库拼 URL + 下载源重排）、`prereqRows(root)`（新布局 = PREREQS + HSVC_PREREQS）、`missingPrereqs(root)`、`sourceUrls`、`prereqCompatNote`；`applio.mjs` 原样再导出，既有导入路径不变。
+- **`lib/engines/applio.mjs`**：`ensureUiPrereqs` 与安装第 5 步 `prereqs` 按布局映射目标路径与 URL（新布局写 `models/…`，不再写 `rvc/models`；HSVC 扩展项仅新布局下载）；`probe(root)` 按布局看 `rmvpe`/`contentvec`；`checkApplioCompat` 两处预检脚本位置都认，且只把清单里真正列出的远端目录算「新增项」（3.7.2 不再误报）；`updateApplio` 保留用户数据时新增 `models`（与 `rvc/models` 并存）。
 - **`lib/train.mjs`**：训练 preflight 的 `rmvpe`/`contentvec`/`pretrainedG`/`pretrainedD` 按布局取路径。
 - **怎么用**：更新到 Applio 3.7.2 后点「一键安装」或「打开 Applio 界面」（带 `prefetch`）即会自动把缺失的 HSPE/HSVC 文件经 hf-mirror 补齐（约 245 MB，带 sha256 校验）；补齐后 HSVC 训练（prepare/train）不再访问 huggingface.co。
 - **测试**：新增 `test/ui-s25.mjs`（T1–T11 离线 mock：布局检测与映射 / HSVC_PREREQS 内容与官方 sha / missingPrereqs 新旧布局 / prereqUrls / ensureUiPrereqs 补齐与失败 / 安装第 5 步落盘 / probe / 更新兼容与 `models` 保留 / 干净 HEAD 回归锁 / 真机声明 + 无 CRLF）。
@@ -327,7 +327,16 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 ## 音色页修复与 Applio 训练产物自动发现（S29）
 
 - **修复**：`page.html` 的 `action()` 原来用 `plain(out.data)` 校验返回，而 `plain` 排除数组；`voices {op:'list'}` 与 `search` 返回数组 → 导入音色后刷新列表/搜索报「动作返回的数据格式异常，请检查扩展版本」。改为同时放行 plain 对象与数组（仍拒绝 null/原始值）。
-- **自动发现**：`lib/engines/rvc-applio.mjs` 新增 `discoverVoices(root)`：扫描 `<envRoot>/Applio/logs/<模型名>/<模型名>.pth`（主模型 >1MB，天然排除 `*_d.pth` 判别器与 `*_<N>e_<M>s.pth` 中间权重），返回 `{ id, engine, backend, pth, index, hasIndex, imported, size, mtime }`；`imported` 按 `<envRoot>/models/<模型名>.pth` 是否存在判断。
-- **动作**：`voices` 动作新增 `op:'discover'`（当前引擎为 rvc-applio 时返回发现列表，否则 `[]`）与 `op:'import-discovered'`（`ids: [...]`，把主 pth 与可选 index 原子复制到 `<envRoot>/models/`；已存在跳过并提示；不存在的 id / 非 rvc-applio 引擎抛中文错误）。
+- **自动发现**：`lib/engines/applio.mjs` 新增 `discoverVoices(root)`：扫描 `<envRoot>/Applio/logs/<模型名>/<模型名>.pth`（主模型 >1MB，天然排除 `*_d.pth` 判别器与 `*_<N>e_<M>s.pth` 中间权重），返回 `{ id, engine, backend, pth, index, hasIndex, imported, size, mtime }`；`imported` 按 `<envRoot>/models/<模型名>.pth` 是否存在判断。
+- **动作**：`voices` 动作新增 `op:'discover'`（当前引擎为 applio 时返回发现列表，否则 `[]`）与 `op:'import-discovered'`（`ids: [...]`，把主 pth 与可选 index 原子复制到 `<envRoot>/models/`；已存在跳过并提示；不存在的 id / 非 applio 引擎抛中文错误）。
 - **页面**：音色页新增「Applio 训练产物（N）」折叠区块（`#discoveredBox` / `#discoveredList` / `#btn-import-all-discovered`）：进入音色页与刷新列表时拉取发现列表，逐条「导入」或「全部导入」，已导入项标「已导入」，含索引标「含索引」。
 - **测试**：新增 `test/ui-s29.mjs`（T1–T6 离线 mock）。
+
+## 架构精简：只保留 Applio 与云端（S30）
+
+- 引擎 `rvc-applio` 改名 `applio`（文件 `lib/engines/applio.mjs`，id / backend 均为 `applio`；`rvcBackend` 选项只剩 `applio`，旧配置里的 `rvc-webui` / `svc` 一律回退到 Applio）。
+- 删除 `rvc-webui` / `svc-ddsp` / `sovits` 三个引擎与内置训练 `lib/train.mjs`（训练改用 Applio 自带界面，音色页用 S29 自动发现导入）。
+- 保留：Applio 一键安装 / 预检 / 3.7.2 布局适配 / 打开界面 / 进程清理 / 一键更新、云端引擎（自定义 HTTP 接口，S14）、S29 自动发现导入。
+- `plugin.json` 的 23 个 config 键与 9 个 actions 保留（宿主契约不变）；`engine.options` 改为 `["rvc","cloud"]`，`rvcBackend.options` 改为 `["applio"]`；`svcBackend` / `svcVoice` 键保留但不再使用。
+- `server.mjs` 的 MCP 工具 `engine` 枚举改为 `["rvc","cloud"]`；`actions-v5` 去掉 `train-*` 分支与 `status.train`。
+- 测试：`engines` / `contract` / `cloud` / `align` / `model-guide` / `ui-s13` 同步；删除 `test/train.mjs`。

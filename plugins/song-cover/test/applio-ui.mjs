@@ -150,7 +150,7 @@ const EXPECTED_PREREQS = process.platform === 'win32' ? [...BASE_PREREQS, ...WIN
 /* T1 PREREQS 扩展                                                     */
 /* ------------------------------------------------------------------ */
 test('T1 PREREQS 扩展：前 5 项顺序不变；含启动预检文件；win32 才含 ffmpeg/ffprobe；形状与 rel↔hfRel 映射正确', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.ok(Array.isArray(mod.PREREQS), '应导出 PREREQS 数组');
   assert.equal(mod.PREREQS.length, EXPECTED_PREREQS.length, `PREREQS 应有 ${EXPECTED_PREREQS.length} 项，实得 ${mod.PREREQS.length}`);
   const first5 = [
@@ -201,7 +201,7 @@ test('T1 PREREQS 扩展：前 5 项顺序不变；含启动预检文件；win32 
 /* T2 missingPrereqs                                                   */
 /* ------------------------------------------------------------------ */
 test('T2 missingPrereqs(root)：只返回缺失或 0 字节项；全部存在返回 []', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.equal(typeof mod.missingPrereqs, 'function', '应命名导出 missingPrereqs');
   const root = tmp('t2');
   const all = mod.missingPrereqs(root);
@@ -226,7 +226,7 @@ test('T2 missingPrereqs(root)：只返回缺失或 0 字节项；全部存在返
 /* T3 ensureUiPrereqs                                                  */
 /* ------------------------------------------------------------------ */
 test('T3 ensureUiPrereqs：cn/auto 探测成功 hf-mirror 优先、off huggingface 优先；fetch 次数与进度；已存在 0 次 fetch；失败中文消息', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.equal(typeof mod.ensureUiPrereqs, 'function', '应命名导出 ensureUiPrereqs');
   await withoutPyOverride(async () => {
     const runCase = async (mode, tag, extra = {}) => {
@@ -322,7 +322,7 @@ test('T3 ensureUiPrereqs：cn/auto 探测成功 hf-mirror 优先、off huggingfa
 /* T4 控制台窗口启动（S27 改：不再换 pythonw）                            */
 /* ------------------------------------------------------------------ */
 test('T4 控制台窗口启动（S27）：resolveUiSpawnCmd 不再把 python.exe 换成 pythonw.exe；defaultSpawnDetached 用 detached + windowsHide:false + stdio:ignore 开可见控制台', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   assert.equal(typeof mod.resolveUiSpawnCmd, 'function', '应命名导出 resolveUiSpawnCmd');
   const dir = tmp('t4');
   const py = path.join(dir, 'python.exe');
@@ -332,7 +332,7 @@ test('T4 控制台窗口启动（S27）：resolveUiSpawnCmd 不再把 python.exe
   assert.equal(mod.resolveUiSpawnCmd(py, 'win32'), py, 'S27：win32 同目录有 pythonw.exe 也不换（pythonw 下子进程无 stdio、无控制台）');
   assert.equal(mod.resolveUiSpawnCmd(py, 'linux'), py, '非 win 原样返回');
 
-  const src = readText(path.join(ENGINES, 'rvc-applio.mjs'));
+  const src = readText(path.join(ENGINES, 'applio.mjs'));
   assert.match(src, /function\s+defaultSpawnDetached/, '应有 defaultSpawnDetached');
   assert.ok(src.includes('resolveUiSpawnCmd(cmd, process.platform)'), 'defaultSpawnDetached 应经 resolveUiSpawnCmd 解析命令');
   assert.ok(src.includes('detached: true') && src.includes('windowsHide: false'), '应 detached + windowsHide:false（暴露控制台窗口）');
@@ -346,7 +346,7 @@ test('T4 控制台窗口启动（S27）：resolveUiSpawnCmd 不再把 python.exe
 /* T5 openApplioUi 日志透传                                            */
 /* ------------------------------------------------------------------ */
 test('T5 openApplioUi 日志透传：opts.logFile 进入 spawnDetached 的 o.logFile；成功返回 ok 且既有参数/cwd/env 不回归', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   await withoutPyOverride(async () => {
     const root = tmp('t5');
     writeFile(pyPathOf(root), 'PY');
@@ -376,7 +376,7 @@ test('T5 openApplioUi 日志透传：opts.logFile 进入 spawnDetached 的 o.log
 /* T6 超时/提前退出：杀进程树 + logTail                                 */
 /* ------------------------------------------------------------------ */
 test('T6 超时/提前退出：killTree(pid) 被调用、message 含「超时」/「启动失败」、返回 logTail 含预写日志行', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   await withoutPyOverride(async () => {
     const mkRoot = (tag) => {
       const root = tmp(tag);
@@ -467,7 +467,7 @@ test('T7 actions ui:true（无 prefetch）：不触发下载；ui.json 带 logFi
   let fetchCalls = 0;
   const spawnCalls = [];
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
+    id: 'applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
     install: async () => ({ ok: true, message: 'ok' }),
   };
   const actions = mod.createActions({
@@ -476,7 +476,7 @@ test('T7 actions ui:true（无 prefetch）：不触发下载；ui.json 带 logFi
     env: { SONG_COVER_DATA_DIR: dataDir, SONG_COVER_PYTHON: '', PATH: '' },
     root: EXT,
     deps: {
-      engines: { 'rvc-applio': fakeApplio },
+      engines: { 'applio': fakeApplio },
       uiDeps: {
         run: async () => '',
         spawnDetached: (cmd, args, o) => { spawnCalls.push(o); return { pid: process.pid, onExit() {} }; },
@@ -526,7 +526,7 @@ test('T7 actions ui:true（无 prefetch）：不触发下载；ui.json 带 logFi
     secrets: {},
     env: { SONG_COVER_DATA_DIR: dataDir2, SONG_COVER_PYTHON: '', PATH: '' },
     root: EXT,
-    deps: { engines: { 'rvc-applio': fakeApplio } },
+    deps: { engines: { 'applio': fakeApplio } },
   });
   const idle = await actions2.install({ uiPoll: true });
   assert.equal(idle.ok, true);
@@ -540,7 +540,7 @@ test('T7 actions ui:true（无 prefetch）：不触发下载；ui.json 带 logFi
 test('T8 actions ui:true, prefetch:true：先补齐再 spawn（顺序断言）、进度进 ui.json；失败不 spawn 且 error 消息含「补齐」「失败」', async () => {
   const mod = await importFresh(path.join(EXT, 'actions-v5.mjs'));
   const fakeApplio = {
-    id: 'rvc-applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
+    id: 'applio', engine: 'rvc', voices: () => [], probe: () => ({ ready: false, parts: {}, message: '' }),
     install: async () => ({ ok: true, message: 'ok' }),
   };
 
@@ -573,7 +573,7 @@ test('T8 actions ui:true, prefetch:true：先补齐再 spawn（顺序断言）�
       secrets: {},
       env: { SONG_COVER_DATA_DIR: dataDir, SONG_COVER_PYTHON: '', PATH: '' },
       root: EXT,
-      deps: { engines: { 'rvc-applio': fakeApplio }, uiDeps },
+      deps: { engines: { 'applio': fakeApplio }, uiDeps },
     });
     const started = await actions.install({ ui: true, prefetch: true });
     assert.equal(started.ok, true, `prefetch 启动应 ok：${JSON.stringify(started)}`);
@@ -615,7 +615,7 @@ test('T8 actions ui:true, prefetch:true：先补齐再 spawn（顺序断言）�
       secrets: {},
       env: { SONG_COVER_DATA_DIR: dataDir, SONG_COVER_PYTHON: '', PATH: '' },
       root: EXT,
-      deps: { engines: { 'rvc-applio': fakeApplio }, uiDeps },
+      deps: { engines: { 'applio': fakeApplio }, uiDeps },
     });
     const started = await actions.install({ ui: true, prefetch: true });
     assert.equal(started.ok, true, `prefetch 失败场景触发应 ok：${JSON.stringify(started)}`);
@@ -698,7 +698,7 @@ test('T9 页面静态：uiLogTail 存在且 hidden；脚本含 prefetch/logTail/
 /* T10 回归兼容（ui-s13 风格直接调用 openApplioUi）                      */
 /* ------------------------------------------------------------------ */
 test('T10 回归兼容：直接 openApplioUi（无 logFile、无 prefetch、root 只有 python+app.py 无预检文件）→ 成功且不触发任何 fetch', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   await withoutPyOverride(async () => {
     const root = tmp('t10');
     writeFile(pyPathOf(root), 'PY');

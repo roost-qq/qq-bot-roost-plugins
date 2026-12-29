@@ -24,14 +24,10 @@ import { currentConfig, dataDir, launcherDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
-import { createTrainer } from './lib/train.mjs';
 import applio, {
   INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi, ensureUiPrereqs,
   applioVersion, fetchLatestApplioCommit, updateApplio, openInBrowser, discoverVoices,
-} from './lib/engines/rvc-applio.mjs';
-import webui from './lib/engines/rvc-webui.mjs';
-import ddsp from './lib/engines/svc-ddsp.mjs';
-import sovits from './lib/engines/sovits.mjs';
+} from './lib/engines/applio.mjs';
 import cloud from './lib/engines/cloud.mjs';
 
 const wrap = (fn) => async (payload = {}, invocation = null) => {
@@ -83,16 +79,9 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
     ...(deps.pipelineDeps || {}),
     getConfig, dir, log, env, apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '',
   });
-  // S12：训练音色（路线 B′：复用 voices 动作的 train-* op；deps.trainDeps 仅测试注入）
-  const trainer = createTrainer({ getConfig, dir, env, root, log, deps: deps.trainDeps || {} });
-
-  // S13：引擎表可注入（仅测试）；默认四引擎行为不变；S14 加 cloud
-  const engines = { 'rvc-applio': applio, 'rvc-webui': webui, 'svc-ddsp': ddsp, sovits, cloud, ...(deps.engines || {}) };
-  const engineOf = (c) => {
-    if (c.engine === 'cloud') return engines.cloud;
-    if (c.engine === 'svc') return c.svcBackend === 'sovits' ? engines.sovits : engines['svc-ddsp'];
-    return c.rvcBackend === 'rvc-webui' ? engines['rvc-webui'] : engines['rvc-applio'];
-  };
+  // S30：只保留 Applio 与云端两个引擎（旧配置 svc / rvc-webui 回退到 Applio）
+  const engines = { 'applio': applio, cloud, ...(deps.engines || {}) };
+  const engineOf = (c) => (c.engine === 'cloud' ? engines.cloud : engines['applio']);
   const envRootOf = (c) => String(c.envRoot || '').trim() || paths.envDir;
 
   /**
@@ -168,7 +157,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   const voicesOf = () => {
     const root = envRootOf(getConfig());
     const out = [];
-    for (const eng of [engines['rvc-applio'], engines['rvc-webui'], engines['svc-ddsp'], engines.sovits, engines.cloud]) {
+    for (const eng of [engines['applio'], engines.cloud]) {
       let list = [];
       try { list = eng && typeof eng.voices === 'function' ? eng.voices(root) || [] : []; } catch { /* 后端目录不存在当空 */ }
       for (const v of list) out.push({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) });
@@ -229,7 +218,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         const ht = await fetchTargets({
           apiUrl: env.ROOST_API_URL || '', token: env.ROOST_API_TOKEN || '', fetchImpl: deps.fetch,
         });
-        return { ...merged, targets: Array.isArray(ht.targets) ? ht.targets : [], train: trainer.status() };
+        return { ...merged, targets: Array.isArray(ht.targets) ? ht.targets : [] };
       }
       must(current || queue.length, '还没有任务；点歌后会在这里显示进度');
       return merged;
@@ -287,7 +276,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       // S18：payload.prefetch === true 时先补齐启动预检文件（ensureUiPrereqs），失败不 spawn；日志写 applio-ui.log
       if (payload && payload.ui === true) {
         const c = getConfig();
-        must(engineOf(c).id === 'rvc-applio', '只有 RVC · Applio 支持从面板快捷打开界面；其它后端请按其官方文档手动启动');
+        must(engineOf(c).id === 'applio', '只有 RVC · Applio 支持从面板快捷打开界面；其它后端请按其官方文档手动启动');
         ensureDir(paths.dataDir);
         // S26：面板在宿主 webview/沙箱 iframe 里 window.open 被拦截时，由本机扩展进程用系统默认浏览器打开（payload.openBrowser=true）
         const wantBrowser = payload.openBrowser === true;
@@ -423,7 +412,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         const running = installState();
         if (running && running.status === 'running') return { ...running, started: true, message: '安装已在后台进行中' };
         const c = getConfig();
-        must(engineOf(c).id === 'rvc-applio', '只有 RVC · Applio 支持一键更新');
+        must(engineOf(c).id === 'applio', '只有 RVC · Applio 支持一键更新');
         const root = envRootOf(c);
         stopApplioUi();
         ensureDir(paths.dataDir);
@@ -535,9 +524,9 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         }
       }
       const eng = engineOf(c);
-      must(!step || eng.id === 'rvc-applio', '当前引擎不支持分步安装，请用一键安装或准备 SVC 环境');
+      must(!step || eng.id === 'applio', '当前引擎不支持分步安装，请用一键安装');
       must(!step || INSTALL_STEP_KEYS.includes(step), '未知的安装步骤：' + step);
-      const isApplio = eng.id === 'rvc-applio';
+      const isApplio = eng.id === 'applio';
       const hasLocal = Object.keys(local).length > 0;
       try { if (installWriter) installWriter.close(); } catch { /* 忽略 */ }
       let writer = null;
@@ -664,26 +653,10 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
 
     voices: wrap(async (payload) => {
       const op = payload && payload.op ? String(payload.op) : '';
-      if (op === 'train-preflight') {
-        const r = await trainer.preflight(payload);
-        must(r && r.ok !== false, (r && r.message) || '训练环境还没准备好，请先点「一键安装」补齐训练依赖');
-        return r;
-      }
-      if (op === 'train-start') {
-        return trainer.start(payload);
-      }
-      if (op === 'train-poll') {
-        return trainer.status();
-      }
-      if (op === 'train-cancel') {
-        const r = await trainer.cancel();
-        must(r && r.ok !== false, (r && r.message) || '当前没有进行中的训练');
-        return r;
-      }
       if (op === 'discover') {
         // S29：列出 Applio 自带界面训练完成的模型（logs/<模型名>/<模型名>.pth），面板音色页据此显示「一键导入」。
         const c = getConfig();
-        if (engineOf(c).id !== 'rvc-applio') return [];
+        if (engineOf(c).id !== 'applio') return [];
         return discoverVoices(envRootOf(c));
       }
       if (op === 'import-discovered') {
@@ -693,7 +666,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
           : [];
         must(ids.length, '先选要导入的 Applio 训练产物');
         const c = getConfig();
-        must(engineOf(c).id === 'rvc-applio', '只有当前引擎是 RVC · Applio 时才能导入 Applio 训练产物');
+        must(engineOf(c).id === 'applio', '只有当前引擎是 RVC · Applio 时才能导入 Applio 训练产物');
         const root = envRootOf(c);
         const found = discoverVoices(root);
         const targetDir = join(root, 'models');

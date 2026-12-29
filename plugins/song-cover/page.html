@@ -188,7 +188,7 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 <label for="engine-preset">引擎预设（一键选好引擎与后端，仍需点「保存设置」）</label>
 <select id="engine-preset" data-role="engine-preset">
 <option value="">自定义 / 手动选择</option>
-<option value="rvc-applio">RVC · Applio（一键安装，推荐）</option>
+<option value="applio">RVC · Applio（一键安装，推荐）</option>
 <option value="rvc-webui">RVC · RVC-WebUI（手动部署）</option>
 <option value="ddsp">SVC · DDSP-SVC 6.3（自带 .pt + .yaml）</option>
 <option value="sovits">SVC · so-vits-svc（归档兼容）</option>
@@ -688,7 +688,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   };
   const VOICE_GROUPS = { rvc: 'RVC 音色', ddsp: 'DDSP-SVC 音色', sovits: 'so-vits-svc 音色' };
   const VOICE_IMPORT = {
-    'rvc-applio': { accept: '.pth,.index,.zip', hint: '当前引擎 RVC：导入 .pth（可带 .index）或 zip；也可以把文件放到 <环境根>/models/（Applio）或 webui/assets/weights/（RVC-WebUI）', disabled: false },
+    'applio': { accept: '.pth,.index,.zip', hint: '当前引擎 RVC：导入 .pth（可带 .index）或 zip；也可以把文件放到 <环境根>/models/（Applio）或 webui/assets/weights/（RVC-WebUI）', disabled: false },
     'rvc-webui': { accept: '.pth,.index,.zip', hint: '当前引擎 RVC：导入 .pth（可带 .index）或 zip；也可以把文件放到 <环境根>/models/（Applio）或 webui/assets/weights/（RVC-WebUI）', disabled: false },
     ddsp: { accept: '.pt,.yaml,.yml,.zip', hint: '当前引擎 DDSP-SVC：导入 .pt + .yaml（建议打成一个 zip 一起导入）；也可放到 <环境根>/ddsp/voices/<id>/', disabled: false },
     sovits: { accept: '.pth,.json', hint: '当前引擎 so-vits-svc（已归档）：面板不导入，请手动把 G_*.pth 与 config.json 放到 <环境根>/sovits/logs/44k/', disabled: true },
@@ -738,7 +738,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       return b && b.value === 'sovits' ? 'sovits' : 'ddsp';
     }
     const b = $('cfg-rvcBackend');
-    return b && b.value === 'rvc-webui' ? 'rvc-webui' : 'rvc-applio';
+    return b && b.value === 'rvc-webui' ? 'rvc-webui' : 'applio';
   }
   /** S22：切换引擎/后端后标记「未保存」：显示提示、旧就绪灯变淡，保存后由 loadStatus 刷新为新引擎状态。 */
   function setEngineDirty(flag) {
@@ -792,12 +792,12 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       btn.textContent = svc ? '准备 SVC 环境' : '一键安装';
     }
     const stepsEl = $('installSteps');
-    if (stepsEl) stepsEl.hidden = cloud || svc || modeKey !== 'rvc-applio';
+    if (stepsEl) stepsEl.hidden = cloud || svc || modeKey !== 'applio';
     const localFiles = $('localFiles');
     if (localFiles) localFiles.hidden = cloud;
     const preset = $('engine-preset');
     if (preset) preset.value = cloud ? 'cloud' : modeKey;
-    const mode = VOICE_IMPORT[modeKey] || VOICE_IMPORT['rvc-applio'];
+    const mode = VOICE_IMPORT[modeKey] || VOICE_IMPORT['applio'];
     const importHint = $('voiceImportHint');
     if (importHint) importHint.textContent = mode.hint;
     const fileInput = $('voice-file');
@@ -808,7 +808,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     syncTrainUi();
   }
   function trainEngineOk() {
-    return !engineIsCloud() && !engineIsSvc() && engineModeKey() === 'rvc-applio';
+    return !engineIsCloud() && !engineIsSvc() && engineModeKey() === 'applio';
   }
   function syncTrainUi() {
     const cloud = engineIsCloud();
@@ -864,7 +864,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       li.appendChild(dot);
       li.appendChild(name);
       li.appendChild(state);
-      if (modeKey === 'rvc-applio' && lastInstallStatus !== 'running' && st !== 'running') {
+      if (modeKey === 'applio' && lastInstallStatus !== 'running' && st !== 'running') {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'step-btn';
@@ -1712,7 +1712,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     const engineSel = $('cfg-engine');
     const rvcSel = $('cfg-rvcBackend');
     const svcSel = $('cfg-svcBackend');
-    if (v === 'rvc-applio' || v === 'rvc-webui') {
+    if (v === 'applio' || v === 'rvc-webui') {
       if (engineSel) engineSel.value = 'rvc';
       if (rvcSel) rvcSel.value = v === 'rvc-webui' ? 'rvc-webui' : 'applio';
     } else if (v === 'ddsp' || v === 'sovits') {

@@ -105,7 +105,7 @@ const relsOf = (mod, rows) => rows.map((r) => r[0]);
 /* T1 prereqLayout / mapPrereqRel / prereqRows                          */
 /* ------------------------------------------------------------------ */
 test('T1 布局检测与路径映射：有 Applio/models 判新布局并按前缀映射 5 类路径，ffmpeg.exe 原样；无则旧布局原样；清单行新布局=PREREQS+HSVC_PREREQS', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   for (const fn of ['prereqLayout', 'mapPrereqRel', 'prereqRows', 'prereqUrls']) {
     assert.equal(typeof mod[fn], 'function', `应命名导出 ${fn}`);
   }
@@ -140,7 +140,7 @@ test('T1 布局检测与路径映射：有 Applio/models 判新布局并按前�
 /* T2 HSVC_PREREQS 内容与官方 sha256                                    */
 /* ------------------------------------------------------------------ */
 test('T2 HSVC_PREREQS：spin-v2 embedder 2 件 + HSPE 2 件（IAHispano/HSPE）+ HSVC/HSTTS 4 件（Applio Resources hsvc/），sha256 与官方值一致，不与 PREREQS 重复', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const rows = mod.HSVC_PREREQS;
   assert.equal(rows.length, 8);
   const rels = relsOf(mod, rows);
@@ -169,7 +169,7 @@ test('T2 HSVC_PREREQS：spin-v2 embedder 2 件 + HSPE 2 件（IAHispano/HSPE）+
 /* T3 missingPrereqs 新/旧布局                                          */
 /* ------------------------------------------------------------------ */
 test('T3 missingPrereqs：新布局按 models/ 映射检查（含 HSVC 6 件，缺任一件都报缺，0 字节也算缺）；旧布局不要求 HSVC 文件', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = mkNewRoot('t3-new');
   const all = mod.prereqRows(root);
   assert.equal(mod.missingPrereqs(root).length, all.length, '空新布局应全部缺失');
@@ -214,7 +214,7 @@ test('T3 missingPrereqs：新布局按 models/ 映射检查（含 HSVC 6 件，�
 /* T4 prereqUrls                                                        */
 /* ------------------------------------------------------------------ */
 test('T4 prereqUrls：HSPE 走独立仓库根、HSVC 走 Applio Resources/hsvc、默认项走 Resources；cn 模式 hf-mirror 优先、off 模式 huggingface 优先', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const cnHspe = mod.prereqUrls('hspe_offline.onnx', 'IAHispano/HSPE', 'cn');
   assert.equal(cnHspe[0], 'https://hf-mirror.com/IAHispano/HSPE/resolve/main/hspe_offline.onnx', 'HSPE 不应拼 Resources');
   assert.ok(cnHspe.includes('https://huggingface.co/IAHispano/HSPE/resolve/main/hspe_offline.onnx'), '应保留 huggingface 备用');
@@ -231,7 +231,7 @@ test('T4 prereqUrls：HSPE 走独立仓库根、HSVC 走 Applio Resources/hsvc�
 /* T5 ensureUiPrereqs 新布局补齐                                        */
 /* ------------------------------------------------------------------ */
 test('T5 ensureUiPrereqs 新布局：23/21 项全补，落 models/…；HSPE 走独立仓库、HSVC 走 Resources/hsvc 且带 sha256；进度文案与已齐不重复下载', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = mkNewRoot('t5');
   const rows = mod.prereqRows(root);
   const N = rows.length;
@@ -278,7 +278,7 @@ test('T5 ensureUiPrereqs 新布局：23/21 项全补，落 models/…；HSPE 走
 /* T6 ensureUiPrereqs 失败路径 + 旧布局不补 HSVC                        */
 /* ------------------------------------------------------------------ */
 test('T6 ensureUiPrereqs：新布局某项失败返回中文消息与剩余项（含 HSVC 项）；旧布局只补 PREREQS 17/15 项、不碰 hspe/hsvc', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = mkNewRoot('t6-fail');
   const rows = mod.prereqRows(root);
   const r = await mod.ensureUiPrereqs(root, { pypiMirror: 'cn' }, {
@@ -318,7 +318,7 @@ test('T6 ensureUiPrereqs：新布局某项失败返回中文消息与剩余项�
 /* T7 install only:['prereqs'] 新布局落盘                               */
 /* ------------------------------------------------------------------ */
 test("T7 分步安装 only:['prereqs'] 新布局：下载 PREREQS+HSVC_PREREQS 全量到 models/…，HSPE/HSVC 源与 sha 正确，不再写 rvc/models", async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   await withoutPyOverride(async () => {
     const root = mkNewRoot('t7');
     writeFile(path.join(root, 'Applio', 'core.py'), '# fake core');
@@ -361,7 +361,7 @@ test("T7 分步安装 only:['prereqs'] 新布局：下载 PREREQS+HSVC_PREREQS �
 /* T8 probe 新/旧布局                                                   */
 /* ------------------------------------------------------------------ */
 test('T8 probe 按布局取路径：新布局看 models/predictors+models/embedders；只有旧路径文件不算就绪；旧布局回归不变', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const newer = mkNewRoot('t8-new');
   writeFile(path.join(newer, 'Applio', 'core.py'), '# fake');
   // 只有旧路径文件 → 新布局不算就绪
@@ -389,7 +389,7 @@ test('T8 probe 按布局取路径：新布局看 models/predictors+models/embedd
 /* T9 updateApplio：3.7.2 预检脚本位置 + 保留 models/                    */
 /* ------------------------------------------------------------------ */
 test('T9 updateApplio：兼容核验认 backend/lib/tools/prerequisites_download.py；3.7.2 清单不误报新增；更新保留 models/ 与 rvc/models 用户数据', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const SHA = 'f3e49f56506e87b3045a140ae20e69c85c761dab';
   const pre372 = (extra = '') => [
     'url_base = "https://huggingface.co/IAHispano/Applio/resolve/main/Resources"',

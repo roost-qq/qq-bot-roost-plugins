@@ -162,7 +162,7 @@ function mkActions(mod, { dataDir, envRoot, deps = {} }) {
 /* T1 applioVersion                                                     */
 /* ------------------------------------------------------------------ */
 test('T1 applioVersion：无 applio-commit.json 返回固定 commit + config_template.version；有文件返回记录的 commit', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = tmp('t1');
   writeFile(path.join(root, 'Applio', 'assets', 'config_template.json'), JSON.stringify({ version: '3.7.0' }));
   assert.deepEqual(mod.applioVersion(root), { commit: APPLIO_COMMIT, version: '3.7.0' });
@@ -177,7 +177,7 @@ test('T1 applioVersion：无 applio-commit.json 返回固定 commit + config_tem
 /* T2 fetchLatestApplioCommit                                           */
 /* ------------------------------------------------------------------ */
 test('T2 fetchLatestApplioCommit：注入 fetchImpl 返回 sha/date/message；网络异常返回 ok:false；不改文件', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = tmp('t2');
   writeFile(path.join(root, 'sentinel'), 'KEEP');
   const calls = [];
@@ -211,7 +211,7 @@ test('T2 fetchLatestApplioCommit：注入 fetchImpl 返回 sha/date/message；�
 /* T3 updateApplio 成功路径                                             */
 /* ------------------------------------------------------------------ */
 test('T3 updateApplio 成功：用户模型/日志/配置/ffmpeg 保留、applio-commit.json 写入、返回 commit+version；临时文件清理', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = tmp('t3');
   mkOldApplio(root);
   const calls = [];
@@ -255,7 +255,7 @@ test('T3 updateApplio 成功：用户模型/日志/配置/ffmpeg 保留、applio
 /* T4 updateApplio 兼容核验失败                                          */
 /* ------------------------------------------------------------------ */
 test('T4 updateApplio 兼容核验失败：缺 index 子命令或 requirements-engine.txt → ok:false 含「不兼容」，原目录与用户文件完好、临时目录清理', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const cases = [
     { tag: 't4-core', core: '@click.command("preprocess")\n@click.command("extract")\n@click.command("train")\n', req: true },
     { tag: 't4-req', core: '', req: false },
@@ -284,7 +284,7 @@ test('T4 updateApplio 兼容核验失败：缺 index 子命令或 requirements-e
 /* T5 updateApplio 参数安全                                             */
 /* ------------------------------------------------------------------ */
 test('T5 updateApplio 参数安全：非 40 位 hex（含 ../、空串）拒绝且不调 fetch', async () => {
-  const mod = await importFresh(path.join(ENGINES, 'rvc-applio.mjs'));
+  const mod = await importFresh(path.join(ENGINES, 'applio.mjs'));
   const root = tmp('t5');
   mkOldApplio(root);
   for (const bad of ['../evil', '../../etc/passwd', '', 'abc123', LATEST_SHA.slice(0, 39), LATEST_SHA + '0', 'g'.repeat(40)]) {

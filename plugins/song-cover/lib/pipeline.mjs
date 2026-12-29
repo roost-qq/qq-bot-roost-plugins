@@ -34,28 +34,21 @@ import * as neteaseMod from './netease.mjs';
 import * as audioMod from './audio.mjs';
 import * as pitchMod from './pitch.mjs';
 import * as segmentMod from './segment.mjs';
-import applio from './engines/rvc-applio.mjs';
-import webui from './engines/rvc-webui.mjs';
-import ddsp from './engines/svc-ddsp.mjs';
-import sovits from './engines/sovits.mjs';
+import applio from './engines/applio.mjs';
 import cloud from './engines/cloud.mjs';
 
 const VOCAL_MIN_DB = -50;
 const FAIL_NOTICE_GAP = 60_000;
 
 /**
- * 该引擎实际读取音色的目录（与 lib/engines/*.mjs 的 voices(root) 一致，S11）。
- * S12：提为命名导出，供 lib/train.mjs 训练产物落位复用同一份映射。
- * fallback 传 pathsOf(dir)，未知引擎按 engine 回退 voices/{rvc,svc}。
+ * 该引擎实际读取音色的目录（S30 起只有 Applio 使用本地音色目录；云端音色由接口决定）。
+ * fallback 传 pathsOf(dir)。
  */
 export function voiceDirOf(eng, root, fallback) {
   const id = eng && eng.id;
-  if (id === 'rvc-applio') return join(root, 'models');
-  if (id === 'rvc-webui') return join(root, 'webui', 'assets', 'weights');
-  if (id === 'svc-ddsp') return join(root, 'ddsp', 'voices');
-  if (id === 'sovits') return join(root, 'sovits', 'logs', '44k');
+  if (id === 'applio') return join(root, 'models');
   const fb = fallback || {};
-  return eng && eng.engine === 'svc' ? fb.svcVoicesDir : fb.rvcVoicesDir;
+  return fb.rvcVoicesDir;
 }
 // S09：宿主心情是 -1..1 尺度（aurabot 的 +8 是 5..100 尺度，折算约 0.17，取 0.2；宿主单次上限 ±0.5）
 const MOOD_NUDGE_DELTA = 0.2;
@@ -350,7 +343,7 @@ export function createPipeline(deps = {}) {
   const segment = deps.segment || segmentMod;
   const engines = {
     cloud,
-    ...(deps.engines || { 'rvc-applio': applio, 'rvc-webui': webui, 'svc-ddsp': ddsp, sovits }),
+    ...(deps.engines || { 'applio': applio }),
   };
   const run = deps.run || deps.runProc || defaultRun;
   const fetchImpl = deps.fetch || deps.fetchImpl || ((...a) => fetch(...a));
@@ -407,20 +400,15 @@ export function createPipeline(deps = {}) {
   function rootOf(c) { return String(c.envRoot || '').trim() || p.envDir; }
   function pickEngine(c) {
     if (c.engine === 'cloud') return engines.cloud;
-    if (c.engine === 'svc') return c.svcBackend === 'sovits' ? engines.sovits : engines['svc-ddsp'];
-    return c.rvcBackend === 'rvc-webui' ? engines['rvc-webui'] : engines['rvc-applio'];
+    return engines['applio'];
   }
   /** 该引擎实际读取音色的目录（S11；S12 起复用模块级导出 voiceDirOf，行为不变）。 */
   function voiceDirOfLocal(eng, root) {
     return voiceDirOf(eng, root, p);
   }
-  /** RVC-WebUI 的索引目录；其它引擎返回空串。 */
-  function indexDirOf(eng, root) {
-    return eng.id === 'rvc-webui' ? join(root, 'webui', 'assets', 'indices') : '';
-  }
   function currentVoice(c, eng) {
     const list = eng.voices(rootOf(c)) || [];
-    const wanted = c.engine === 'svc' ? c.svcVoice : c.rvcVoice;
+    const wanted = c.rvcVoice;
     return list.find((v) => v.id === wanted) || list[0] || null;
   }
   function pushHistory(row) {
@@ -811,7 +799,7 @@ export function createPipeline(deps = {}) {
     const separator = separatorOk(root);
     const separatorModel = separatorModelOk(dir, model);
     const parts = { ...(probe.parts || {}), ffmpeg, separator, separatorModel };
-    if (eng.id === 'rvc-applio' || eng.id === 'rvc-webui') parts.deps = depsInstalled(root);
+    if (eng.id === 'applio') parts.deps = depsInstalled(root);
     const missing = [];
     if (!ffmpeg) missing.push('FFmpeg');
     if (!separator) missing.push('人声分离');
@@ -851,7 +839,7 @@ export function createPipeline(deps = {}) {
       const inputPath = String(a.input ?? '').trim();
       if (!inputPath || !existsSync(inputPath)) return { ok: false, message: '要换声的音频文件不存在' };
       const c = { ...c0 };
-      if (a.engine === 'svc' || a.engine === 'rvc') c.engine = a.engine;
+      if (a.engine === 'rvc' || a.engine === 'cloud') c.engine = a.engine;
       eng = pickEngine(c);
       const root = rootOf(c);
       if (isCloud(c)) {
@@ -1006,20 +994,7 @@ export function createPipeline(deps = {}) {
         if (eng.id === 'cloud') return eng.importVoice('', name, buf);
         const targetDir = voiceDirOfLocal(eng, root);
         ensureDir(targetDir);
-        const r = eng.importVoice(targetDir, name, buf);
-        // RVC-WebUI 从 webui/assets/indices 读索引：把刚写进 weights 的 .index 挪过去
-        if (r && r.ok && eng.id === 'rvc-webui') {
-          const idxDir = indexDirOf(eng, root);
-          try {
-            ensureDir(idxDir);
-            for (const f of readdirSync(targetDir)) {
-              if (!f.toLowerCase().endsWith('.index')) continue;
-              try { renameSync(join(targetDir, f), join(idxDir, f)); }
-              catch (e) { log(`索引移动失败：${(e && e.message) || String(e)}`); }
-            }
-          } catch (e) { log(`索引目录处理失败：${(e && e.message) || String(e)}`); }
-        }
-        return r;
+        return eng.importVoice(targetDir, name, buf);
       } catch (e) {
         return { ok: false, added: [], message: `音色导入失败：${(e && e.message) || String(e)}` };
       }
@@ -1029,16 +1004,11 @@ export function createPipeline(deps = {}) {
         const c = cfg();
         const all = Object.values(engines).filter(Boolean);
         const byBackend = engId ? all.find((e) => e.id === engId) : null;
-        const eng = byBackend
-          || (engId ? (engId === 'svc' ? engines['svc-ddsp'] : engines['rvc-applio']) : pickEngine(c));
+        const eng = byBackend || pickEngine(c);
         const safe = basename(String(id || ''));
         if (!safe || safe === '.' || safe === '..') return { ok: false, message: '音色 id 不合法' };
         const root = rootOf(c);
         const dirs = [voiceDirOfLocal(eng, root)];
-        if (eng.id === 'rvc-webui') {
-          const idxDir = indexDirOf(eng, root);
-          if (idxDir) dirs.push(idxDir);
-        }
         let removed = 0;
         for (const d of dirs) {
           let names = [];
