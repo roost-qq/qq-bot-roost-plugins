@@ -213,7 +213,7 @@
         "runtime": "inprocess"
       },
       "path": "plugins/douyin",
-      "sha256": "6de8aef525775a9f55bbf34464caa1740c577a17a75aaf836b696bbc6feae6d0",
+      "sha256": "789e13a7b15f8e2f143a9e0f7652842e05c978f1b408a5b101cf6fdc8763c2ef",
       "sha256_v2": "3567708378119f45dbaab408155701d46478842149c280a483c46798f0e421d3",
       "category": "媒体与内容"
     },
@@ -511,8 +511,8 @@
         "runtime": "inprocess"
       },
       "path": "plugins/novel-writer",
-      "sha256": "918b7c402fc0196a2225921bb43b08259407d97415294f192db7a4292e1d01a9",
-      "sha256_v2": "81141eba57886b076ea74b19f433300a26c132c246955f76b2422d2fe0d92a6b",
+      "sha256": "d6dc524c238790343dfb0193406a827641ae624b7c6f495c2164392a0bc51031",
+      "sha256_v2": "ad24ff5e3eae2e2d93f3cda0f0f0344b28ec6644ff9cee92c7cab8b4d0cacdbc",
       "category": "人格与人设"
     },
     {
