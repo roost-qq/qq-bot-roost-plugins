@@ -340,3 +340,11 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - `plugin.json` 的 23 个 config 键与 9 个 actions 保留（宿主契约不变）；`engine.options` 改为 `["rvc","cloud"]`，`rvcBackend.options` 改为 `["applio"]`；`svcBackend` / `svcVoice` 键保留但不再使用。
 - `server.mjs` 的 MCP 工具 `engine` 枚举改为 `["rvc","cloud"]`；`actions-v5` 去掉 `train-*` 分支与 `status.train`。
 - 测试：`engines` / `contract` / `cloud` / `align` / `model-guide` / `ui-s13` 同步；删除 `test/train.mjs`。
+
+## 页面精简为单页（S31）
+
+- 页面改为单页顺序卡片（对齐 aurabot 的单页翻唱形态）：**翻唱（引擎/安装/云端/更新/打开 Applio 界面）→ 音色模型（导入/发现一键导入/删除）→ 声音（变调/声线/时长/音量）→ 网易云（Cookie/检查登录）→ 试唱（搜索/结果/历史）**。
+- 删除：6 标签页（engine/voices/train/sound/source/test）、训练卡（`#trainCard`）、手动下载/离线安装指南（`#manualGuide`）、来源清单（`#btn-copy-sources`/`SOURCES_TEXT`）、SVC/WebUI/DDSP/so-vits 的引擎选项、引擎卡片、字段与音色提示；`showTab` 保留为空实现。
+- 「打开 Applio 界面/复制界面地址/关闭界面」移入「翻唱」卡片内的「训练音色：打开 Applio 自带界面」折叠区（`#applioUiBox`）。
+- 引擎下拉只留 `rvc`（Applio 本地）与 `cloud`（云端接口）；`#engine-preset` 只留 `applio` / `cloud` 两项；`rvcBackend` 固定 `applio`；`data-cfg` 仍映射 23 键中的实际使用项。
+- 测试更新：`panel` / `ui-s10` / `ui-s13` / `ui-s17` / `ui-s20` / `ui-s22` / `ui-s29` / `model-guide` / `install-log` / `cloud` / `applio-ui` 页面静态断言同步为单页精简版。

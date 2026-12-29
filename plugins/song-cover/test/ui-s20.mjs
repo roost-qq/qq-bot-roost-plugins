@@ -481,20 +481,15 @@ test('T9 页面静态：新按钮/版本提示/停止按钮/Cookie 教程；唯�
   assert.doesNotThrow(() => new Function(js), '页面脚本应通过 new Function 语法检查');
 
   const anchors = [...html.matchAll(/<a\b[^>]*>/gi)].map((m) => m[0]);
-  assert.ok(anchors.length >= 6, `页面应有多个外链，实际 ${anchors.length}`);
+  assert.ok(anchors.length >= 3, `页面应有多个外链，实际 ${anchors.length}`);
   for (const a of anchors) {
     assert.match(a, /href="https:\/\//, `外链应 https://：${a}`);
     assert.match(a, /\btarget="_blank"/, `外链应 target="_blank"：${a}`);
     assert.match(a, /\brel="noopener noreferrer"/, `外链应 rel="noopener noreferrer"：${a}`);
   }
-  const mg = html.match(/<details\b[^>]*id="manualGuide"[^>]*>[\s\S]*?<\/details>/);
-  assert.ok(mg, '应有 <details id="manualGuide">');
-  for (const kw of [
-    'requirements-engine.txt', '--no-index', 'pip download', 'f0G40k.pth', 'f0D40k.pth', 'rmvpe.pt',
-    'contentvec', 'hf-mirror.com', 'separator-models', 'SONG_COVER_PYTHON', 'SONG_COVER_FFMPEG', 'Applio',
-  ]) {
-    assert.ok(mg[0].includes(kw), `#manualGuide 应保留关键词「${kw}」`);
-  }
+  // S31：手动下载指南已删除（精简页面）
+  assert.ok(!html.includes('id="manualGuide"'), 'S31 起手动下载指南已删除');
+  for (const kw of ['Applio', '一键安装']) assert.ok(html.includes(kw), `page.html 应含「${kw}」`);
 });
 
 /* ------------------------------------------------------------------ */

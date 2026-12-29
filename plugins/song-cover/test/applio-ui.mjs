@@ -686,8 +686,8 @@ test('T9 页面静态：uiLogTail 存在且 hidden；脚本含 prefetch/logTail/
 
   // 关键词保留
   for (const kw of [
-    '打开 Applio 界面', 'Applio 界面', '训练音色', 'gradio', '只支持 RVC · Applio',
-    '只训练你有权使用的声音（自己或已获明确授权）', '复制界面地址', '训练用引擎自带的图形界面',
+    '打开 Applio 界面', 'Applio 界面', '训练音色', 'gradio',
+    '只有 Applio 本地引擎支持打开界面', '复制界面地址',
   ]) {
     assert.ok(html.includes(kw), `page.html 应含关键词「${kw}」`);
   }

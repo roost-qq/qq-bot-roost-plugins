@@ -413,7 +413,6 @@ test('T9 页面静态：engineDirtyHint/切换置脏/doAccount 自动保存', ()
   const listeners = [
     "$('cfg-engine').addEventListener('change'",
     "rvcBackendSel.addEventListener('change'",
-    "svcBackendSel.addEventListener('change'",
     "$('engine-preset').addEventListener('change'",
   ];
   for (const sel of listeners) {

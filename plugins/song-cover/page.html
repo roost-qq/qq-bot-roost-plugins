@@ -153,7 +153,7 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 <div>
 <p class="eyebrow">服务插件</p>
 <h1>翻唱</h1>
-<p class="sub">装好环境、导入音色、试唱一首；训练用引擎自带的图形界面完成。</p>
+<p class="sub">装好 Applio 环境、导入音色、试唱一首；训练用 Applio 自带界面完成。</p>
 </div>
 <div class="head-actions">
 <span id="headStatus" class="pill">读取中</span>
@@ -165,33 +165,22 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 
 <div id="disabledBanner" class="banner" hidden>点歌已停用。配置可以先保存，启用后生效。</div>
 
-<nav class="tabs" role="tablist" aria-label="翻唱分区">
-<button type="button" id="tab-engine" data-role="panel-tab" data-tab="engine" class="tab on">环境与安装</button>
-<button type="button" id="tab-voices" data-role="panel-tab" data-tab="voices" class="tab">音色</button>
-<button type="button" id="tab-train" data-role="panel-tab" data-tab="train" class="tab">训练</button>
-<button type="button" id="tab-sound" data-role="panel-tab" data-tab="sound" class="tab">声音</button>
-<button type="button" id="tab-source" data-role="panel-tab" data-tab="source" class="tab">音源</button>
-<button type="button" id="tab-test" data-role="panel-tab" data-tab="test" class="tab">试唱</button>
 </nav>
 
-<section class="card" data-panel="engine" aria-labelledby="engineTitle">
-<h2 id="engineTitle">环境与安装</h2>
-<p class="desc">选引擎并装好环境；RVC · Applio 支持一键安装或分步安装，已有文件可指定本机路径复用。</p>
+<section class="card" aria-labelledby="engineTitle">
+<h2 id="engineTitle">翻唱</h2>
+<p class="desc">让 ta 用自己的声音唱歌：点歌 → 从网易云下载 → 分离人声和伴奏 → 用 Applio 换成 ta 的声音 → 混音 → 发语音条。本地 Applio 支持一键安装/分步安装与一键更新，也可切到云端接口。</p>
 <p id="engineMsg" class="message" role="status" aria-live="polite">正在读取引擎状态…</p>
 <div class="grid">
-<div class="field"><label for="cfg-engine">引擎</label><select id="cfg-engine" data-cfg="engine"><option value="rvc">RVC 换声（支持一键安装）</option><option value="svc">SVC 歌声转换（自带模型）</option><option value="cloud">云端（自定义 HTTP 接口）</option></select></div>
+<div class="field"><label for="cfg-engine">引擎</label><select id="cfg-engine" data-cfg="engine"><option value="rvc">Applio 本地换声（一键安装，推荐）</option><option value="cloud">云端（自定义 HTTP 接口）</option></select></div>
 <div class="field"><label for="cfg-envRoot">环境根目录</label><input id="cfg-envRoot" type="text" data-cfg="envRoot" maxlength="1024" placeholder="留空用数据目录下的 env/"></div>
-<div class="field" id="row-rvcBackend"><label for="cfg-rvcBackend">RVC 后端</label><select id="cfg-rvcBackend" data-cfg="rvcBackend"><option value="applio">Applio</option><option value="rvc-webui">RVC-WebUI</option></select></div>
-<div class="field" id="row-svcBackend"><label for="cfg-svcBackend">SVC 后端</label><select id="cfg-svcBackend" data-cfg="svcBackend"><option value="ddsp">DDSP-SVC 6.3</option><option value="sovits">so-vits-svc</option></select></div>
+<div class="field" id="row-rvcBackend"><label for="cfg-rvcBackend">本地后端</label><select id="cfg-rvcBackend" data-cfg="rvcBackend"><option value="applio">Applio</option></select></div>
 </div>
 <div class="field" style="margin-top:10px">
 <label for="engine-preset">引擎预设（一键选好引擎与后端，仍需点「保存设置」）</label>
 <select id="engine-preset" data-role="engine-preset">
 <option value="">自定义 / 手动选择</option>
-<option value="applio">RVC · Applio（一键安装，推荐）</option>
-<option value="rvc-webui">RVC · RVC-WebUI（手动部署）</option>
-<option value="ddsp">SVC · DDSP-SVC 6.3（自带 .pt + .yaml）</option>
-<option value="sovits">SVC · so-vits-svc（归档兼容）</option>
+<option value="applio">Applio 本地（一键安装，推荐）</option>
 <option value="cloud">云端 · 自定义 HTTP 接口</option>
 </select>
 </div>
@@ -200,12 +189,8 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 <p id="envRootHint" class="hint">安装位置：默认数据目录 env/</p>
 <div class="engine-cards">
 <div class="engine-card" id="engineCardRvc">
-<div class="engine-card-title">RVC 换声</div>
-<p class="hint">Applio 支持面板一键安装；RVC-WebUI 需按官方 README 手动部署。音色用 .pth（可带 .index）或含它们的 zip。</p>
-</div>
-<div class="engine-card" id="engineCardSvc">
-<div class="engine-card-title">SVC 歌声转换（自带模型）</div>
-<p class="hint">DDSP-SVC 6.3 用 .pt + .yaml（建议打成 zip 一起导入），要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署；so-vits-svc 已归档，仅兼容自有模型（G_*.pth + config.json 手动放到 sovits/logs/44k/）。</p>
+<div class="engine-card-title">Applio 本地换声</div>
+<p class="hint">支持面板一键安装/分步安装与一键更新；音色用 .pth（可带 .index）或含它们的 zip。训练请用 Applio 自带界面。</p>
 </div>
 </div>
 <div id="cloudFields" class="guide" hidden>
@@ -231,6 +216,19 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 <div class="row" style="margin-top:8px">
 <button id="btn-applio-update" type="button" data-role="applio-update">检查并更新 Applio</button>
 </div>
+<details id="applioUiBox" class="guide" style="margin-top:10px">
+<summary>训练音色：打开 Applio 自带界面</summary>
+<div class="guide-body">
+<p class="hint">在 Applio 的 Train 页训练（首次会补装界面依赖 gradio）；训练完成的模型会出现在「音色 → Applio 训练产物」里，可一键导入。</p>
+<div class="row">
+<button id="btn-open-ui" type="button" class="primary" data-role="open-ui">打开 Applio 界面</button>
+<button id="btn-copy-ui" type="button" data-role="copy-ui" disabled>复制界面地址</button>
+<button id="btn-stop-ui" type="button" data-role="ui-stop" hidden>关闭界面</button>
+</div>
+<p id="uiMsg" class="message" role="status" aria-live="polite">尚未启动引擎界面。</p>
+<pre id="uiLogTail" class="uilog" hidden></pre>
+</div>
+</details>
 <details id="localFiles" class="guide" style="margin-top:10px">
 <summary>已有文件？指定本机路径，不重复下载</summary>
 <div class="guide-body">
@@ -240,41 +238,6 @@ progress.indeterminate::-moz-progress-bar{background:transparent}
 <div class="field wide"><label for="local-prereqs">本机预训练文件目录</label><input id="local-prereqs" type="text" data-role="local-prereqs" placeholder="预训练文件目录绝对路径"></div>
 <div class="field wide"><label for="local-separator">本机分离模型目录或 .ckpt</label><input id="local-separator" type="text" data-role="local-separator" placeholder="分离模型目录或 .ckpt 绝对路径"></div>
 </div>
-</div>
-</details>
-<details id="manualGuide" class="guide" style="margin-top:10px">
-<summary>网络不好？手动下载 / 离线安装</summary>
-<div class="guide-body">
-<p class="hint"><strong>当前网络实测</strong>：huggingface.co / www.python.org 本机常不通，下载源请用「自动」或「国内镜像」，优先走 hf-mirror / 阿里云 / npmmirror。</p>
-<p><strong>安装位置</strong>：见上方「安装位置」（默认数据目录下的 <code>env/</code>，配置 <code>envRoot</code> 可改）。目录对照：<code>env/</code>（Python 3.9–3.12 虚拟环境）、<code>Applio/</code>（源码）、<code>models/</code>（音色模型）、<code>separator-models/</code>（分离模型）、<code>uv-cache/</code>（依赖缓存）。<button id="btn-manual-copy-env" type="button" class="copybtn" data-role="copy-manual" data-copy-from="envRootHint" data-copy="安装位置见上方">复制路径</button></p>
-<p><strong>① Python 3.12 与 uv</strong>：本扩展只接受 Python 3.9–3.12；已有 venv 可放到 <code>&lt;envRoot&gt;/env</code>，或设环境变量 <code>SONG_COVER_PYTHON</code> 指向已有 python。
-<a href="https://registry.npmmirror.com/-/binary/python-build-standalone/" target="_blank" rel="noopener noreferrer">npmmirror python-build-standalone（国内首选）</a>（<code>https://registry.npmmirror.com/-/binary/python-build-standalone/</code>）<button id="btn-manual-python-cn" type="button" class="copybtn" data-role="copy-manual" data-copy="https://registry.npmmirror.com/-/binary/python-build-standalone/">复制链接</button>；扩展「一键安装」会自动走 uv + npmmirror 拉取 Python 3.12。官方 <a href="https://www.python.org/downloads/release/python-3129/" target="_blank" rel="noopener noreferrer">python.org 下载页（官方源，国内常打不开）</a>（<code>https://www.python.org/downloads/release/python-3129/</code>）<button id="btn-manual-python" type="button" class="copybtn" data-role="copy-manual" data-copy="https://www.python.org/downloads/release/python-3129/">复制链接</button>；
-uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_blank" rel="noopener noreferrer">astral-sh/uv releases</a>（<code>https://github.com/astral-sh/uv/releases/latest</code>）<button id="btn-manual-uv" type="button" class="copybtn" data-role="copy-manual" data-copy="https://github.com/astral-sh/uv/releases/latest">复制链接</button>。</p>
-<p><strong>② Applio 源码（固定 commit）</strong>：下载 zip <a href="https://github.com/IAHispano/Applio/archive/c817f1f83f689ef72e0dfeb1c17ae990b9248506.zip" target="_blank" rel="noopener noreferrer">GitHub archive</a>（<code>https://github.com/IAHispano/Applio/archive/c817f1f83f689ef72e0dfeb1c17ae990b9248506.zip</code>）<button id="btn-manual-applio" type="button" class="copybtn" data-role="copy-manual" data-copy="https://github.com/IAHispano/Applio/archive/c817f1f83f689ef72e0dfeb1c17ae990b9248506.zip">复制链接</button>；解压后把含 <code>core.py</code> 的目录放到 <code>&lt;envRoot&gt;/Applio</code>。</p>
-<p><strong>③ 依赖</strong>（等价命令，Windows 示例；在 <code>&lt;envRoot&gt;/Applio</code> 目录执行）：</p>
-<pre><code>python.exe -m pip install -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5" -i https://mirrors.aliyun.com/pypi/simple --find-links https://mirrors.aliyun.com/pytorch-wheels/cu128/</code></pre>
-<p><button id="btn-manual-pip" type="button" class="copybtn" data-role="copy-manual" data-copy="python.exe -m pip install -r requirements-engine.txt &quot;audio-separator[gpu]&quot; imageio-ffmpeg &quot;scikit-learn&gt;=1.5&quot; -i https://mirrors.aliyun.com/pypi/simple --find-links https://mirrors.aliyun.com/pytorch-wheels/cu128/">复制命令</button></p>
-<p>离线方案：联网机先下载 wheel，拷贝到目标机后离线安装：</p>
-<pre><code>pip download -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5" -d wheels</code></pre>
-<p><button id="btn-manual-offline-dl" type="button" class="copybtn" data-role="copy-manual" data-copy="pip download -r requirements-engine.txt &quot;audio-separator[gpu]&quot; imageio-ffmpeg &quot;scikit-learn&gt;=1.5&quot; -d wheels">复制命令</button></p>
-<pre><code>pip install --no-index --find-links wheels -r requirements-engine.txt "audio-separator[gpu]" imageio-ffmpeg "scikit-learn>=1.5"</code></pre>
-<p><button id="btn-manual-offline-install" type="button" class="copybtn" data-role="copy-manual" data-copy="pip install --no-index --find-links wheels -r requirements-engine.txt &quot;audio-separator[gpu]&quot; imageio-ffmpeg &quot;scikit-learn&gt;=1.5&quot;">复制命令</button></p>
-<p><strong>④ 预训练文件</strong>（目标相对路径在 <code>&lt;envRoot&gt;/Applio/rvc/models/...</code>；国内用 hf-mirror.com（国内镜像·推荐），huggingface.co 为官方源（国内常连不上））<button id="btn-manual-prereqs" type="button" class="copybtn" data-role="copy-manual" data-copy="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/">复制前缀</button>：</p>
-<table><thead><tr><th>文件</th><th>目标相对路径</th><th>下载链接（纯文本 URL 可复制）</th></tr></thead><tbody>
-<tr><td><code>rmvpe.pt</code></td><td><code>Applio/rvc/models/predictors/rmvpe.pt</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/predictors/rmvpe.pt</code></td></tr>
-<tr><td><code>contentvec/config.json</code></td><td><code>Applio/rvc/models/embedders/contentvec/config.json</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json</code></td></tr>
-<tr><td><code>contentvec/pytorch_model.bin</code></td><td><code>Applio/rvc/models/embedders/contentvec/pytorch_model.bin</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin</code></td></tr>
-<tr><td><code>f0G40k.pth</code></td><td><code>Applio/rvc/models/pretraineds/hifi-gan/f0G40k.pth</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0G40k.pth</code></td></tr>
-<tr><td><code>f0D40k.pth</code></td><td><code>Applio/rvc/models/pretraineds/hifi-gan/f0D40k.pth</code></td><td><a href="https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a><br><code>https://hf-mirror.com/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth</code><br><code>https://huggingface.co/IAHispano/Applio/resolve/main/Resources/pretrained_v2/f0D40k.pth</code></td></tr>
-</tbody></table>
-<p><strong>⑤ 人声分离模型</strong>（放到 <code>&lt;envRoot&gt;/separator-models</code>）<button id="btn-manual-separator" type="button" class="copybtn" data-role="copy-manual" data-copy="https://hf-mirror.com/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt">复制链接</button>：</p>
-<table><thead><tr><th>文件</th><th>下载链接（纯文本 URL 可复制）</th></tr></thead><tbody>
-<tr><td><code>model_bs_roformer_ep_317_sdr_12.9755.ckpt</code></td><td><a href="https://hf-mirror.com/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt" target="_blank" rel="noopener noreferrer">hf-mirror（国内镜像·推荐）</a> / <a href="https://huggingface.co/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt" target="_blank" rel="noopener noreferrer">huggingface（官方源·国内常连不上）</a> / <a href="https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt" target="_blank" rel="noopener noreferrer">GitHub</a><br><code>https://hf-mirror.com/Politrees/UVR_resources/resolve/main/models/Roformer/BandSplit/model_bs_roformer_ep_317_sdr_12.9755.ckpt</code></td></tr>
-<tr><td><code>model_bs_roformer_ep_317_sdr_12.9755.yaml</code></td><td><a href="https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/model_bs_roformer_ep_317_sdr_12.9755.yaml" target="_blank" rel="noopener noreferrer">GitHub</a><br><code>https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/model_bs_roformer_ep_317_sdr_12.9755.yaml</code></td></tr>
-<tr><td><code>download_checks.json</code></td><td><a href="https://fastly.jsdelivr.net/gh/TRvlvr/application_data@main/filelists/download_checks.json" target="_blank" rel="noopener noreferrer">jsDelivr</a> / <a href="https://ghfast.top/https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json" target="_blank" rel="noopener noreferrer">ghfast</a><br><code>https://fastly.jsdelivr.net/gh/TRvlvr/application_data@main/filelists/download_checks.json</code></td></tr>
-</tbody></table>
-<p><strong>⑥ FFmpeg</strong>：宿主「功能包」已自带；手动安装请放到系统 PATH，或设环境变量 <code>SONG_COVER_FFMPEG</code> 指向 ffmpeg 可执行文件。<button id="btn-manual-ffmpeg" type="button" class="copybtn" data-role="copy-manual" data-copy="SONG_COVER_FFMPEG">复制变量名</button></p>
-<p><strong>装好后接回面板</strong>：文件放到默认目录后点「检查环境」；或展开上方「已有文件？指定本机路径」，填 Applio 目录 / 预训练目录 / 分离模型目录，面板校验 sha256 后直接复用（不重下）。</p>
 </div>
 </details>
 <div id="installWrap" hidden>
@@ -296,42 +259,22 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <p id="engineError" class="message error" role="status" aria-live="polite"></p>
 </section>
 
-<section class="card" data-panel="voices" aria-labelledby="voicesTitle" hidden>
+<section class="card" aria-labelledby="voicesTitle">
 <h2 id="voicesTitle">音色</h2>
 <p class="desc">导入你有权使用的音色模型；删除只移除本机模型文件，不碰原文件。</p>
 <details id="modelGuide" class="guide">
-<summary>音色模型从哪来？（自训练 / 社区模型 / 目录与格式）</summary>
+<summary>音色模型从哪来？（Applio 训练 / 社区模型 / 合规）</summary>
 <div class="guide-body">
-<p>本扩展不随包分发任何音色权重：模型体积大，而且声音涉及授权。下面三条路里，<strong>自己训练（推荐，最稳）</strong>最不容易踩授权坑。</p>
-<p><strong>① 自己训练（推荐）</strong></p>
-<ul>
-<li>RVC：用 Applio 或 RVC-WebUI 自带的训练页，准备 10–30 分钟干净人声（自己或已获授权的声音），产出 <code>.pth</code> + 可选 <code>.index</code>，再回到本页导入；本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集）。</li>
-<li>DDSP-SVC 6.3：用官方训练脚本产出 <code>.pt</code> + <code>.yaml</code>（建议打成一个 zip 导入）。</li>
-<li>so-vits-svc 已归档，仅兼容自有模型。</li>
-</ul>
-<p><strong>② 社区共享模型</strong>（只下载许可证允许且你已获得授权的声音模型）：</p>
-<ul>
-<li>Hugging Face 搜索 RVC：<a href="https://huggingface.co/models?search=rvc" target="_blank" rel="noopener noreferrer">huggingface.co/models?search=rvc</a>（纯文本：<code>https://huggingface.co/models?search=rvc</code>）</li>
-<li>Hugging Face 搜索 so-vits-svc：<a href="https://huggingface.co/models?search=so-vits-svc" target="_blank" rel="noopener noreferrer">huggingface.co/models?search=so-vits-svc</a>（纯文本：<code>https://huggingface.co/models?search=so-vits-svc</code>）</li>
-<li>Hugging Face 搜索 DDSP-SVC：<a href="https://huggingface.co/models?search=ddsp-svc" target="_blank" rel="noopener noreferrer">huggingface.co/models?search=ddsp-svc</a>（纯文本：<code>https://huggingface.co/models?search=ddsp-svc</code>）</li>
-<li>GitHub 官方仓库 / 发布页：<a href="https://github.com/IAHispano/Applio" target="_blank" rel="noopener noreferrer">Applio</a>（<code>https://github.com/IAHispano/Applio</code>）、<a href="https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI" target="_blank" rel="noopener noreferrer">RVC-WebUI</a>（<code>https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI</code>）、<a href="https://github.com/yxlllc/DDSP-SVC" target="_blank" rel="noopener noreferrer">DDSP-SVC</a>（<code>https://github.com/yxlllc/DDSP-SVC</code>）、<a href="https://github.com/svc-develop-team/so-vits-svc" target="_blank" rel="noopener noreferrer">so-vits-svc</a>（<code>https://github.com/svc-develop-team/so-vits-svc</code>）。</li>
-<li>链接在 iframe 里打不开时，直接复制旁边的纯文本 URL 到浏览器。</li>
-</ul>
-<p><strong>③ 语音模块权重不能直接复用</strong>：语音模块（GPT-SoVITS）的 SoVITS / GPT 权重是 TTS 模型，不能直接当 RVC / DDSP-SVC / so-vits-svc 翻唱音色。</p>
+<p>本扩展不随包分发任何音色权重：模型体积大，而且声音涉及授权。<strong>自己训练（推荐，最稳）</strong>最不容易踩授权坑。</p>
+<p><strong>① 自己训练（推荐）</strong>：点下面「打开 Applio 界面」在本机启动 Applio（首次会补装界面依赖 gradio），在它的 Train 页训练（准备 10–30 分钟干净人声，产出 <code>.pth</code> + 可选 <code>.index</code>，本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集））。训练完成后，模型会自动出现在本页「Applio 训练产物」里，点「导入」即可；也可以手动导入 <code>.pth</code> / <code>.index</code> / <code>.zip</code>。</p>
+<p><strong>② 社区共享模型</strong>（只下载许可证允许且你已获得授权的声音模型）：Hugging Face 搜索 RVC <a href="https://huggingface.co/models?search=rvc" target="_blank" rel="noopener noreferrer">huggingface.co/models?search=rvc</a>（纯文本：<code>https://huggingface.co/models?search=rvc</code>）；GitHub 官方仓库 <a href="https://github.com/IAHispano/Applio" target="_blank" rel="noopener noreferrer">Applio</a>（<code>https://github.com/IAHispano/Applio</code>）。</p>
+<p><strong>③ 格式与目录</strong>：Applio 读取 <code>&lt;环境根&gt;/models/</code> 下的 <code>.pth</code>（同名 <code>.index</code> 会自动配对）。</p>
 <p><strong>④ 合规红线</strong>：不得使用未经授权的声音（明星、他人、未授权角色等），只导入你有权使用的模型；因滥用产生的责任由使用者自负。</p>
-<p><strong>⑤ 格式与目录</strong>（与各引擎实际读取位置一致）：</p>
-<ul>
-<li>RVC-Applio：导入 <code>.pth</code>（可带 <code>.index</code>）或 zip；手动放置到 <code>&lt;环境根&gt;/models/</code>。</li>
-<li>RVC-WebUI：<code>&lt;环境根&gt;/webui/assets/weights/</code>（<code>.pth</code>）与 <code>&lt;环境根&gt;/webui/assets/indices/</code>（<code>.index</code>）。</li>
-<li>DDSP-SVC：导入 <code>.pt</code> + <code>.yaml</code>（建议 zip）；手动放置 <code>&lt;环境根&gt;/ddsp/voices/&lt;id&gt;/model.pt</code> + <code>config.yaml</code>。</li>
-<li>so-vits-svc：手动放置 <code>&lt;环境根&gt;/sovits/logs/44k/G_*.pth</code> + <code>config.json</code>。</li>
-</ul>
-<div class="row" style="margin-top:8px"><button id="btn-copy-sources" type="button" data-role="copy-sources">复制来源清单</button></div>
 </div>
 </details>
 <p id="voiceImportHint" class="hint"></p>
 <div class="row" style="margin-top:10px">
-<input id="voice-file" type="file" data-role="voice-file" accept=".pth,.index,.pt,.yaml,.yml,.zip,.ckpt,.onnx">
+<input id="voice-file" type="file" data-role="voice-file" accept=".pth,.index,.zip">
 <button id="btn-import-voice" type="button" data-role="import-voice">导入所选文件</button>
 </div>
 <div class="field" style="margin-top:8px"><label for="voice-path">或填本机路径</label><input id="voice-path" type="text" data-role="voice-path" placeholder="或填本机模型文件绝对路径（.pth/.zip 等）"></div>
@@ -352,22 +295,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <p id="voicesMsg" class="message" role="status" aria-live="polite">尚未读取音色。</p>
 </section>
 
-<section class="card" id="trainCard" data-panel="train" aria-labelledby="trainTitle" hidden>
-<h2 id="trainTitle">训练音色</h2>
-<p class="desc">训练用引擎自带的图形界面完成，本面板不再内置训练流程；训练好后把模型文件导入「音色」即可。</p>
-<p class="hint">只训练你有权使用的声音（自己或已获明确授权），不得用于冒充他人或违法用途。</p>
-<p id="trainHint" class="hint">Applio / RVC-WebUI / DDSP-SVC / so-vits-svc 都自带训练页；当前引擎 RVC · Applio：点下面按钮在本机启动 Applio 界面（首次会补装界面依赖 gradio），在它的 Train 页训练。</p>
-<div class="row">
-<button id="btn-open-ui" type="button" class="primary" data-role="open-ui">打开 Applio 界面</button>
-<button id="btn-copy-ui" type="button" data-role="copy-ui" disabled>复制界面地址</button>
-<button id="btn-stop-ui" type="button" data-role="ui-stop" hidden>关闭界面</button>
-</div>
-<p id="trainEngineHint" class="hint">面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。</p>
-<p id="uiMsg" class="message" role="status" aria-live="polite">尚未启动引擎界面。</p>
-<pre id="uiLogTail" class="uilog" hidden></pre>
-</section>
-
-<section class="card" data-panel="sound" aria-labelledby="soundTitle" hidden>
+<section class="card" aria-labelledby="soundTitle">
 <h2 id="soundTitle">声音</h2>
 <p class="desc">点歌权限由宿主按会话决定；本页只保存制作参数。</p>
 <div class="switch-row">
@@ -377,7 +305,6 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <h3>默认音色</h3>
 <div class="grid">
 <div class="field" id="row-rvcVoice"><label for="cfg-rvcVoice">默认 RVC 音色 id</label><input id="cfg-rvcVoice" type="text" data-cfg="rvcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
-<div class="field" id="row-svcVoice"><label for="cfg-svcVoice">默认 SVC 音色 id</label><input id="cfg-svcVoice" type="text" data-cfg="svcVoice" maxlength="120" placeholder="留空用列表第一个"></div>
 </div>
 <h3>变调与截取</h3>
 <div class="grid">
@@ -399,8 +326,8 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <p id="configMsg" class="message" role="status" aria-live="polite">正在读取配置…</p>
 </section>
 
-<section class="card" data-panel="source" aria-labelledby="sourceTitle" hidden>
-<h2 id="sourceTitle">音源</h2>
+<section class="card" aria-labelledby="sourceTitle">
+<h2 id="sourceTitle">网易云</h2>
 <p class="desc">搜索网易云需要登录态；Cookie 只保存在本机，已设置时留空保存即保留原值。</p>
 <div class="field"><label for="cfg-neteaseCookie">网易云 Cookie（MUSIC_U）</label><input id="cfg-neteaseCookie" type="password" data-cfg="neteaseCookie" maxlength="4096" placeholder="未设置"></div>
 <details id="cookieGuide" class="guide" style="margin-top:10px">
@@ -423,7 +350,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <p id="accountMsg" class="message" role="status" aria-live="polite">尚未检查登录。</p>
 </section>
 
-<section class="card" data-panel="test" aria-labelledby="testTitle" hidden>
+<section class="card" aria-labelledby="testTitle">
 <h2 id="testTitle">试唱与任务</h2>
 <p class="desc">搜一版歌、选好回传目标后试唱；做好会发语音条到目标会话。</p>
 <div class="row">
@@ -458,7 +385,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie', 'cloudApiKey'];
-  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual', 'applio-update', 'ui-stop', 'import-all-discovered'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual', 'applio-update', 'ui-stop', 'import-all-discovered'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
   const ENABLED_KEY = 'enabled';
 
@@ -658,18 +585,8 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   }
 
   /* ---------- 标签页 / 引擎 / 就绪 / 安装步骤 / 音色 / 任务渲染 ---------- */
-  const TAB_KEYS = ['engine', 'voices', 'train', 'sound', 'source', 'test'];
-  function showTab(key) {
-    const want = TAB_KEYS.includes(key) ? key : 'engine';
-    for (const k of TAB_KEYS) {
-      const tab = $('tab-' + k);
-      if (tab) tab.classList.toggle('on', k === want);
-    }
-    for (const sec of document.querySelectorAll('section[data-panel]')) {
-      sec.hidden = sec.getAttribute('data-panel') !== want;
-    }
-    if (want === 'voices') void doDiscovered();
-  }
+  /* S31：单页不再切标签，所有卡片顺序展示 */
+  function showTab() {}
   const LAMP_LABELS = { cloud: '云端接口', python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
   const PART_HINTS = { cloud: '在「云端接口」填好地址并保存', python: 'Python 运行环境', ffmpeg: '音频截取、混音与探测', separator: '人声分离工具', separatorModel: '人声分离模型权重', model: '引擎权重', voice: '已导入音色', engine: '引擎后端', applio: 'Applio 源码', rmvpe: '音高提取模型', contentvec: 'ContentVec 特征', main: '主程序入口', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
   const STEP_META = [
@@ -682,63 +599,21 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   ];
   const STEP_PARTS = { python: ['python'], applio: ['applio'], deps: ['deps'], ffmpeg: ['ffmpeg'], prereqs: ['rmvpe', 'contentvec'], separator: ['separator', 'separatorModel'] };
   const ENGINE_DESC = {
-    rvc: 'RVC 把原唱人声换成目标音色：Applio 支持面板一键安装（约 8 GB 磁盘 + 预留显存），RVC-WebUI 需按官方 README 手动部署。',
-    svc: 'SVC 歌声转换需自带模型（DDSP-SVC 用 .pt + .yaml；so-vits-svc 用 G_*.pth + config.json）。DDSP-SVC 6.3 要求 Python 3.11 + CUDA 13 + torch 2.9.1，需手动部署，「准备 SVC 环境」只下载预训练并给出步骤；so-vits-svc 已归档，仅兼容自有模型。',
+    rvc: 'Applio 本地换声：把原唱人声换成目标音色，支持面板一键安装（约 8 GB 磁盘 + 预留显存）与一键更新。',
     cloud: '云端引擎（自定义 HTTP 接口）：整首翻唱免本地 Python，只需 FFmpeg；仅换声需本地人声分离。音频会发往你填的接口，请确认有权处理并信任该服务。',
   };
-  const VOICE_GROUPS = { rvc: 'RVC 音色', ddsp: 'DDSP-SVC 音色', sovits: 'so-vits-svc 音色' };
+  const VOICE_GROUPS = { rvc: 'RVC 音色' };
   const VOICE_IMPORT = {
-    'applio': { accept: '.pth,.index,.zip', hint: '当前引擎 RVC：导入 .pth（可带 .index）或 zip；也可以把文件放到 <环境根>/models/（Applio）或 webui/assets/weights/（RVC-WebUI）', disabled: false },
-    'rvc-webui': { accept: '.pth,.index,.zip', hint: '当前引擎 RVC：导入 .pth（可带 .index）或 zip；也可以把文件放到 <环境根>/models/（Applio）或 webui/assets/weights/（RVC-WebUI）', disabled: false },
-    ddsp: { accept: '.pt,.yaml,.yml,.zip', hint: '当前引擎 DDSP-SVC：导入 .pt + .yaml（建议打成一个 zip 一起导入）；也可放到 <环境根>/ddsp/voices/<id>/', disabled: false },
-    sovits: { accept: '.pth,.json', hint: '当前引擎 so-vits-svc（已归档）：面板不导入，请手动把 G_*.pth 与 config.json 放到 <环境根>/sovits/logs/44k/', disabled: true },
+    'applio': { accept: '.pth,.index,.zip', hint: 'Applio 音色：导入 .pth（可带 .index）或 zip；也可以把文件放到 <环境根>/models/，或直接导入下面「Applio 训练产物」', disabled: false },
     cloud: { accept: '.pth,.index,.zip', hint: '云端引擎不需要导入本地音色：请在「云端接口」填模型/音色名', disabled: true },
   };
-  const SOURCES_TEXT = [
-    '翻唱音色模型来源清单（本扩展不内置任何音色权重；只导入你有权使用的模型）',
-    '',
-    '一、自己训练（推荐，最稳）',
-    '- RVC：Applio / RVC-WebUI 自带训练页，准备 10–30 分钟干净人声（自己或已获授权），产出 .pth + 可选 .index；本机建议 6–8 GB 以上显存（RTX 4060 8GB 可跑小数据集）。',
-    '- DDSP-SVC 6.3：官方训练脚本产出 .pt + .yaml（打 zip 导入）。',
-    '- so-vits-svc 已归档，仅兼容自有模型。',
-    '',
-    '二、社区共享模型（只下载许可证允许且你已获授权的声音）',
-    '- Hugging Face 搜索 RVC：https://huggingface.co/models?search=rvc',
-    '- Hugging Face 搜索 so-vits-svc：https://huggingface.co/models?search=so-vits-svc',
-    '- Hugging Face 搜索 DDSP-SVC：https://huggingface.co/models?search=ddsp-svc',
-    '- GitHub 官方仓库/发布页：',
-    '  Applio：https://github.com/IAHispano/Applio',
-    '  RVC-WebUI：https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI',
-    '  DDSP-SVC：https://github.com/yxlllc/DDSP-SVC',
-    '  so-vits-svc：https://github.com/svc-develop-team/so-vits-svc',
-    '',
-    '三、格式与目录（各引擎实际读取位置）',
-    '- RVC-Applio：.pth（可带 .index）或 zip；手动放置 <环境根>/models/',
-    '- RVC-WebUI：.pth 放 <环境根>/webui/assets/weights/，.index 放 <环境根>/webui/assets/indices/',
-    '- DDSP-SVC：.pt + .yaml（建议 zip）；手动放置 <环境根>/ddsp/voices/<id>/model.pt + config.yaml',
-    '- so-vits-svc：手动放置 <环境根>/sovits/logs/44k/G_*.pth + config.json',
-    '',
-    '四、注意',
-    '- 语音模块（GPT-SoVITS）的 SoVITS / GPT 权重是 TTS 模型，不能直接当翻唱音色。',
-    '- 合规红线：不得使用未经授权的声音（明星、他人、未授权角色等）；因滥用产生的责任由使用者自负。',
-  ].join('\n');
 
-  function engineIsSvc() {
-    const sel = $('cfg-engine');
-    return Boolean(sel && sel.value === 'svc');
-  }
   function engineIsCloud() {
     const sel = $('cfg-engine');
     return Boolean(sel && sel.value === 'cloud');
   }
   function engineModeKey() {
-    if (engineIsCloud()) return 'cloud';
-    if (engineIsSvc()) {
-      const b = $('cfg-svcBackend');
-      return b && b.value === 'sovits' ? 'sovits' : 'ddsp';
-    }
-    const b = $('cfg-rvcBackend');
-    return b && b.value === 'rvc-webui' ? 'rvc-webui' : 'applio';
+    return engineIsCloud() ? 'cloud' : 'applio';
   }
   /** S22：切换引擎/后端后标记「未保存」：显示提示、旧就绪灯变淡，保存后由 loadStatus 刷新为新引擎状态。 */
   function setEngineDirty(flag) {
@@ -754,19 +629,12 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   }
   function syncEngineUi() {
     const cloud = engineIsCloud();
-    const svc = engineIsSvc();
     const modeKey = engineModeKey();
     const cardRvc = $('engineCardRvc');
-    const cardSvc = $('engineCardSvc');
-    if (cardRvc) { cardRvc.hidden = cloud; cardRvc.classList.toggle('on', !cloud && !svc); }
-    if (cardSvc) { cardSvc.hidden = cloud; cardSvc.classList.toggle('on', !cloud && svc); }
+    if (cardRvc) cardRvc.hidden = cloud;
     for (const id of ['row-rvcBackend', 'row-rvcVoice']) {
       const el = $(id);
-      if (el) el.hidden = cloud || svc;
-    }
-    for (const id of ['row-svcBackend', 'row-svcVoice']) {
-      const el = $(id);
-      if (el) el.hidden = cloud || !svc;
+      if (el) el.hidden = cloud;
     }
     const cloudFields = $('cloudFields');
     if (cloudFields) cloudFields.hidden = !cloud;
@@ -781,18 +649,15 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
           ? '云端引擎（自定义 HTTP 接口）· 仅换声（convert）：本地分离人声后上传云端换声，仅换声需本地人声分离（本地 Python）；音频会发往你填的接口' + addrNote
           : '云端引擎（自定义 HTTP 接口）· 整首翻唱（cover，推荐）：整首翻唱免本地 Python，只需 FFmpeg；仅换声需本地人声分离；音频会发往你填的接口' + addrNote;
       } else {
-        desc.textContent = svc ? ENGINE_DESC.svc : ENGINE_DESC.rvc;
+        desc.textContent = ENGINE_DESC.rvc;
       }
     }
     const envHint = $('envRootHint');
     if (envHint && cloud) envHint.textContent = '云端模式不需要本地环境（仅换声模式需要本地人声分离）';
     const btn = $('btn-install');
-    if (btn) {
-      btn.hidden = cloud;
-      btn.textContent = svc ? '准备 SVC 环境' : '一键安装';
-    }
+    if (btn) { btn.hidden = cloud; btn.textContent = '一键安装'; }
     const stepsEl = $('installSteps');
-    if (stepsEl) stepsEl.hidden = cloud || svc || modeKey !== 'applio';
+    if (stepsEl) stepsEl.hidden = cloud || modeKey !== 'applio';
     const localFiles = $('localFiles');
     if (localFiles) localFiles.hidden = cloud;
     const preset = $('engine-preset');
@@ -808,27 +673,10 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     syncTrainUi();
   }
   function trainEngineOk() {
-    return !engineIsCloud() && !engineIsSvc() && engineModeKey() === 'applio';
+    return !engineIsCloud() && engineModeKey() === 'applio';
   }
   function syncTrainUi() {
-    const cloud = engineIsCloud();
     const ok = trainEngineOk();
-    const hint = $('trainEngineHint');
-    if (hint) {
-      hint.textContent = cloud
-        ? '云端引擎请到对应平台/自带界面训练；训练后按平台说明使用。'
-        : ok
-          ? '面板快捷打开界面只支持 RVC · Applio；点「打开 Applio 界面」在本机启动，首次会补装 gradio。'
-          : '面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。';
-    }
-    const trainHint = $('trainHint');
-    if (trainHint) {
-      trainHint.textContent = cloud
-        ? '云端引擎请到对应平台/自带界面训练；训练后按平台说明使用（把模型/音色名填到「云端接口」）。'
-        : ok
-          ? 'Applio / RVC-WebUI / DDSP-SVC / so-vits-svc 都自带训练页；当前引擎 RVC · Applio：点下面按钮在本机启动 Applio 界面（首次会补装界面依赖 gradio），在它的 Train 页训练。'
-          : '当前引擎不是 RVC · Applio：RVC-WebUI 用自带训练页；DDSP-SVC 用自带 webui.py/脚本，.pt + .yaml 打 zip 导入；so-vits-svc 已归档，用自带脚本后放 sovits/logs/44k/。';
-    }
     const openBtn = $('btn-open-ui');
     if (openBtn) openBtn.disabled = uiBusy || !ok;
     const copyBtn = $('btn-copy-ui');
@@ -894,9 +742,9 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     if (hint) hint.textContent = rows.length ? '选一个宿主认的目标，或手填 chatId' : '宿主未提供可选目标，可手填 group:群号 或 openid';
   }
   function renderEngine(st) {
-    const svc = engineIsSvc();
     const cloud = engineIsCloud();
-    const head = [st.engine || '—', st.message || ''].filter(Boolean);
+    const engLabel = st.engine === 'applio' ? 'Applio' : st.engine === 'cloud' ? '云端' : (st.engine || '—');
+    const head = [engLabel, st.message || ''].filter(Boolean);
     message('engineMsg', head.join(' · '), st.ready ? 'success' : '');
     const pill = $('headStatus');
     if (pill) {
@@ -939,8 +787,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       if (!Object.keys(parts).length) hint.textContent = '当前环境没有回报就绪明细。';
       else if (st.ready) hint.textContent = '全部就绪项已亮起，可以试唱。';
       else if (cloud) hint.textContent = '有就绪项缺失：请在「云端接口」填好地址并保存（仅换声模式还需本地 Python 与人声分离）。';
-      else if (svc) hint.textContent = '按当前 SVC 后端手动部署后点『检查环境』；DDSP-SVC 可点『准备 SVC 环境』下载预训练。';
-      else hint.textContent = '有就绪项缺失，请先点「一键安装」或按引擎文档手动部署。';
+      else hint.textContent = '有就绪项缺失，请先点「一键安装」。';
     }
     const ff = $('ffmpegHint');
     if (ff) {
@@ -964,11 +811,8 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     if (currentVoice && list.some((v) => v.id === currentVoice)) sel.value = currentVoice;
     if (sel.value) currentVoice = sel.value;
   }
-  function voiceGroupOf(v) {
-    if (v.engine === 'rvc') return 'rvc';
-    const b = String(v.backend || '');
-    if (b === 'sovits' || /sovits/i.test(b)) return 'sovits';
-    return 'ddsp';
+  function voiceGroupOf() {
+    return 'rvc';
   }
   function renderVoices(list) {
     const groups = $('voiceGroups');
@@ -980,7 +824,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       if (!byGroup.has(key)) byGroup.set(key, []);
       byGroup.get(key).push(v);
     }
-    for (const key of ['rvc', 'ddsp', 'sovits']) {
+    for (const key of ['rvc']) {
       const items = byGroup.get(key);
       if (!items || !items.length) continue;
       const h = document.createElement('h3');
@@ -1291,9 +1135,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   }
   // S20 链接实测：Python 3.12 国内首选 https://registry.npmmirror.com/-/binary/python-build-standalone/（一键安装自动走 uv + npmmirror）
   async function doInstall(step) {
-    const svc = engineIsSvc();
     const stepKey = typeof step === 'string' ? step : '';
-    if (svc && stepKey) return;
     const local = { applio: ($('local-applio').value || '').trim(), prereqs: ($('local-prereqs').value || '').trim(), separator: ($('local-separator').value || '').trim() };
     const stepMeta = STEP_META.find((m) => m.key === stepKey);
     const stepLabel = stepMeta ? stepMeta.label : stepKey;
@@ -1624,7 +1466,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     }, 1500);
   }
   function doOpenUi() {
-    if (!trainEngineOk()) { message('uiMsg', '面板快捷打开界面只支持 RVC · Applio；其它后端请用其自带界面/脚本训练后导入。', 'error'); return; }
+    if (!trainEngineOk()) { message('uiMsg', '只有 Applio 本地引擎支持打开界面；云端引擎请到对应平台训练。', 'error'); return; }
     if (uiBusy) return;
     // S26：宿主 webview/沙箱 iframe 里 window.open 可能被拦截（返回 null）→ 改由扩展进程用系统默认浏览器打开
     const win = window.open('', '_blank');
@@ -1698,26 +1540,17 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       if (act === 'resend') return void doResend();
     });
   }
-  for (const el of document.querySelectorAll('[data-role="panel-tab"]')) {
-    el.addEventListener('click', () => showTab(el.getAttribute('data-tab')));
-  }
   $('cfg-engine').addEventListener('change', () => { cfgDirty = true; syncEngineUi(); setEngineDirty(true); });
   const rvcBackendSel = $('cfg-rvcBackend');
   if (rvcBackendSel) rvcBackendSel.addEventListener('change', () => { cfgDirty = true; syncEngineUi(); setEngineDirty(true); });
-  const svcBackendSel = $('cfg-svcBackend');
-  if (svcBackendSel) svcBackendSel.addEventListener('change', () => { cfgDirty = true; syncEngineUi(); setEngineDirty(true); });
   $('engine-preset').addEventListener('change', () => {
     const v = $('engine-preset').value;
     if (!v) return;
     const engineSel = $('cfg-engine');
     const rvcSel = $('cfg-rvcBackend');
-    const svcSel = $('cfg-svcBackend');
-    if (v === 'applio' || v === 'rvc-webui') {
+    if (v === 'applio') {
       if (engineSel) engineSel.value = 'rvc';
-      if (rvcSel) rvcSel.value = v === 'rvc-webui' ? 'rvc-webui' : 'applio';
-    } else if (v === 'ddsp' || v === 'sovits') {
-      if (engineSel) engineSel.value = 'svc';
-      if (svcSel) svcSel.value = v === 'sovits' ? 'sovits' : 'ddsp';
+      if (rvcSel) rvcSel.value = 'applio';
     } else if (v === 'cloud') {
       if (engineSel) engineSel.value = 'cloud';
     }
@@ -1728,16 +1561,6 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   const cloudModeSel = $('cfg-cloudMode');
   if (cloudModeSel) cloudModeSel.addEventListener('change', () => { cfgDirty = true; syncEngineUi(); setEngineDirty(true); });
   $('btn-cloud-test').addEventListener('click', () => { void doCloudTest(); });
-  $('btn-copy-sources').addEventListener('click', () => {
-    const failCopy = () => message('voicesMsg', '复制失败：请手动选中页面里的链接复制。', 'error');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      void navigator.clipboard.writeText(SOURCES_TEXT)
-        .then(() => message('voicesMsg', '来源清单已复制到剪贴板。', 'success'))
-        .catch(failCopy);
-    } else {
-      failCopy();
-    }
-  });
   $('btn-save').addEventListener('click', () => void saveConfig());
   $('btn-reload-config').addEventListener('click', () => void loadConfig());
   $('btn-refresh-status').addEventListener('click', () => void loadStatus());
@@ -1858,6 +1681,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     await Promise.all([loadStatus(), loadConfig()]);
     syncEngineUi();
     void doJob(true);
+    void doDiscovered();
     void pollTrain(true);
     void pollInstall(true);
     // S19：页面重开自动接上 Applio 界面启动状态（running 续轮询 / ready 恢复复制按钮 / error 显示日志尾）

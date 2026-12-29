@@ -581,3 +581,12 @@ createQueue(opts) -> {
 - `server.mjs`：`song_cover` 与 `voice_convert` 的 `engine` enum 改为 `['rvc', 'cloud']`。
 - `plugin.json`：`description` / `tags` 去掉 SVC/RVC 字样；`engine.options` 改为 `["rvc","cloud"]`；`rvcBackend.options` 改为 `["applio"]`；23 键与 9 actions 保留。
 - 测试：`engines.mjs` 只测 Applio（T9 断言引擎目录只剩 `applio.mjs` / `cloud.mjs`）；`contract.mjs` T5 引擎表只留 applio；`cloud.mjs` T1 断言 engine options `['rvc','cloud']` / rvcBackend `['applio']`、T8 断言 bootstrap 无 `train`；`align.mjs` T2 改测 `engine=rvc`；`model-guide.mjs` T5–T7 改为只测 Applio；`ui-s13.mjs` 非 applio 拒绝改用云端引擎。
+
+## S31 追加（2026-12-29）
+
+- `page.html` 单页化：删除 `<nav class="tabs">` 与 `data-panel` 分区隐藏，5 张 `<section class="card">` 顺序展示（`#engineTitle` 翻唱 / `#voicesTitle` 音色 / `#soundTitle` 声音 / `#sourceTitle` 网易云 / `#testTitle` 试唱）；`showTab()` 保留为空实现（兼容既有调用）。
+- 删除 `#trainCard`、`#manualGuide`、`#btn-copy-sources`、`SOURCES_TEXT`、`SOURCES_TEXT` 复制绑定；训练入口移到 `#applioUiBox`（`<details>` 折叠在翻唱卡内，含 `#btn-open-ui` / `#btn-copy-ui` / `#btn-stop-ui` / `#uiMsg` / `#uiLogTail`）。
+- 删除 SVC/WebUI/DDSP/so-vits 相关页面内容：`cfg-engine` 选项只留 `rvc`（Applio 本地）/`cloud`（云端）；`row-svcBackend`、`engineCardSvc`、`row-svcVoice` 删除；`engine-preset` 选项只留 `applio` / `cloud`；`cfg-rvcBackend` 只留 `applio`；`voice-file` accept 改为 `.pth,.index,.zip`；`VOICE_IMPORT` 只留 `applio` / `cloud`；`ENGINE_DESC` 只留 `rvc` / `cloud`；`VOICE_GROUPS`/`voiceGroupOf`/`renderVoices` 只保留 `rvc` 组。
+- JS：删除 `engineIsSvc()`、`trainHint`/`trainEngineHint` 引用、`panel-tab` 绑定、`cfg-svcBackend` 监听；`engineModeKey()` 仅返回 `cloud` 或 `applio`；`syncEngineUi()`/`trainEngineOk()`/`syncTrainUi()` 按单页精简；`doOpenUi` 非 Applio 文案改为「只有 Applio 本地引擎支持打开界面；云端引擎请到对应平台训练。」；`boot()` 直接调 `void doDiscovered();`。
+- `modelGuide` 精简为 Applio 版（训练走 Applio 界面 + S29 自动发现、Hugging Face RVC 搜索 + GitHub Applio 仓库、`<环境根>/models/`、合规红线）。
+- 测试更新：`panel` T1/T6、`ui-s10` T2–T4、`ui-s13` T8、`ui-s17` T3、`ui-s20` T9、`ui-s22` T9、`ui-s29` T4、`model-guide` T1–T4、`install-log` T9、`cloud` T10、`applio-ui` T9 改为单页精简断言。

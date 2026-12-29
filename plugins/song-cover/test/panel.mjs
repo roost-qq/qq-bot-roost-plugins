@@ -71,12 +71,12 @@ const attr = (tag, name) => {
 /* ------------------------------------------------------------------ */
 /* T1 五块结构                                                         */
 /* ------------------------------------------------------------------ */
-test('T1 page.html 含五块结构标识（引擎/音色/声音/音源/试唱任务），不是占位页', () => {
+test('T1 page.html 含五张卡片（翻唱/音色/声音/网易云/试唱），不是占位页（S31 单页）', () => {
   const html = page();
-  const panels = [...html.matchAll(/\bdata-panel\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
-  for (const key of ['engine', 'voices', 'sound', 'source', 'test']) {
-    assert.ok(panels.includes(key), `缺少 data-panel="${key}" 块（当前：${panels.join(',') || '无'}）`);
+  for (const id of ['engineTitle', 'voicesTitle', 'soundTitle', 'sourceTitle', 'testTitle']) {
+    assert.ok(html.includes(`id="${id}"`), `缺少卡片标题 #${id}`);
   }
+  assert.ok(!/\bdata-panel\s*=/.test(html), 'S31 单页不应再有 data-panel 切换块');
   assert.ok(!/骨架已就绪|后续任务填充|只作占位说明|不提供任何控件/.test(html), '仍是 S02 占位文案，未换成真面板');
   assert.ok(html.length > 4000, `page.html 只有 ${html.length} 字节，疑似仍是占位页`);
 });
@@ -172,10 +172,11 @@ test('T6 每个可见交互控件都有 id 且绑定 data-cfg/data-act/data-role
   for (const role of roles) {
     assert.match(js, new RegExp(`['"]${role}['"]`), `data-role="${role}" 在脚本里没有任何处理`);
   }
-  // 五块都要有可操作控件，不能某块只有标题
-  for (const key of ['engine', 'voices', 'sound', 'source', 'test']) {
-    const seg = html.split(`data-panel="${key}"`)[1]?.split('</section>')[0] || '';
-    assert.ok(INTERACTIVE_RE.test(seg), `data-panel="${key}" 块内没有可操作控件`);
+  // 每张卡片都要有可操作控件，不能只有标题（S31 单页）
+  const cards = html.split('<section class="card"').slice(1).map((x) => x.split('</section>')[0]);
+  assert.ok(cards.length >= 5, `应有 ≥5 张卡片，实得 ${cards.length}`);
+  for (const seg of cards) {
+    assert.ok(INTERACTIVE_RE.test(seg), '有卡片内没有可操作控件');
     INTERACTIVE_RE.lastIndex = 0;
   }
 });
