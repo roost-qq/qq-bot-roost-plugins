@@ -323,3 +323,11 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - **现象**：S27 后窗口能弹出来，但里面一片空白。原因：Node 直接 `spawn(python.exe, …, { stdio: 'ignore' })` 时，libuv 会把子进程的 stdio 绑到 `NUL`（`GetConsoleWindow` 有窗口但 stdout 是 NUL/管道，`GetConsoleMode=0`），Applio 的 `TerminalCapture` 只能退回到写 NUL/管道，日志全丢。
 - **修复**：win32 下 `defaultSpawnDetached` 改为 `cmd.exe /d /c start "" /wait <python.exe> <args...>`（仍 `detached:true`、`windowsHide:false`、`stdio:'ignore'`）。`start` 会给 python 建一个真正的控制台（实测 `GetConsoleMode(stdout)=1`、`isatty=True`、窗口可见），Applio 的 `TerminalCapture` 走 `WriteConsoleW` 回显，`hsvc.cli train` 等子进程输出同样显示在窗口里；`/wait` 让 cmd 等 python 退出才退出，`child.pid`（cmd）仍可用于判活与 `taskkill /T` 杀进程树。
 - **测试**：`test/ui-s27.mjs` T1/T3 与 `test/applio-ui.mjs` T4 追加 cmd start 断言（T3 真机冒烟改为校验 `cm=1` 真实控制台句柄）。
+
+## 音色页修复与 Applio 训练产物自动发现（S29）
+
+- **修复**：`page.html` 的 `action()` 原来用 `plain(out.data)` 校验返回，而 `plain` 排除数组；`voices {op:'list'}` 与 `search` 返回数组 → 导入音色后刷新列表/搜索报「动作返回的数据格式异常，请检查扩展版本」。改为同时放行 plain 对象与数组（仍拒绝 null/原始值）。
+- **自动发现**：`lib/engines/rvc-applio.mjs` 新增 `discoverVoices(root)`：扫描 `<envRoot>/Applio/logs/<模型名>/<模型名>.pth`（主模型 >1MB，天然排除 `*_d.pth` 判别器与 `*_<N>e_<M>s.pth` 中间权重），返回 `{ id, engine, backend, pth, index, hasIndex, imported, size, mtime }`；`imported` 按 `<envRoot>/models/<模型名>.pth` 是否存在判断。
+- **动作**：`voices` 动作新增 `op:'discover'`（当前引擎为 rvc-applio 时返回发现列表，否则 `[]`）与 `op:'import-discovered'`（`ids: [...]`，把主 pth 与可选 index 原子复制到 `<envRoot>/models/`；已存在跳过并提示；不存在的 id / 非 rvc-applio 引擎抛中文错误）。
+- **页面**：音色页新增「Applio 训练产物（N）」折叠区块（`#discoveredBox` / `#discoveredList` / `#btn-import-all-discovered`）：进入音色页与刷新列表时拉取发现列表，逐条「导入」或「全部导入」，已导入项标「已导入」，含索引标「含索引」。
+- **测试**：新增 `test/ui-s29.mjs`（T1–T6 离线 mock）。

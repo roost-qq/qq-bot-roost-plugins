@@ -14,7 +14,7 @@
  * S02 阶段「空环境九动作 ok:false」的既有断言不回归。
  */
 import { join, basename, isAbsolute } from 'node:path';
-import { existsSync, readFileSync, statSync, appendFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, appendFileSync, copyFileSync, renameSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { atomicJson, ensureDir } from './lib/store.mjs';
 import { createLogWriter, readLogDelta } from './lib/install-log.mjs';
@@ -27,7 +27,7 @@ import { fetchTargets } from './lib/hoststate.mjs';
 import { createTrainer } from './lib/train.mjs';
 import applio, {
   INSTALL_STEP_KEYS, INSTALL_STEPS, openApplioUi, ensureUiPrereqs,
-  applioVersion, fetchLatestApplioCommit, updateApplio, openInBrowser,
+  applioVersion, fetchLatestApplioCommit, updateApplio, openInBrowser, discoverVoices,
 } from './lib/engines/rvc-applio.mjs';
 import webui from './lib/engines/rvc-webui.mjs';
 import ddsp from './lib/engines/svc-ddsp.mjs';
@@ -42,6 +42,18 @@ const wrap = (fn) => async (payload = {}, invocation = null) => {
   }
 };
 const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+
+/** S29：复制文件到目标路径（先写临时文件再 rename，避免中断留下半个模型）。 */
+function copyAtomic(src, dest) {
+  const tmp = `${dest}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  try {
+    copyFileSync(src, tmp);
+    renameSync(tmp, dest);
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch { /* 尽力 */ }
+    throw e;
+  }
+}
 
 export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT, log = () => {}, deps = {} } = {}) {
   // S14：cloudApiKey 是 secret 字段（lib/config.mjs 只合入 neteaseCookie，不在本次白名单内），
@@ -667,6 +679,43 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         const r = await trainer.cancel();
         must(r && r.ok !== false, (r && r.message) || '当前没有进行中的训练');
         return r;
+      }
+      if (op === 'discover') {
+        // S29：列出 Applio 自带界面训练完成的模型（logs/<模型名>/<模型名>.pth），面板音色页据此显示「一键导入」。
+        const c = getConfig();
+        if (engineOf(c).id !== 'rvc-applio') return [];
+        return discoverVoices(envRootOf(c));
+      }
+      if (op === 'import-discovered') {
+        // S29：把发现的 Applio 训练产物（主 .pth + 可选 .index）复制到音色库 <envRoot>/models/。
+        const ids = Array.isArray(payload && payload.ids)
+          ? payload.ids.map((x) => String(x || '').trim()).filter(Boolean)
+          : [];
+        must(ids.length, '先选要导入的 Applio 训练产物');
+        const c = getConfig();
+        must(engineOf(c).id === 'rvc-applio', '只有当前引擎是 RVC · Applio 时才能导入 Applio 训练产物');
+        const root = envRootOf(c);
+        const found = discoverVoices(root);
+        const targetDir = join(root, 'models');
+        ensureDir(targetDir);
+        const added = [];
+        const skipped = [];
+        for (const id of ids) {
+          const hit = found.find((v) => v.id === id);
+          must(hit, `没有找到 Applio 训练产物：${id}`);
+          const dstPth = join(targetDir, `${id}.pth`);
+          if (existsSync(dstPth)) { skipped.push(id); continue; }
+          copyAtomic(hit.pth, dstPth);
+          if (hit.hasIndex && hit.index) copyAtomic(hit.index, join(targetDir, `${id}.index`));
+          added.push(id);
+        }
+        return {
+          ok: true,
+          added,
+          message: added.length
+            ? `已导入 ${added.length} 个音色：${added.join('、')}${skipped.length ? `（${skipped.length} 个已存在，已跳过）` : ''}`
+            : '这些音色已经在音色库里了',
+        };
       }
       if (op === 'import') {
         // S13：支持本机模型文件绝对路径（不经过 base64，直接读盘导入）

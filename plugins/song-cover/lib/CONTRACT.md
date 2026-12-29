@@ -563,3 +563,11 @@ createQueue(opts) -> {
 
 - `lib/engines/rvc-applio.mjs` `defaultSpawnDetached`：win32 改为 `spawn('cmd.exe', ['/d','/c','start','','/wait', realCmd, ...args], { cwd, env, detached:true, windowsHide:false, stdio:'ignore' })`（非 win32 仍直接 spawn）；`child.pid` 为 cmd 的 pid（`/wait` 期间一直存活，退出事件 = python 退出）。原因：直接 spawn python.exe 时 `stdio:'ignore'` 把子进程 stdio 绑到 NUL → 控制台窗口空白（`GetConsoleMode(stdout)=0`）；经 `start` 创建真实控制台后 `GetConsoleMode(stdout)=1`，TerminalCapture 的 `WriteConsoleW` 回显与训练子进程输出可见。
 - 测试：`test/ui-s27.mjs` T1/T3、`test/applio-ui.mjs` T4 追加 cmd start 断言；其余既有测试零修改。
+
+## S29 追加（2026-12-29）
+
+- `page.html`：`action()` 校验改为 `if (!plain(out.data) && !Array.isArray(out.data)) throw ...`（允许动作返回数组，`voices {op:'list'}` / `search` 不再误报「动作返回的数据格式异常」）。
+- `lib/engines/rvc-applio.mjs` 新增命名导出 `discoverVoices(root)`：读 `<root>/Applio/logs/*` 下 `<目录名>.pth`（>1MB 且为文件），返回数组按 id 排序，元素 `{ id, engine:'rvc', backend:'rvc-applio', pth, index, hasIndex, imported, size, mtime }`；`imported` = `<root>/models/<id>.pth` 存在；`logs` 不存在返回 `[]`。
+- `actions-v5.mjs` `voices` 动作新增分支（`wrap` 内）：`op:'discover'` → 非 rvc-applio 引擎返回 `[]`，否则 `discoverVoices(envRootOf(c))`（数组）；`op:'import-discovered'`（`{ ids: string[] }`）→ 校验 ids 非空、当前引擎 rvc-applio、id 必须在发现列表中；目标 `<envRoot>/models/<id>.pth`（+ 可选 `<id>.index`）用 `copyAtomic`（临时文件 + rename）复制；已存在跳过；返回 `{ ok:true, added:[id], message }`。新增顶层 `copyAtomic(src, dest)`。
+- `page.html` 音色页：新增 `<details id="discoveredBox" hidden><summary>Applio 训练产物（<span id="discoveredCount">0</span>）</summary>…<ul id="discoveredList"></ul><button id="btn-import-all-discovered" data-role="import-all-discovered">全部导入</button></details>`；JS 新增 `discoveredRows`、`renderDiscovered(list)`、`doDiscovered()`、`importDiscovered(ids)`；`showTab` 进入 `voices` 与 `doVoices()` 成功后调 `doDiscovered()`；`#btn-import-all-discovered` 导入所有未导入项。
+- 测试：新增 `test/ui-s29.mjs`（T1–T6 离线 mock）。

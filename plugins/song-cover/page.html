@@ -340,6 +340,14 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <select id="voice-pick" data-role="voice-pick" aria-label="要操作的音色"></select>
 <button id="btn-delete-voice" type="button" data-role="delete-voice">删除选中音色</button>
 </div>
+<details id="discoveredBox" hidden>
+<summary>Applio 训练产物（<span id="discoveredCount">0</span>）</summary>
+<div class="guide-body">
+<p class="hint">在 Applio 自带界面训练完成的模型会出现在这里，点「导入」加入音色库（只复制到 <code>&lt;环境根&gt;/models/</code>，不改原文件）。</p>
+<ul id="discoveredList"></ul>
+<div class="row" style="margin-top:8px"><button id="btn-import-all-discovered" type="button" data-role="import-all-discovered">全部导入</button></div>
+</div>
+</details>
 <div id="voiceGroups"></div>
 <p id="voicesMsg" class="message" role="status" aria-live="polite">尚未读取音色。</p>
 </section>
@@ -450,7 +458,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie', 'cloudApiKey'];
-  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual', 'applio-update', 'ui-stop'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual', 'applio-update', 'ui-stop', 'import-all-discovered'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
   const ENABLED_KEY = 'enabled';
 
@@ -464,6 +472,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   let trainTimer = null;
   let jobTimer = null;
   let searchRows = [];
+  let discoveredRows = [];
   let lastError = '';
   let lastInstallStatus = 'idle';
   let lastPlan = null;
@@ -524,7 +533,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   }
   async function action(name, payload = {}, signal) {
     const out = await api('extensions.ui.action', { id: ID, action: name, payload }, signal);
-    if (!plain(out.data)) throw new Error('动作返回的数据格式异常，请检查扩展版本。');
+    if (!plain(out.data) && !Array.isArray(out.data)) throw new Error('动作返回的数据格式异常，请检查扩展版本。');
     return out.data;
   }
   function fail(id, error) {
@@ -659,6 +668,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     for (const sec of document.querySelectorAll('section[data-panel]')) {
       sec.hidden = sec.getAttribute('data-panel') !== want;
     }
+    if (want === 'voices') void doDiscovered();
   }
   const LAMP_LABELS = { cloud: '云端接口', python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
   const PART_HINTS = { cloud: '在「云端接口」填好地址并保存', python: 'Python 运行环境', ffmpeg: '音频截取、混音与探测', separator: '人声分离工具', separatorModel: '人声分离模型权重', model: '引擎权重', voice: '已导入音色', engine: '引擎后端', applio: 'Applio 源码', rmvpe: '音高提取模型', contentvec: 'ContentVec 特征', main: '主程序入口', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
@@ -1377,6 +1387,53 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     try {
       const list = await action('voices', { op: 'list' });
       renderVoices(Array.isArray(list) ? list : []);
+      void doDiscovered();
+    } catch (error) { fail('voicesMsg', error); }
+  }
+  /* ---------- S29：Applio 训练产物自动发现 + 一键导入 ---------- */
+  function renderDiscovered(list) {
+    const box = $('discoveredBox');
+    const ul = $('discoveredList');
+    if (!box || !ul) return;
+    const rows = Array.isArray(list) ? list : [];
+    discoveredRows = rows;
+    ul.replaceChildren();
+    const pending = rows.filter((v) => !v.imported);
+    const countEl = $('discoveredCount');
+    if (countEl) countEl.textContent = String(rows.length);
+    const allBtn = $('btn-import-all-discovered');
+    if (allBtn) allBtn.disabled = pending.length === 0;
+    box.hidden = rows.length === 0;
+    for (const v of rows) {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.textContent = String(v.id || '') + (v.hasIndex ? ' · 含索引' : '') + (v.imported ? ' · 已导入' : '');
+      li.appendChild(span);
+      if (!v.imported) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '导入';
+        btn.addEventListener('click', () => { void importDiscovered([v.id]); });
+        li.appendChild(document.createTextNode(' '));
+        li.appendChild(btn);
+      }
+      ul.appendChild(li);
+    }
+  }
+  async function doDiscovered() {
+    try {
+      const list = await action('voices', { op: 'discover' });
+      renderDiscovered(Array.isArray(list) ? list : []);
+    } catch { /* 发现列表失败不打断音色页 */ }
+  }
+  async function importDiscovered(ids) {
+    const pick = Array.isArray(ids) ? ids.filter(Boolean) : [];
+    if (!pick.length) return;
+    message('voicesMsg', '正在导入 Applio 训练产物…');
+    try {
+      const r = await action('voices', { op: 'import-discovered', ids: pick });
+      message('voicesMsg', (r && r.message) || '已导入', 'success');
+      await doVoices();
     } catch (error) { fail('voicesMsg', error); }
   }
   // S20/S22 Cookie 教程：浏览器打开 https://music.163.com 登录 → F12 → 见下方指南（Application/Network 两种取法）
@@ -1731,6 +1788,12 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       } else {
         bad();
       }
+    });
+  }
+  for (const el of document.querySelectorAll('[data-role="import-all-discovered"]')) {
+    el.addEventListener('click', () => {
+      const ids = discoveredRows.filter((v) => !v.imported).map((v) => v.id);
+      void importDiscovered(ids);
     });
   }
   $('btn-import-voice').addEventListener('click', () => {

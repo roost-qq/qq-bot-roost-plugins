@@ -44,10 +44,9 @@ export const CN_PYPI = 'https://mirrors.aliyun.com/pypi/simple';
 export const CN_TORCH = 'https://mirrors.aliyun.com/pytorch-wheels/cu128/';
 export const CN_PYTHON = 'https://registry.npmmirror.com/-/binary/python-build-standalone';
 
-// S25：预检清单与布局映射抽到 ../applio-prereqs.mjs（纯函数，便于单测与复用）；此处原样再导出，既有导入路径不变
-export {
-  PREREQS, HSVC_PREREQS, sourceUrls, prereqLayout, mapPrereqRel, prereqUrls, prereqRows, missingPrereqs,
-} from '../applio-prereqs.mjs';
+// S25/S29：预检清单与布局映射、Applio 训练产物发现抽到独立模块（纯函数，便于单测与复用）；此处再导出，既有导入路径不变
+export { PREREQS, HSVC_PREREQS, sourceUrls, prereqLayout, mapPrereqRel, prereqUrls, prereqRows, missingPrereqs } from '../applio-prereqs.mjs';
+export { discoverVoices } from '../applio-discovered.mjs';
 
 function forwardRawLine(opts, line) {
   try { opts.onLog?.(String(line)); } catch { /* 忽略 */ }
