@@ -31,7 +31,9 @@ export function createQueue({
   function snapshot() {
     return {
       current: current ? { ...current } : null,
-      queue: pending.map((j) => ({ query: j.title || j.query || '', chatId: j.chatId || '' })),
+      queue: pending.map((j, i) => ({
+        taskId: j.taskId || '', query: j.title || j.query || '', chatId: j.chatId || '', pos: i + 1,
+      })),
       length: pending.length,
     };
   }
@@ -70,12 +72,14 @@ export function createQueue({
           chatId: job.chatId || '',
           stage: '排队',
           startedAt: Date.now(),
+          stageStartedAt: Date.now(),
         };
         persist();
         const ctx = {
           setStage(stage) {
             if (current && current.taskId === job.taskId) {
               current.stage = String(stage);
+              current.stageStartedAt = Date.now();
               persist();
             }
           },

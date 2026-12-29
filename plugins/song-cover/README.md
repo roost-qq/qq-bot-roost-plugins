@@ -377,3 +377,10 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - **查档位**：`lib/sender-role.mjs` 新增 `resolveSender({ apiUrl, token, msg, fetchImpl })`：`POST ${base}/roost.call` → `{ method: 'roles.resolve', params: { userId, kind, chatId, groupId, guildId, channelId } }`（复用已有 `message:write` scope，无需扩权限）；`actions-v5` 的 `runSingCommand` 在参数解析与目标校验之后调用 `gateSing`（`lib/sing-perm.mjs`），拒绝时不入队。
 - **声音页文案/控件对齐 aurabot**（`page.html`「声音」标签页）：开关行（开放点歌 / 自动定变调 / 限制点歌权限）+ 音色下拉（`cfg-rvcVoice`，选项来自音色库并带 `HSVC / RVC` 标签，空列表显示「还没有模型」）+ 她的声线 + 滑杆与读数（默认变调 ±N 半音、语音条最长 N 秒、人声音量/伴奏音量百分比）+「截哪一段」选项改为「副歌附近 / 从头开始」并补说明；`readCfgValue` 把 `range` 读成数字，`writeCfgValue` 给动态下拉补临时项，`syncRangeOutputs` 在读取配置与拖动时刷新读数；「超时分钟」「保留工作目录」移入「高级」。
 - 测试：新增 `test/ui-s34.mjs`（T1–T6）；`commands.mjs` T1/T4 增补权限矩阵；`applio-ui` / `cloud` / `feedback` / `model-guide` / `ui-s10` / `ui-s13` / `ui-s19` / `ui-s20` 的 config 键断言更新为 24 键（含 `ownerOnly`）。
+
+## AI 翻唱：进度与按次参数（S35）
+
+- **进度**：新增 `lib/progress.mjs`（`stageProgress` 阶段权重表、`progressOf`、`queueWithPos`）；`lib/queue.mjs` 的 `current` 记 `stageStartedAt`（`setStage` 时刷新），排队项带 `taskId` 与 `pos`；`pipeline.status()` 的 `current` 带 `progress`（0–100 阶段估算）/`elapsedMs`/`stageElapsedMs`/`queuePos`，并在本进程无任务时回退读 `<dataDir>/jobs/state.json`（`/sing` 在 inprocess 进程跑时 MCP 的 `song_status` 也能看到同一任务与进度）；`history` 行带 `voice`/`pitch`/`cached`（失败行也带尝试的音色/音高与 `cached:false`）。
+- **按次参数**：MCP `song_cover` 新增 `selfVoice`（`female`/`male`）、`maxVoiceSec`（30–300 整数）、`clipStart`（`auto`/`head`）、`vocalVolume`（0.2–2）、`instVolume`（0.1–2）。只影响本次任务（`job.overrides` 叠到配置副本，不写全局配置）；非法值中文拒绝；参与截取（`validateSongClip` 上限取按次 `maxVoiceSec`）、定调（`selfVoice`）、混音（音量）与缓存键（前缀升 `v3`，音量进键）。
+- **等待**：MCP `song_status` 新增 `taskId`（返回 `task.state` = `queued`/`running`/`done`/`unknown`，附 `pos`/`current`/`result`）与 `waitSec`（0–60 秒：有 `taskId` 等到任务进历史，否则等到阶段变化或任务结束）；`song_cover` 新增 `waitSec`（入队后最多等这么多秒，返回 `done`/`result`）。
+- 测试：新增 `test/ui-s35.mjs`（T1–T7）。

@@ -227,8 +227,9 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
     status: wrap(async (payload) => {
       const st = pipeline.status();
       const disk = diskState();
-      const current = (disk && disk.current) || st.current || null;
-      const queue = (disk && disk.queue) || st.queue || [];
+      // S35：pipeline.status() 已带进度/耗时并会回退读落盘 state.json；这里只在它没有时再兜底
+      const current = st.current || (disk && disk.current) || null;
+      const queue = (st.queue && st.queue.length ? st.queue : (disk && disk.queue)) || [];
       const merged = { ...st, current, queue };
       // bootstrap 是面板进页预拉：即使没有任务也要把 ready/parts/voices/history 一次拉齐。
       if (payload && payload.bootstrap === true) {

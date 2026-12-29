@@ -19,11 +19,12 @@ import { StringDecoder } from 'node:string_decoder';
 import { MANIFEST, currentConfig, dataDir } from './lib/config.mjs';
 import { stopEngineOnExit, attachExitStop } from './lib/applio-proc.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
+import { statusTool, coverResult } from './lib/wait-status.mjs';
 
 export const TOOLS = [
   {
     name: 'song_cover',
-    description: '点歌翻唱：给定歌名（可带歌手），把歌换成指定音色唱好，做成语音条发回指定会话。立即返回任务 id，实际工作在扩展进程内队列异步跑。chatId 必填——翻唱做好后要发回这个会话，模型从当前会话取。',
+    description: '点歌翻唱：给定歌名（可带歌手），把歌换成指定音色唱好，做成语音条发回指定会话。立即返回任务 id，实际工作在扩展进程内队列异步跑；可用 song_status 看阶段/进度/耗时。chatId 必填——翻唱做好后要发回这个会话，模型从当前会话取。可选按次参数（selfVoice / maxVoiceSec / clipStart / vocalVolume / instVolume）只影响本次任务、不改面板配置；waitSec 可等待任务结束再返回。',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -37,14 +38,27 @@ export const TOOLS = [
         acapella: { type: 'boolean' },
         startSec: { type: 'integer', minimum: 0, maximum: 86400 },
         durationSec: { type: 'integer', minimum: 1 },
+        selfVoice: { type: 'string', enum: ['female', 'male'], description: '本次声线（自动定变调用；只影响本次）' },
+        maxVoiceSec: { type: 'integer', minimum: 30, maximum: 300, description: '本次语音条最长秒数（只影响本次）' },
+        clipStart: { type: 'string', enum: ['auto', 'head'], description: '本次截取位置：auto 副歌附近 / head 从头开始（只影响本次）' },
+        vocalVolume: { type: 'number', minimum: 0.2, maximum: 2, description: '本次人声音量（只影响本次）' },
+        instVolume: { type: 'number', minimum: 0.1, maximum: 2, description: '本次伴奏音量（只影响本次）' },
+        waitSec: { type: 'integer', minimum: 0, maximum: 60, description: '可选：入队后最多等这么多秒直到任务结束，返回 done/result' },
       },
       required: ['song', 'chatId'],
     },
   },
   {
     name: 'song_status',
-    description: '查看翻唱扩展是否就绪（Python / 引擎 / ffmpeg / 分离模型 / 音色数）、当前任务阶段、队列长度与最近历史摘要。不返回会话正文、Cookie 原文或本地绝对路径。',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    description: '查看翻唱扩展是否就绪（Python / 引擎 / ffmpeg / 分离模型 / 音色数）、当前任务阶段与估算进度（progress 0–100 / elapsedMs / stageElapsedMs / queuePos）、队列与最近历史（含失败阶段与原因、用到的 voice/pitch/cached）。可传 taskId 只看某任务（返回 task.state=queued/running/done/unknown），waitSec 可等待任务结束或阶段变化（最多 60 秒）。不返回会话正文、Cookie 原文或本地绝对路径。',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        taskId: { type: 'string', maxLength: 64, description: '只看某个任务：返回 task 状态（queued/running/done/unknown）' },
+        waitSec: { type: 'integer', minimum: 0, maximum: 60, description: '可选：最多等这么多秒，直到该任务结束或当前阶段变化' },
+      },
+    },
   },
   {
     name: 'voice_convert',
@@ -96,7 +110,7 @@ export function createHandler() {
     }
 
     try {
-      if (name === 'song_status') return result(resultOf(getPipeline().status()));
+      if (name === 'song_status') return result(resultOf(await statusTool(getPipeline(), params)));
 
       if (name === 'voice_convert') {
         const raw = params.arguments;
@@ -140,10 +154,16 @@ export function createHandler() {
           acapella: a.acapella,
           startSec: a.startSec,
           durationSec: a.durationSec,
+          selfVoice: a.selfVoice,
+          maxVoiceSec: a.maxVoiceSec,
+          clipStart: a.clipStart,
+          vocalVolume: a.vocalVolume,
+          instVolume: a.instVolume,
         },
         true,
       );
-      return result(resultOf(out, out?.ok !== true));
+      const full = await coverResult(getPipeline(), out, a);
+      return result(resultOf(full, full?.ok !== true));
     } catch (e) {
       return result(resultOf({ ok: false, message: String((e && e.message) || '翻唱工具执行失败') }, true));
     }

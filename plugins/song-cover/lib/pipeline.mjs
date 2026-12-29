@@ -23,6 +23,7 @@ import { basename, delimiter, dirname, join } from 'node:path';
 import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
 import { launcherDir } from './config.mjs';
 import { createQueue } from './queue.mjs';
+import { progressOf, queueWithPos } from './progress.mjs';
 import { createDelivery, normalizeTarget } from './delivery.mjs';
 import { rankCandidates } from './rank.mjs';
 import { checkRoot, listDrives, resolveFfmpeg, separatorOk, separatorModelOk } from './envcheck.mjs';
@@ -358,6 +359,42 @@ function voiceSummary(v) {
   return { id: v.id, engine: v.engine, backend: v.backend, architecture: v.architecture || '', hasIndex: Boolean(v.hasIndex) };
 }
 
+/** S35：按次参数覆盖的校验表（只影响本次任务，不写全局配置）。 */
+const OVERRIDE_SPECS = {
+  selfVoice: { test: (v) => v === 'female' || v === 'male', msg: '声线只能是 female（女声）或 male（男声）' },
+  maxVoiceSec: { test: (v) => Number.isInteger(v) && v >= 30 && v <= 300, msg: '语音条最长要在 30～300 秒之间（整数）' },
+  clipStart: { test: (v) => v === 'auto' || v === 'head', msg: '截取位置只能是 auto（副歌附近）或 head（从头开始）' },
+  vocalVolume: { test: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0.2 && v <= 2, msg: '人声音量要在 0.2～2 之间' },
+  instVolume: { test: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0.1 && v <= 2, msg: '伴奏音量要在 0.1～2 之间' },
+};
+
+/** 校验并收集按次覆盖参数；未传的键不进结果，非法值返回 { error }。 */
+function overridesOf(input) {
+  const ov = {};
+  for (const [key, spec] of Object.entries(OVERRIDE_SPECS)) {
+    const raw = input[key];
+    if (raw === undefined || raw === null) continue;
+    if (!spec.test(raw)) return { error: spec.msg };
+    ov[key] = raw;
+  }
+  return { overrides: Object.keys(ov).length ? ov : null };
+}
+
+/** 请求校验用：返回 { error? , overrides, maxSec }（maxSec 取按次覆盖或配置默认）。 */
+function requestOverrides(input, c) {
+  const res = overridesOf(input);
+  if (res.error) return { error: res.error };
+  const ov = res.overrides;
+  const maxSec = ov && ov.maxVoiceSec ? ov.maxVoiceSec : Number(c.maxVoiceSec || 120);
+  return { overrides: ov, maxSec };
+}
+
+/** 把本次任务的覆盖参数记到 job 上（失败历史也能带出用到的音色/音高）。 */
+function rememberJob(job, voice, pitch) {
+  job.voice = voice ? voice.id : '';
+  job.pitchUsed = pitch;
+}
+
 export function createPipeline(deps = {}) {
   const getConfig = deps.getConfig || (() => ({}));
   const dir = deps.dir || '';
@@ -454,13 +491,30 @@ export function createPipeline(deps = {}) {
     const cloudParts = c.engine === 'cloud'
       ? ['cloud', cloudMode(c), cloudHostPath(c.cloudApiUrl)]
       : [];
-    // S33：缓存键升到 v2（截取改 44.1 kHz 立体声 + f0 改 auto），旧的 16 kHz 低质成品不再命中
+    // S33：截取改 44.1 kHz 立体声 + f0 改 auto；S35：按次音量覆盖进缓存键，前缀升 v3 失效旧缓存
     return createHash('md5').update([
-      'v2', eng.id, eng.engine || eng.id, String(songKey), String(voiceId || ''), pitchPart,
+      'v3', eng.id, eng.engine || eng.id, String(songKey), String(voiceId || ''), pitchPart,
       ...cloudParts,
       ...segment.clipCacheParts(clip || null, c),
+      String(c.vocalVolume ?? 1), String(c.instVolume ?? 0.8),
       ...(c.acapella ? ['acapella'] : []),
     ].join('|')).digest('hex').slice(0, 16);
+  }
+
+  /** S35：把本次任务的按次覆盖参数叠到配置副本上（不写回全局配置）。 */
+  function cfgForJob(job) {
+    const base = cfg();
+    const ov = job && job.overrides;
+    return ov ? { ...base, ...ov } : base;
+  }
+
+  /** S35：队列视图——本进程内存队列优先，否则读落盘的 jobs/state.json；附进度/耗时/排队位次。 */
+  function queueView(st) {
+    const disk = readJson(join(p.jobsDir, 'state.json'), null) || {};
+    const cur = st.current || disk.current || null;
+    const ownQueue = Array.isArray(st.queue) && st.queue.length ? st.queue : null;
+    const queue = ownQueue || (Array.isArray(disk.queue) ? disk.queue : []);
+    return { current: progressOf(cur, now()), queue: queueWithPos(queue) };
   }
 
   /* ---------------- 无人声记忆（S07：<dataDir>/no-vocals.json，上限 500 条） ---------------- */
@@ -548,7 +602,7 @@ export function createPipeline(deps = {}) {
 
   /** 一次制作尝试；无人声时由外层换下一版。 */
   async function produceOnce(job, cand, ctx) {
-    const c = cfg();
+    const c = cfgForJob(job);
     const eng = pickEngine(c);
     const root = rootOf(c);
     const cloudOn = isCloud(c);
@@ -577,6 +631,7 @@ export function createPipeline(deps = {}) {
     // cover 模式不支持自动变调：按手动/配置默认 pitch 计算缓存键与元数据
     const effectiveAuto = auto && !(cloudOn && mode === 'cover');
     let pitch = manual ? Math.max(-24, Math.min(24, Math.round(Number(job.pitch)))) : (Number(c.pitch) || 0);
+    rememberJob(job, voice, pitch);
     const key = cacheKey(eng, song.songKey, voice && voice.id, effectiveAuto, c, job.clip);
     const cached = join(p.cacheDir, `${key}.silk`);
     if (existsSync(cached)) {
@@ -627,6 +682,7 @@ export function createPipeline(deps = {}) {
         } catch { /* 定调失败用配置默认变调 */ }
       }
 
+      job.pitchUsed = pitch;
       ctx?.setStage?.('换成她的声音');
       const converted = join(work, 'converted.wav');
       await eng.convert({
@@ -755,7 +811,10 @@ export function createPipeline(deps = {}) {
     const raw = String((e && e.message) || e || '');
     const why = explain(e);
     const detail = cleanDetail(raw);
-    pushHistory({ taskId: job.taskId, title: job.title || job.song, ok: false, message: why, stage: lastStage, detail });
+    pushHistory({
+      taskId: job.taskId, title: job.title || job.song, ok: false, message: why, stage: lastStage, detail,
+      voice: job.voice || null, pitch: Number.isFinite(job.pitchUsed) ? job.pitchUsed : null, cached: false,
+    });
     writeJobLog(job.taskId, [
       `翻唱失败：${job.title || job.song || ''}`,
       `阶段：${lastStage}`,
@@ -847,8 +906,7 @@ export function createPipeline(deps = {}) {
       rootCheck: checkRoot(String(c.envRoot || '').trim()),
       drives: listDrives(),
       voices: [],
-      current: st.current || null,
-      queue: st.queue || [],
+      ...queueView(st),
       history: history.slice(0, 10),
       message,
     };
@@ -891,8 +949,7 @@ export function createPipeline(deps = {}) {
       rootCheck: checkRoot(String(c.envRoot || '').trim()),
       drives: listDrives(),
       voices: voices.map(voiceSummary),
-      current: st.current || null,
-      queue: st.queue || [],
+      ...queueView(st),
       history: history.slice(0, 10),
       message,
     };
@@ -1000,7 +1057,9 @@ export function createPipeline(deps = {}) {
       try { probe = eng.probe(rootOf(c)); } catch (e) { probe = { ready: false, message: (e && e.message) || String(e) }; }
       if (!probe || !probe.ready) return { ok: false, message: `翻唱环境还没装好：${(probe && probe.message) || '请先点「一键安装」'}` };
       if (!input.song && !input.songId && !input.file) return { ok: false, message: '要说唱哪首歌（歌名或搜索结果 id）' };
-      const v = segment.validateSongClip({ startSec: input.startSec, durationSec: input.durationSec }, Number(c.maxVoiceSec || 120));
+      const extra = requestOverrides(input, c);
+      if (extra.error) return { ok: false, message: `点歌参数不对：${extra.error}` };
+      const v = segment.validateSongClip({ startSec: input.startSec, durationSec: input.durationSec }, extra.maxSec);
       if (!v.ok) return { ok: false, message: v.message };
       if (queue.length() >= 5) return { ok: false, message: '排队的歌太多了，等会儿再点' };
 
@@ -1009,6 +1068,7 @@ export function createPipeline(deps = {}) {
         taskId, song: input.song, songId: input.songId, file: input.file,
         chatId, pitch: input.pitch, acapella: Boolean(input.acapella),
         clip: v.clip, title: input.song || basename(String(input.file || '')),
+        overrides: extra.overrides,
       };
       const q = queue.push({
         taskId, title: job.title, chatId, run: makeRun(job),
