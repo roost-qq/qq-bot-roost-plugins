@@ -120,7 +120,7 @@ function withCleanWorktree(fn) {
 /* ------------------------------------------------------------------ */
 /* T1 指引区静态                                                        */
 /* ------------------------------------------------------------------ */
-test('T1 音色模型从哪来指引（S31 Applio 版）：details#modelGuide、关键词、Hugging Face/GitHub 外链与安全属性', () => {
+test('T1 音色模型从哪来指引：details#modelGuide、关键词、Hugging Face/GitHub 外链与安全属性', () => {
   const html = page();
   const m = html.match(/<details\b[^>]*id="modelGuide"[^>]*>[\s\S]*?<\/details>/);
   assert.ok(m, 'page.html 应有 <details id="modelGuide"> 指引区');
@@ -128,7 +128,7 @@ test('T1 音色模型从哪来指引（S31 Applio 版）：details#modelGuide、
   const summary = block.match(/<summary>([\s\S]*?)<\/summary>/);
   assert.ok(summary && summary[1].includes('音色模型从哪来'), '<summary> 应含「音色模型从哪来」');
 
-  for (const kw of ['自己训练', '社区', 'Hugging Face', 'GitHub', 'Applio', '授权', '合规', 'RTX 4060', '显存']) {
+  for (const kw of ['自己训练', '社区', 'Hugging Face', 'GitHub', 'Applio', 'RVC', 'HSVC', 'GPT-SoVITS', '不能直接', '授权', '合规', 'RTX 4060', '显存']) {
     assert.ok(block.includes(kw), `指引区应含关键词「${kw}」`);
   }
   assert.ok(block.includes('不得使用未经授权') || block.includes('合规'), '指引区应写明合规红线');
@@ -145,26 +145,27 @@ test('T1 音色模型从哪来指引（S31 Applio 版）：details#modelGuide、
     assert.match(a, /\brel="noopener noreferrer"/, `外链应 rel="noopener noreferrer"：${a}`);
   }
   assert.ok(!/href\s*=\s*"javascript:/i.test(html), '不应出现 javascript: 链接');
-  assert.ok(!html.includes('SOURCES_TEXT') && !html.includes('btn-copy-sources'), 'S31 起来源清单与复制按钮已删除');
+  for (const gone of ['RVC-WebUI', 'DDSP-SVC', 'so-vits-svc', 'ddsp/voices', 'sovits/logs/44k']) {
+    assert.ok(!block.includes(gone), `S33 起指引区不应再含已移除引擎「${gone}」`);
+  }
 });
 
 /* ------------------------------------------------------------------ */
 /* T2 目录与格式                                                        */
 /* ------------------------------------------------------------------ */
-test('T2 指引给出 Applio 准确目录与格式（models / .pth / .index / .zip），不含已删引擎目录', () => {
+test('T2 指引给出 Applio 准确目录与格式（models / separator-models / .pth + .index / HSVC）', () => {
   const html = page();
-  for (const must of ['<环境根>/models', '.pth', '.index', '.zip']) {
+  for (const must of [
+    '<环境根>/models', 'separator-models', '.pth', '.index', '.ckpt', '.onnx', '.yaml', 'HSVC',
+  ]) {
     assert.ok(html.includes(must), `page.html 应含目录/格式「${must}」`);
-  }
-  for (const gone of ['webui/assets/weights', 'webui/assets/indices', 'ddsp/voices', 'sovits/logs/44k']) {
-    assert.ok(!html.includes(gone), `page.html 不应再含旧引擎目录「${gone}」`);
   }
 });
 
 /* ------------------------------------------------------------------ */
 /* T3 引擎预设                                                          */
 /* ------------------------------------------------------------------ */
-test('T3 引擎预设：#engine-preset 是 data-role 的 select，2 个预设（applio/cloud）同步引擎并调 syncEngineUi', () => {
+test('T3 引擎预设：#engine-preset 是 data-role 的 select，预设 applio/cloud 同步引擎/后端并调 syncEngineUi', () => {
   const html = page();
   const js = SCRIPTS_OF(html);
   const tags = tagsOf(html);
@@ -177,14 +178,14 @@ test('T3 引擎预设：#engine-preset 是 data-role 的 select，2 个预设（
   const opts = [...block[0].matchAll(/<option\b[^>]*value="([^"]*)"[^>]*>([\s\S]*?)<\/option>/gi)].map((x) => ({ value: x[1], text: x[2] }));
   const byVal = new Map(opts.map((o) => [o.value, o.text]));
   for (const [v, kws] of [
-    ['applio', ['Applio']],
-    ['cloud', ['云端']],
+    ['applio', ['RVC', 'Applio']],
+    ['cloud', ['云端', 'HTTP']],
   ]) {
     assert.ok(byVal.has(v), `引擎预设应有 value="${v}" 的 option`);
     for (const kw of kws) assert.ok(byVal.get(v).includes(kw), `预设 ${v} 文案应含「${kw}」：${byVal.get(v)}`);
   }
   for (const gone of ['rvc-webui', 'ddsp', 'sovits']) {
-    assert.ok(!byVal.has(gone), `引擎预设不应再有 value="${gone}"`);
+    assert.ok(!byVal.has(gone), `S33 起预设不应再有 value="${gone}"`);
   }
   assert.ok(js.includes("'engine-preset'"), "脚本应引用 'engine-preset'");
   const roles = js.match(/const\s+ROLES\s*=\s*\[([^\]]*)\]/);
@@ -193,37 +194,48 @@ test('T3 引擎预设：#engine-preset 是 data-role 的 select，2 个预设（
 
   const start = js.indexOf("$('engine-preset').addEventListener('change'");
   assert.ok(start >= 0, '应有 #engine-preset 的 change 监听');
-  const handler = js.slice(start, js.indexOf("$('btn-save')", start));
+  const handler = js.slice(start, js.indexOf("$('btn-copy-sources')", start));
   for (const ref of ['cfg-engine', 'cfg-rvcBackend', 'syncEngineUi']) {
     assert.ok(handler.includes(ref), `预设 change 监听应设置/调用 ${ref}`);
-  }
-  for (const gone of ['rvc-webui', 'ddsp', 'sovits', 'cfg-svcBackend']) {
-    assert.ok(!handler.includes(gone), `预设 change 监听不应再引用 ${gone}`);
   }
 });
 
 /* ------------------------------------------------------------------ */
-/* T4 动态导入格式（S31：只剩 Applio / 云端）                           */
+/* T4 动态导入格式 + 复制来源清单                                       */
 /* ------------------------------------------------------------------ */
-test('T4 动态导入格式：voiceImportHint / accept 按引擎收窄 / 云端禁用导入 / 无来源清单', () => {
+test('T4 动态导入格式与复制来源：voiceImportHint / accept 按引擎收窄 / 云端禁用导入 / copy-sources', () => {
   const html = page();
   const js = SCRIPTS_OF(html);
   const tags = tagsOf(html);
   assert.ok(html.includes('id="voiceImportHint"'), '页面应有 #voiceImportHint');
 
-  assert.ok(js.includes("'.pth,.index,.zip'"), "脚本应按引擎设置 accept 含 '.pth,.index,.zip'");
+  for (const lit of ["'.pth,.index,.zip,.ckpt,.onnx,.yaml,.yml'", "'.pth,.index,.zip'"]) {
+    assert.ok(js.includes(lit), `脚本应按引擎设置 accept 含 ${lit}`);
+  }
   assert.ok(js.includes('btn-import-voice') && /\.disabled\s*=/.test(js), '脚本应控制 #btn-import-voice 的 disabled');
   assert.match(js, /cloud['"]?\s*:\s*\{[^}]*disabled\s*:\s*true/, '云端预设应禁用导入按钮');
-  assert.ok(!js.includes('sovits/logs/44k/'), 'S31 起不应再含 so-vits 提示');
 
   const fileTag = tags.find((t) => attr(t, 'id') === 'voice-file');
   assert.ok(fileTag, '应有 #voice-file');
   const accept = attr(fileTag, 'accept') || '';
-  for (const ext of ['.zip', '.pth', '.index']) {
-    assert.ok(accept.includes(ext), `#voice-file 静态 accept 应含 ${ext}：${accept}`);
+  for (const ext of ['.pth', '.index', '.zip', '.ckpt', '.onnx', '.yaml']) {
+    assert.ok(accept.includes(ext), `#voice-file 静态 accept 应仍含 ${ext}：${accept}`);
   }
-  assert.ok(!tags.some((t) => attr(t, 'id') === 'btn-copy-sources'), 'S31 起来源清单按钮已删除');
-  assert.ok(!js.includes('SOURCES_TEXT'), 'S31 起不再有 SOURCES_TEXT');
+
+  const copyBtn = tags.find((t) => attr(t, 'id') === 'btn-copy-sources');
+  assert.ok(copyBtn, '应有 #btn-copy-sources');
+  assert.equal(attr(copyBtn, 'data-role'), 'copy-sources', '#btn-copy-sources 应 data-role="copy-sources"');
+  const roles = js.match(/const\s+ROLES\s*=\s*\[([^\]]*)\]/);
+  assert.ok(roles && roles[1].includes("'copy-sources'"), 'ROLES 应含 copy-sources');
+  assert.ok(js.includes('navigator.clipboard.writeText(SOURCES_TEXT)'), '点击应把来源清单写入剪贴板');
+
+  const s0 = js.indexOf('const SOURCES_TEXT');
+  const s1 = js.indexOf('].join(', s0);
+  assert.ok(s0 >= 0 && s1 > s0, '脚本应有 SOURCES_TEXT 来源清单');
+  const text = js.slice(s0, s1);
+  for (const kw of ['huggingface.co', 'github.com', 'separator-models', 'GPT-SoVITS', '授权', 'HSVC']) {
+    assert.ok(text.includes(kw), `复制来源清单文本应含「${kw}」`);
+  }
 });
 
 /* ------------------------------------------------------------------ */

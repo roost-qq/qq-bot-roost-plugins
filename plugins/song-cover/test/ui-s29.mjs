@@ -199,7 +199,7 @@ test('T4 page.html：action() 允许数组（仍拒绝 null/原始值）；音�
   }
   assert.ok(html.includes("action('voices', { op: 'discover' })"), 'doDiscovered 应调 voices discover');
   assert.ok(html.includes("action('voices', { op: 'import-discovered', ids: pick })"), 'importDiscovered 应调 import-discovered');
-  assert.ok(html.includes('void doDiscovered();'), 'boot / doVoices 应拉取发现列表');
+  assert.ok(html.includes('if (want === \'voices\') void doDiscovered();'), '进入音色页时应拉取发现列表');
   assert.ok(html.includes('void doDiscovered();') && html.includes('renderVoices(Array.isArray(list) ? list : []);'), 'doVoices 成功后应刷新发现列表');
   assert.ok(html.includes('data-role="import-all-discovered"'), '全部导入按钮应有 data-role 绑定');
   assert.ok(html.includes('const ROLES = [') && html.includes("'import-all-discovered'"), 'ROLES 应包含 import-all-discovered');

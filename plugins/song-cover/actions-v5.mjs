@@ -160,7 +160,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
     for (const eng of [engines['applio'], engines.cloud]) {
       let list = [];
       try { list = eng && typeof eng.voices === 'function' ? eng.voices(root) || [] : []; } catch { /* 后端目录不存在当空 */ }
-      for (const v of list) out.push({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) });
+      for (const v of list) out.push({ id: v.id, engine: v.engine, backend: v.backend, architecture: v.architecture || '', hasIndex: Boolean(v.hasIndex) });
     }
     return out;
   };

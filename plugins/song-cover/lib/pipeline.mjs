@@ -353,6 +353,11 @@ export function depsInstalled(root) {
   }
 }
 
+/** S33：status().voices 的单条摘要（带 architecture）。 */
+function voiceSummary(v) {
+  return { id: v.id, engine: v.engine, backend: v.backend, architecture: v.architecture || '', hasIndex: Boolean(v.hasIndex) };
+}
+
 export function createPipeline(deps = {}) {
   const getConfig = deps.getConfig || (() => ({}));
   const dir = deps.dir || '';
@@ -449,8 +454,9 @@ export function createPipeline(deps = {}) {
     const cloudParts = c.engine === 'cloud'
       ? ['cloud', cloudMode(c), cloudHostPath(c.cloudApiUrl)]
       : [];
+    // S33：缓存键升到 v2（截取改 44.1 kHz 立体声 + f0 改 auto），旧的 16 kHz 低质成品不再命中
     return createHash('md5').update([
-      'v1', eng.id, eng.engine || eng.id, String(songKey), String(voiceId || ''), pitchPart,
+      'v2', eng.id, eng.engine || eng.id, String(songKey), String(voiceId || ''), pitchPart,
       ...cloudParts,
       ...segment.clipCacheParts(clip || null, c),
       ...(c.acapella ? ['acapella'] : []),
@@ -532,8 +538,10 @@ export function createPipeline(deps = {}) {
     if (!clip) return { file, cut: false, length: dur, clip: null };
     const part = join(work, 'part.wav');
     const timeoutMs = Math.max(1, Number(c.timeoutMin) || 20) * 60_000;
-    await run(ffmpegBin(), ['-y', '-hide_banner', '-loglevel', 'error', '-i', file,
-      '-ss', String(clip.start), '-t', String(clip.length), '-ac', '1', '-ar', '16000', part], { log, timeoutMs });
+    // S33：对齐 aurabot 的截取参数——44.1 kHz、保留原声道，且 -ss/-t 放在 -i 前（快速定位）。
+    // 之前降成 16 kHz 单声道，分离和换声都拿不到高频，成品发闷发糊。
+    await run(ffmpegBin(), ['-y', '-hide_banner', '-loglevel', 'error',
+      '-ss', String(clip.start), '-t', String(clip.length), '-i', file, '-ar', '44100', part], { log, timeoutMs });
     ctx?.setStage?.('截取要唱的那一段');
     return { file: part, cut: true, length: clip.length, clip };
   }
@@ -882,7 +890,7 @@ export function createPipeline(deps = {}) {
       envRoot: root,
       rootCheck: checkRoot(String(c.envRoot || '').trim()),
       drives: listDrives(),
-      voices: voices.map((v) => ({ id: v.id, engine: v.engine, backend: v.backend, hasIndex: Boolean(v.hasIndex) })),
+      voices: voices.map(voiceSummary),
       current: st.current || null,
       queue: st.queue || [],
       history: history.slice(0, 10),

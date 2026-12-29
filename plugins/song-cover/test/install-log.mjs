@@ -549,17 +549,8 @@ test('T8 actions cancel：killTree(4242) 被调用；install.json 变 cancelled/
 /* ------------------------------------------------------------------ */
 /* T9 页面静态（日志区 + 取消 + 手动指南）                               */
 /* ------------------------------------------------------------------ */
-test('T9 页面静态：日志区/取消/手动指南控件齐全；唯一 id 单绑定；#cfg-pypiMirror 在 engine 且唯一；指南外链 https+target+rel；关键词/无禁串/15 token；脚本可解析', () => {
-  const html = page();
-  const js = SCRIPTS_OF(html);
-  for (const id of ['installLogLive', 'installLogBox', 'btn-log-copy', 'btn-log-toggle', 'btn-install-cancel']) {
-    assert.ok(html.includes(`id="${id}"`), `页面应有 #${id}`);
-  }
-  // 保留既有 id
-  for (const id of ['installLogs', 'installLogTail', 'installDetail', 'installMsg', 'installSteps', 'btn-copy-error', 'envRootHint']) {
-    assert.ok(html.includes(`id="${id}"`), `应保留 #${id}`);
-  }
-  // 控件规则
+/** S33：校验控件唯一 id / 单一绑定 / data-role 字面量；返回 tags 与 rolesMatch。 */
+function checkInstallBindings(html, js) {
   const tags = tagsOf(html);
   const ids = [];
   const roles = new Set();
@@ -583,16 +574,51 @@ test('T9 页面静态：日志区/取消/手动指南控件齐全；唯一 id �
   for (const r of ['log-copy', 'log-toggle', 'install-cancel', 'copy-manual']) {
     assert.ok(rolesMatch[1].includes(`'${r}'`), `ROLES 应追加 '${r}'`);
   }
+  return { tags, rolesMatch };
+}
+
+/** S33：手动指南区块（关键词 / 外链安全属性 / 复制按钮）。 */
+function checkManualGuide(html, tags) {
+  const mg = html.match(/<details\b[^>]*id="manualGuide"[^>]*>[\s\S]*?<\/details>/);
+  assert.ok(mg, '应有 <details id="manualGuide">');
+  assert.ok(mg[0].includes('网络不好？手动下载 / 离线安装'), 'summary 文案应含「网络不好？手动下载 / 离线安装」');
+  for (const kw of [
+    'requirements-engine.txt', '--no-index', 'pip download', 'f0G40k.pth', 'f0D40k.pth', 'rmvpe.pt',
+    'contentvec', 'hf-mirror.com', 'separator-models', 'SONG_COVER_PYTHON', 'SONG_COVER_FFMPEG', 'Applio',
+  ]) {
+    assert.ok(html.includes(kw), `page.html 应含关键词「${kw}」`);
+  }
+  const anchors = [...mg[0].matchAll(/<a\b[^>]*>/gi)].map((x) => x[0]);
+  assert.ok(anchors.length >= 6, `手动指南应有多个外链，实际 ${anchors.length}`);
+  for (const a of anchors) {
+    assert.match(a, /href="https:\/\//, `手动指南外链应 https://：${a}`);
+    assert.match(a, /\btarget="_blank"/, `外链应 target="_blank"：${a}`);
+    assert.match(a, /\brel="noopener noreferrer"/, `外链应 rel="noopener noreferrer"：${a}`);
+  }
+  const copyBtns = tagsOf(mg[0]).filter((t) => attr(t, 'data-role') === 'copy-manual');
+  assert.ok(copyBtns.length >= 5, `手动指南应有多个复制按钮，实际 ${copyBtns.length}`);
+  for (const b of copyBtns) assert.ok(attr(b, 'data-copy'), `复制按钮应有 data-copy：${b}`);
+}
+
+test('T9 页面静态：日志区/取消/手动指南控件齐全；唯一 id 单绑定；#cfg-pypiMirror 在 engine 且唯一；指南外链 https+target+rel；关键词/无禁串/15 token；脚本可解析', () => {
+  const html = page();
+  const js = SCRIPTS_OF(html);
+  for (const id of ['installLogLive', 'installLogBox', 'btn-log-copy', 'btn-log-toggle', 'btn-install-cancel', 'manualGuide']) {
+    assert.ok(html.includes(`id="${id}"`), `页面应有 #${id}`);
+  }
+  // 保留既有 id
+  for (const id of ['installLogs', 'installLogTail', 'installDetail', 'installMsg', 'installSteps', 'btn-copy-error', 'envRootHint']) {
+    assert.ok(html.includes(`id="${id}"`), `应保留 #${id}`);
+  }
+  const { tags } = checkInstallBindings(html, js);
   // 下载源控件：移到 engine 卡片，全页唯一
   const pypiCount = (html.match(/data-cfg="pypiMirror"/g) || []).length;
   assert.equal(pypiCount, 1, `全页应只有一个 data-cfg="pypiMirror"，实际 ${pypiCount}`);
-  const engSeg = html.split('<section class="card"').slice(1).find((x) => x.includes('id="engineTitle"'))?.split('</section>')[0] || '';
-  assert.ok(engSeg.includes('data-cfg="pypiMirror"'), '#cfg-pypiMirror 应在「翻唱」卡片内');
+  const engSeg = html.split('data-panel="engine"')[1]?.split('</section>')[0] || '';
+  assert.ok(engSeg.includes('data-cfg="pypiMirror"'), '#cfg-pypiMirror 应在 data-panel="engine" 段内');
   assert.ok(engSeg.includes('id="cfg-pypiMirror"'), '应有 #cfg-pypiMirror');
 
-  // S31：手动下载指南已删除（精简页面）
-  assert.ok(!html.includes('id="manualGuide"'), 'S31 起手动下载指南已删除');
-  for (const kw of ['Applio', '一键安装', '实时日志']) assert.ok(html.includes(kw), `page.html 应含「${kw}」`);
+  checkManualGuide(html, tags);
 
   // 禁串与 15 token
   for (const gone of FORBIDDEN) assert.ok(!html.includes(gone), `page.html 不应含「${gone}」`);

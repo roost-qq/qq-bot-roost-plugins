@@ -357,3 +357,15 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - **stage / 日志**：失败历史记录 `stage`（失败阶段）+ `detail`（脱敏原文）+ `message`（中文解释），面板「最近任务」显示 `[阶段] 原因 · 原文摘要`；任务日志落盘 `<dataDir>/logs/job-<taskId>.log`（完成/失败阶段与原始错误）。
 - **真机验证**：用本机真实 env 跑通 分离(148s, 21MB×2) → 换声(9.6MB converted) → 混音(21MB mixed) → encodeSilk(506900 bytes, 120s)。
 - 测试：新增 `test/ui-s32.mjs`（T1–T6）；`test/audio-layer.mjs` 同步 mixArgs 断言。
+
+## 恢复多标签页 + 训练产物/HSVC 区分 + 质量对齐（S33）
+
+- **页面恢复多标签页（撤销 S31 单页）**：恢复 6 标签页（环境与安装 / 音色 / 训练 / 声音 / 音源 / 试唱）与 `showTab` 的 `data-panel` 切换，恢复训练卡 `#trainCard`（打开/复制/关闭 Applio 界面）、手动下载指南 `#manualGuide`、来源清单 `#btn-copy-sources`；保留 S30 精简（页面不再出现 SVC / RVC-WebUI / DDSP-SVC / so-vits-svc 的选项、卡片、字段与提示；引擎预设只留 `applio` / `cloud`）与 S32 的 `renderHistory` stage/detail。
+- **RVC 训练产物发现与导入**：`lib/applio-discovered.mjs` 的 `discoverVoices(root)` 除主模型 `<名>/<名>.pth`（HSVC）外，还识别 RVC 训练导出 `logs/<名>/<名>_<epoch>e_<step>s.pth` 并取 epoch/step 最大的一个；`G_*.pth`（含优化器的训练检查点）与 `D_*.pth`（判别器）不匹配文件名天然排除；「水月rvc」这类目录现在会出现在「Applio 训练产物」并可一键导入（导入后 `models/<名>.pth` + `<名>.index`）。
+- **HSVC / RVC 区分**：新增 `lib/pth-meta.mjs`（纯 Node 读 `.pth` zip 里的 `archive/data.pkl`，不起 Python、不加载权重）：`architecture`（`hsvc` / `rvc`）、`version`（`v1`/`v2`）、`embedderModel`、`embeddedIndex`（`feature_index`）。`applio.voices()`、`discoverVoices()`、`actions-v5` 的 `voicesOf()`、`pipeline.status().voices` 都带 `architecture`；页面音色下拉显示「HSVC · 水月友希」「RVC · 水月rvc」，音色列表与训练产物列表按 `HSVC 音色` / `RVC 音色` / `其他音色（未识别架构）` 分组。
+- **试唱质量对齐 aurabot 与 Applio 官方文档**：
+  - `pipeline.cutSong` 截取改为 44.1 kHz、保留声道、`-ss/-t` 放在 `-i` 前（与 aurabot 一致）；此前降成 16 kHz 单声道导致分离和换声都拿不到高频。
+  - `applio.convert` 的 `--f0-method` 改为 `auto`（Applio 默认：RVC 走 RMVPE，HSVC 额外用 SwiftF0 复核不确定音高；写死 `rmvpe` 会跳过 HSVC 音高修正）。
+  - 按 docs.applio.org HSVC 指引：HSVC 模型 `--index-rate 0.3`（RVC 保持 0.5）；无外部 `.index` 但模型内嵌 `feature_index` 时也开 `index-rate`（`index-path` 传空）以启用内嵌索引；把模型记录的 `embedder_model` 传给 `--embedder-model`（HSVC `spin-v2`、RVC `contentvec`）。
+  - 缓存键前缀升到 `v2`，旧的 16 kHz 低质缓存不再命中。
+- **验证**：新增 `test/ui-s33.mjs`（T1–T7：pth 元数据、发现、convert argv、cutSong/缓存键、页面静态、actions-v5 集成、回归锁）；`engines` / `cloud` / `model-guide` / `ui-s10` / `ui-s13` / `ui-s22` 同步；6 项改坏实证均变红。

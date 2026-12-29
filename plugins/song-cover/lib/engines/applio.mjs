@@ -27,6 +27,8 @@ import { resolveFfmpeg } from '../envcheck.mjs';
 import { readLogDelta } from '../install-log.mjs';
 import { sleepSync } from '../applio-proc.mjs';
 import { explainError } from '../studio-errors.mjs';
+import { archOfFile } from '../pth-meta.mjs';
+import { inferArgs, inferParams } from '../applio-infer.mjs';
 import {
   sourceUrls, prereqLayout, mapPrereqRel, prereqUrls, prereqRows, missingPrereqs, prereqCompatNote,
 } from '../applio-prereqs.mjs';
@@ -810,11 +812,13 @@ export default {
     return names.filter((n) => n.toLowerCase().endsWith('.pth')).sort().map((n) => {
       const id = n.slice(0, -4);
       const idx = names.find((m) => m.toLowerCase().endsWith('.index') && m.toLowerCase().includes(id.toLowerCase()));
+      const pth = join(modelsDir, n);
       return {
         id,
         engine: 'rvc',
         backend: 'applio',
-        files: { pth: join(modelsDir, n), index: idx ? join(modelsDir, idx) : '' },
+        architecture: archOfFile(pth),
+        files: { pth, index: idx ? join(modelsDir, idx) : '' },
         hasIndex: Boolean(idx),
       };
     });
@@ -870,22 +874,11 @@ export default {
 
   async convert({ input, output, voice, pitch, root, log, timeoutMin }) {
     if (!voice?.files?.pth) throw new Error('没有可用的 RVC 音色模型');
-    const py = pythonOf(root);
-    const applio = join(root, 'Applio');
     const idx = voice.files.index || '';
+    const { indexRate, embedder } = inferParams(voice.files.pth, idx);
     const timeoutMs = Math.max(1, Number(timeoutMin) || 20) * 60_000;
-    await run(py, [
-      'core.py', 'infer',
-      '--input-path', input,
-      '--output-path', output,
-      '--pth-path', voice.files.pth,
-      '--index-path', idx,
-      '--pitch', String(pitch),
-      '--index-rate', idx ? '0.5' : '0',
-      '--protect', '0.33',
-      '--f0-method', 'rmvpe',
-      '--export-format', 'WAV',
-    ], { cwd: applio, log, env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, timeoutMs });
+    const args = inferArgs({ input, output, pth: voice.files.pth, idx, pitch, indexRate, embedder });
+    await run(pythonOf(root), args, { cwd: join(root, 'Applio'), log, env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, timeoutMs });
     if (!existsSync(output)) throw new Error('RVC 换声没有产出文件，请查看本机日志');
     return output;
   },

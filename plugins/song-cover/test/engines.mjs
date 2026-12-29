@@ -204,7 +204,7 @@ test('T6 convert()：spawn 参数数组 / 禁 shell / argv 顺序 / cwd / stderr
       voice: { id: 'v', files: { pth: 'C:\\path with space\\v.pth', index: 'C:\\idx\\v.index' } },
       want: (inOut) => [inOut.script, 'infer', '--input-path', inOut.input, '--output-path', inOut.output,
         '--pth-path', 'C:\\path with space\\v.pth', '--index-path', 'C:\\idx\\v.index',
-        '--pitch', '3', '--index-rate', '0.5', '--protect', '0.33', '--f0-method', 'rmvpe', '--export-format', 'WAV'],
+        '--pitch', '3', '--index-rate', '0.5', '--protect', '0.33', '--f0-method', 'auto', '--export-format', 'WAV'],
     },
   ];
   const savedPy = process.env.SONG_COVER_PYTHON;

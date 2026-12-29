@@ -71,12 +71,12 @@ const attr = (tag, name) => {
 /* ------------------------------------------------------------------ */
 /* T1 五块结构                                                         */
 /* ------------------------------------------------------------------ */
-test('T1 page.html 含五张卡片（翻唱/音色/声音/网易云/试唱），不是占位页（S31 单页）', () => {
+test('T1 page.html 含五块结构标识（引擎/音色/声音/音源/试唱任务），不是占位页', () => {
   const html = page();
-  for (const id of ['engineTitle', 'voicesTitle', 'soundTitle', 'sourceTitle', 'testTitle']) {
-    assert.ok(html.includes(`id="${id}"`), `缺少卡片标题 #${id}`);
+  const panels = [...html.matchAll(/\bdata-panel\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
+  for (const key of ['engine', 'voices', 'sound', 'source', 'test']) {
+    assert.ok(panels.includes(key), `缺少 data-panel="${key}" 块（当前：${panels.join(',') || '无'}）`);
   }
-  assert.ok(!/\bdata-panel\s*=/.test(html), 'S31 单页不应再有 data-panel 切换块');
   assert.ok(!/骨架已就绪|后续任务填充|只作占位说明|不提供任何控件/.test(html), '仍是 S02 占位文案，未换成真面板');
   assert.ok(html.length > 4000, `page.html 只有 ${html.length} 字节，疑似仍是占位页`);
 });
@@ -143,11 +143,8 @@ test('T5 install 带 confirm:true（防误触），并用 poll 轮询进度而�
 /* ------------------------------------------------------------------ */
 /* T6 无「只露不生效」：每个可见控件都绑到动作/配置键                   */
 /* ------------------------------------------------------------------ */
-test('T6 每个可见交互控件都有 id 且绑定 data-cfg/data-act/data-role，值都合法', () => {
-  const html = page();
-  const js = SCRIPTS_OF(html);
-  const tags = [...html.matchAll(INTERACTIVE_RE)].map((m) => m[0]);
-  assert.ok(tags.length >= 18, `交互控件只有 ${tags.length} 个，疑似只露了少量假控件`);
+/** S33：收集每个交互控件的 id 与 data-cfg / data-act / data-role 绑定（校验唯一绑定）。 */
+function collectBindings(tags) {
   const cfgs = new Set();
   const acts = new Set();
   const roles = new Set();
@@ -162,6 +159,15 @@ test('T6 每个可见交互控件都有 id 且绑定 data-cfg/data-act/data-role
     if (bind[0] === 'data-act') acts.add(attr(tag, 'data-act'));
     if (bind[0] === 'data-role') roles.add(attr(tag, 'data-role'));
   }
+  return { ids, cfgs, acts, roles };
+}
+
+test('T6 每个可见交互控件都有 id 且绑定 data-cfg/data-act/data-role，值都合法', () => {
+  const html = page();
+  const js = SCRIPTS_OF(html);
+  const tags = [...html.matchAll(INTERACTIVE_RE)].map((m) => m[0]);
+  assert.ok(tags.length >= 18, `交互控件只有 ${tags.length} 个，疑似只露了少量假控件`);
+  const { ids, cfgs, acts, roles } = collectBindings(tags);
   assert.equal(new Set(ids).size, ids.length, '控件 id 不许重复');
   for (const k of cfgs) assert.ok(CONFIG_KEYS.includes(k), `data-cfg="${k}" 不在 plugin.json 配置清单里`);
   for (const a of acts) assert.ok(ACTION_IDS.includes(a), `data-act="${a}" 不在九个动作里`);
@@ -172,11 +178,10 @@ test('T6 每个可见交互控件都有 id 且绑定 data-cfg/data-act/data-role
   for (const role of roles) {
     assert.match(js, new RegExp(`['"]${role}['"]`), `data-role="${role}" 在脚本里没有任何处理`);
   }
-  // 每张卡片都要有可操作控件，不能只有标题（S31 单页）
-  const cards = html.split('<section class="card"').slice(1).map((x) => x.split('</section>')[0]);
-  assert.ok(cards.length >= 5, `应有 ≥5 张卡片，实得 ${cards.length}`);
-  for (const seg of cards) {
-    assert.ok(INTERACTIVE_RE.test(seg), '有卡片内没有可操作控件');
+  // 五块都要有可操作控件，不能某块只有标题
+  for (const key of ['engine', 'voices', 'sound', 'source', 'test']) {
+    const seg = html.split(`data-panel="${key}"`)[1]?.split('</section>')[0] || '';
+    assert.ok(INTERACTIVE_RE.test(seg), `data-panel="${key}" 块内没有可操作控件`);
     INTERACTIVE_RE.lastIndex = 0;
   }
 });

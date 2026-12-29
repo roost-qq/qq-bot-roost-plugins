@@ -212,7 +212,7 @@ test('T1 page.html 只跟随宿主：无外观切换/存储/消息监听，15 �
 /* ------------------------------------------------------------------ */
 /* T2 新布局结构                                                        */
 /* ------------------------------------------------------------------ */
-test('T2 新布局（S31 单页）：页首 eyebrow/大标题/右侧按钮/停用横幅/五张卡片/renderEngine/syncEngineUi', () => {
+test('T2 新布局：页首 eyebrow/大标题/右侧按钮/停用横幅/五块 data-panel/renderEngine/syncEngineUi', () => {
   const html = page();
   const js = SCRIPTS_OF(html);
   const tags = tagsOf(html);
@@ -228,15 +228,11 @@ test('T2 新布局（S31 单页）：页首 eyebrow/大标题/右侧按钮/停�
   assert.ok(html.includes('id="disabledBanner"'), '应有 #disabledBanner 停用横幅');
   assert.match(js, /disabledBanner/, '脚本应引用 disabledBanner 切换横幅');
 
-  // S31：单页 5 张卡片顺序展示（不再有 data-panel/tab 切换），每张卡片都有可操作控件
-  assert.ok(!/\bdata-panel\s*=/.test(html), 'S31 单页不应再有 data-panel 切换块');
-  for (const id of ['engineTitle', 'voicesTitle', 'soundTitle', 'sourceTitle', 'testTitle']) {
-    assert.ok(html.includes(`id="${id}"`), `应有卡片标题 #${id}`);
-  }
-  const cards = html.split('<section class="card"').slice(1).map((x) => x.split('</section>')[0]);
-  assert.ok(cards.length >= 5, `应有 ≥5 张卡片，实得 ${cards.length}`);
-  for (const seg of cards) {
-    assert.ok(INTERACTIVE_RE.test(seg), '每张卡片内应有可操作控件');
+  const panels = [...html.matchAll(/\bdata-panel\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
+  for (const key of ['engine', 'voices', 'sound', 'source', 'test']) {
+    assert.ok(panels.includes(key), `缺少 data-panel="${key}" 块`);
+    const seg = html.split(`data-panel="${key}"`)[1]?.split('</section>')[0] || '';
+    assert.ok(INTERACTIVE_RE.test(seg), `data-panel="${key}" 块内没有可操作控件`);
     INTERACTIVE_RE.lastIndex = 0;
   }
   assert.match(js, /function\s+renderEngine\s*\(/, '脚本应含 renderEngine');
@@ -246,26 +242,27 @@ test('T2 新布局（S31 单页）：页首 eyebrow/大标题/右侧按钮/停�
 /* ------------------------------------------------------------------ */
 /* T3 SVC 适配静态                                                      */
 /* ------------------------------------------------------------------ */
-test('T3 Applio + 云端引擎：引擎选项/引擎卡片/字段显隐/引擎说明/音色格式/安装按钮/LAMP_LABELS', () => {
+test('T3 引擎选项：RVC（Applio）/ 云端两项，卡片/字段/说明/音色格式/安装按钮（S33 去掉 SVC/WebUI/DDSP/so-vits）', () => {
   const html = page();
   const js = SCRIPTS_OF(html);
   const tags = tagsOf(html);
   const eng = tags.find((t) => attr(t, 'id') === 'cfg-engine');
   assert.ok(eng && /^<select\b/i.test(eng), '应有 <select id="cfg-engine">');
-  assert.match(html, /<option\s+value="rvc"\s*>\s*Applio/, '应有 value="rvc" 且含 Applio 的 option');
-  assert.match(html, /<option\s+value="cloud"\s*>\s*云端/, '应有 value="cloud" 且含 云端的 option');
-  assert.ok(!/<option\s+value="svc"/.test(html), 'S31 起不应再有 svc 选项');
-  for (const id of ['engineCardRvc', 'row-rvcBackend', 'row-rvcVoice', 'engineDesc', 'cloudFields', 'applioUiBox']) {
+  assert.match(html, /<option\s+value="rvc"\s*>\s*RVC/, '应有 value="rvc" 且含 RVC 的 option');
+  assert.match(html, /<option\s+value="cloud"\s*>\s*云端/, '应有 value="cloud" 且含 云端 的 option');
+  for (const id of ['engineCardRvc', 'row-rvcBackend', 'row-rvcVoice', 'engineDesc', 'cloudFields']) {
     assert.ok(html.includes(`id="${id}"`), `页面应有 #${id}`);
   }
-  assert.ok(!html.includes('id="engineCardSvc"'), 'SVC 卡片应已删除');
-  assert.ok(!html.includes('id="row-svcBackend"') && !html.includes('id="row-svcVoice"'), 'SVC 字段应已删除');
+  for (const gone of ['engineCardSvc', 'row-svcBackend', 'row-svcVoice', 'cfg-svcBackend', 'cfg-svcVoice']) {
+    assert.ok(!html.includes(`id="${gone}"`), `S33 起页面不应再有 #${gone}`);
+  }
   assert.match(js, /syncEngineUi\s*\(/, '脚本应引用 syncEngineUi');
-  for (const must of ['Applio', '云端', '.pth', '.index', 'zip', '一键安装', '检查并更新 Applio']) {
+  assert.match(js, /['"]cloud['"]/, "脚本应按 'cloud' 切换显隐");
+  for (const must of ['HSVC', 'Applio', '.pth', '.index', 'zip', '一键安装']) {
     assert.ok(html.includes(must), `page.html 应含「${must}」`);
   }
-  for (const gone of ['DDSP-SVC', 'so-vits-svc', 'G_*.pth', '准备 SVC 环境']) {
-    assert.ok(!html.includes(gone), `page.html 不应再含「${gone}」`);
+  for (const gone of ['DDSP-SVC', 'so-vits-svc', 'RVC-WebUI', '准备 SVC 环境', 'value="svc"']) {
+    assert.ok(!html.includes(gone), `S33 起 page.html 不应含「${gone}」`);
   }
   const lamp = js.match(/const\s+LAMP_LABELS\s*=\s*\{([\s\S]*?)\}/);
   assert.ok(lamp, '脚本应有 LAMP_LABELS 表');
@@ -277,16 +274,16 @@ test('T3 Applio + 云端引擎：引擎选项/引擎卡片/字段显隐/引擎�
 /* ------------------------------------------------------------------ */
 /* T4 音色区提示与控件                                                  */
 /* ------------------------------------------------------------------ */
-test('T4 音色区：Applio 训练/合规提示 / accept 含 pth+index+zip / 目标下拉与 enabled / 九动作齐全', () => {
+test('T4 音色区：GPT-SoVITS 提示 / accept 含 zip+ckpt+onnx+yaml / 目标下拉与 enabled / 九动作齐全', () => {
   const html = page();
   const js = SCRIPTS_OF(html);
-  for (const must of ['Applio 训练产物', '合规红线', '授权']) {
+  for (const must of ['GPT-SoVITS', '语音模块', '不能直接']) {
     assert.ok(html.includes(must), `page.html 应含音色提示「${must}」`);
   }
   const fileTag = tagsOf(html).find((t) => attr(t, 'id') === 'voice-file');
   assert.ok(fileTag, '应有 #voice-file');
   const accept = attr(fileTag, 'accept') || '';
-  for (const ext of ['.zip', '.pth', '.index']) {
+  for (const ext of ['.zip', '.ckpt', '.onnx', '.yaml']) {
     assert.ok(accept.includes(ext), `#voice-file accept 应含 ${ext}：${accept}`);
   }
   const tags = tagsOf(html);

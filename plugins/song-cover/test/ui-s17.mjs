@@ -186,7 +186,7 @@ test('T3 页面静态回归：控件唯一 id + 单绑定、data-cfg 在 23 键�
   assert.ok(block[0].includes('id="installLogTail"'), '#installLogTail 仍在 installLogs 内');
   assert.match(css, /\[hidden\]\s*\{[^}]*display\s*:\s*none\s*!important/, '应保留 [hidden]{display:none !important} 规则');
 
-  for (const kw of ['音色模型从哪来', '一键安装', '检查并更新 Applio']) {
+  for (const kw of ['网络不好？手动下载 / 离线安装', '音色模型从哪来', '一键安装']) {
     assert.ok(html.includes(kw), `page.html 应含关键词「${kw}」`);
   }
 

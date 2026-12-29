@@ -55,6 +55,12 @@ const attr = (tag, name) => {
   const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`));
   return m ? m[1] : null;
 };
+/** S33：页面不应再出现已移除引擎（SVC / RVC-WebUI / DDSP-SVC / so-vits-svc）的文案。 */
+function assertNoRemovedEngines(html) {
+  for (const gone of ['准备 SVC 环境', 'DDSP-SVC', 'so-vits-svc', 'RVC-WebUI']) {
+    assert.ok(!html.includes(gone), `S33 起 page.html 不应再含「${gone}」`);
+  }
+}
 function writeFile(p, data) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, data);
@@ -1102,15 +1108,14 @@ test('T10 面板静态（云端）：engine/preset 含 cloud；cloudFields 控�
     assert.ok(syncBlock.includes(ref), `syncEngineUi 应引用 ${ref}`);
   }
   assert.ok(js.includes('云端引擎不需要导入本地音色'), '音色区云端提示应保留');
-  assert.ok(!html.includes('id="trainCard"'), 'S31 起训练卡已删除');
-  assert.ok(js.includes('!engineIsCloud()') && js.includes('trainEngineOk'), 'trainEngineOk 应在云端禁用打开界面');
+  assert.ok(js.includes('云端引擎请到对应平台/自带界面训练'), '训练卡云端提示应保留');
 
   // 全页静态交互控件：唯一 id + 单一绑定 + data-cfg 在 23 键内 + 每个 data-role 在脚本/ROLES 里有字面量
   const ids = [];
   const roles = new Set();
   const cfgs = new Set();
   const acts = new Set();
-  assert.ok(tags.length >= 18, `交互控件应 ≥18，实得 ${tags.length}`);
+  assert.ok(tags.length >= 22, `交互控件应 ≥22，实得 ${tags.length}`);
   for (const tag of tags) {
     const id = attr(tag, 'id');
     assert.ok(id && id.length > 1, `控件缺 id：${tag}`);
@@ -1129,8 +1134,9 @@ test('T10 面板静态（云端）：engine/preset 含 cloud；cloudFields 控�
     assert.match(js, new RegExp(`['"]${role}['"]`), `data-role="${role}" 在脚本里没有带引号字面量`);
     assert.ok(rolesMatch[1].includes(`'${role}'`) || rolesMatch[1].includes(`"${role}"`), `ROLES 应含 ${role}`);
   }
-  for (const seg of html.split('<section class="card"').slice(1).map((x) => x.split('</section>')[0])) {
-    assert.ok(INTERACTIVE_RE.test(seg), '每张卡片内应有可操作控件');
+  for (const key of ['engine', 'voices', 'train', 'sound', 'source', 'test']) {
+    const seg = html.split(`data-panel="${key}"`)[1]?.split('</section>')[0] || '';
+    assert.ok(INTERACTIVE_RE.test(seg), `data-panel="${key}" 块内没有可操作控件`);
     INTERACTIVE_RE.lastIndex = 0;
   }
 
@@ -1141,17 +1147,17 @@ test('T10 面板静态（云端）：engine/preset 含 cloud；cloudFields 控�
   for (const token of HOST_THEME_TOKENS) assert.ok(html.includes(token), `page.html 应引用宿主 token ${token}`);
   assert.match(html, /--sc-ink\s*:\s*var\(\s*--dsw-alias-label-primary/, 'CSS 应把 --dsw-alias-label-primary 映射到 --sc-ink');
 
-  // 关键词保留（S13 列表 + 云端 / 自定义 HTTP）
+  // 关键词保留（S13 列表 + 云端 / 自定义 HTTP；S33 起去掉 SVC/WebUI/DDSP/so-vits，保留 Applio 的 RVC/HSVC）
   for (const kw of [
-    '服务插件', '一键安装', '训练音色',
-    '音色模型从哪来', '功能包', '安装位置', 'Applio 界面', 'gradio',
+    '服务插件', '一键安装', 'HSVC', 'RVC（v1/v2）', 'Applio 训练产物',
+    'GPT-SoVITS', '语音模块', '不能直接', '训练音色',
+    '只训练你有权使用的声音（自己或已获明确授权）', '不得用于冒充他人或违法用途', '只支持 RVC · Applio',
+    '音色模型从哪来', '复制来源清单', '功能包', '安装位置', 'Applio 界面', 'gradio',
     '云端', '自定义 HTTP',
   ]) {
     assert.ok(html.includes(kw), `page.html 应含关键词「${kw}」`);
   }
-  for (const gone of ['准备 SVC 环境', 'DDSP-SVC', 'so-vits-svc', 'GPT-SoVITS', '复制来源清单']) {
-    assert.ok(!html.includes(gone), `page.html 不应再含「${gone}」`);
-  }
+  assertNoRemovedEngines(html);
 });
 
 /* ------------------------------------------------------------------ */

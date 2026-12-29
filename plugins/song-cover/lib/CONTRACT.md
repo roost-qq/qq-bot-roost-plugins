@@ -598,3 +598,13 @@ createQueue(opts) -> {
 - `lib/audio.mjs`：`mixArgs` 双输入滤镜改为 `[0:a]volume=${vol}[v];[1:a]volume=${iv}[i];[v][i]amix=inputs=2:duration=longest,volume=2,alimiter=limit=0.95`（兼容旧版 FFmpeg 无 `normalize` 选项）。
 - `page.html`：`renderHistory` 失败行显示 `[stage] message · detail 摘要`。
 - 测试：新增 `test/ui-s32.mjs`（T1–T6 离线 mock + 回归锁）；`test/audio-layer.mjs` 同步 mixArgs 断言。
+
+## S33 追加（2026-12-29）
+
+- 新模块 `lib/pth-meta.mjs`：`readZipEntry(file, match)`（读 zip 中央目录，支持 store/deflate）、`readPthMeta(file) -> { architecture: 'hsvc'|'rvc'|'', version: 'v1'|'v2'|'', embedderModel, embeddedIndex }`（解析 `archive/data.pkl` 的字符串键值；HSVC 判 `architecture in ('hsvc','harmonix')`，RVC 判 `version` 为 v1/v2 且有 `weight`；读不出返回空值不抛错）、`archOfFile(file)`。
+- `lib/applio-discovered.mjs`：`discoverVoices(root)` 增加 RVC 训练导出识别（`logs/<名>/<名>_<epoch>e_<step>s.pth` 取 epoch/step 最大且 >1MB 的一个；主模型 `<名>/<名>.pth` 优先；`G_*`/`D_*` 不匹配），返回值新增 `architecture`。
+- `lib/engines/applio.mjs`：`voices(root)` 每项新增 `architecture`（`archOfFile(pth)`）；`convert()` 读 `readPthMeta(pth)`：`--f0-method auto`；`--index-rate` = HSVC `0.3` / 其余 `0.5`（有外部 index 或 `embeddedIndex` 时，否则 `0`）；`embedderModel` 属于 `contentvec/spin/spin-v2/chinese-hubert-base/japanese-hubert-base/korean-hubert-base` 时追加 `--embedder-model <值>`。
+- `actions-v5.mjs` `voicesOf()` 与 `lib/pipeline.mjs` `status().voices` 每项新增 `architecture: v.architecture || ''`。
+- `lib/pipeline.mjs`：`cutSong` 截取参数改为 `['-y','-hide_banner','-loglevel','error','-ss',start,'-t',length,'-i',file,'-ar','44100',part]`（保留声道）；`cacheKey` 版本前缀 `'v1'` → `'v2'`。
+- `page.html`：恢复 6 标签页 / `#trainCard` / `#manualGuide` / `#btn-copy-sources` / `SOURCES_TEXT`（去 SVC/WebUI/DDSP/so-vits 内容）；新增 `archLabel(v)`，`fillVoiceSelect` 文案 `archLabel(v) + ' · ' + v.id`，`VOICE_GROUPS = { hsvc:'HSVC 音色', rvc:'RVC 音色', other:'其他音色（未识别架构）' }`，`voiceGroupOf` 按 `architecture` 分组，`renderDiscovered` 列表项加 `archLabel(v)` 前缀。
+- 测试：新增 `test/ui-s33.mjs`（T1–T7）；`engines.mjs` T6 `--f0-method auto`；`cloud.mjs` T10、`ui-s13.mjs` T8 关键词改 HSVC/RVC 并断言无 SVC 文案；`model-guide.mjs` T1–T4 改为 Applio 版；`ui-s10.mjs` T3/T4 改为 RVC/云端两项与 accept `.pth,.index,.zip,.ckpt,.onnx,.yaml,.yml`；`ui-s22.mjs` T9 去掉 `svcBackendSel` 监听断言。

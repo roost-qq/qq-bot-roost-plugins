@@ -420,6 +420,7 @@ test('T9 页面静态：engineDirtyHint/切换置脏/doAccount 自动保存', ()
     assert.ok(idx >= 0, `应存在监听：${sel}`);
     assert.ok(js.slice(idx, idx + 1600).includes('setEngineDirty(true)'), `${sel} 应调用 setEngineDirty(true)`);
   }
+  assert.ok(!js.includes('svcBackendSel'), 'S33 起不再有 svcBackend 监听（SVC 引擎已移除）');
   assert.ok(js.includes('await saveConfig()'), 'doAccount 应先自动保存');
   assert.ok(js.includes('还没保存 Cookie'), '空值且未设置应有提示');
 });

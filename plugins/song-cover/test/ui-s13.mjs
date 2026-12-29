@@ -828,40 +828,47 @@ test('T7 actions-v5 ui 启动与轮询：ui:true→running→ready 写 ui.json �
 /* ------------------------------------------------------------------ */
 /* T8 面板静态（新布局）                                                */
 /* ------------------------------------------------------------------ */
-test('T8 面板静态（S31 单页精简）：无 tab/训练卡/手动指南；Applio 界面按钮/本机路径/安装区/唯一 id 单绑定/主题 token/关键词', () => {
-  const html = page();
-  const js = SCRIPTS_OF(html);
-  const tags = tagsOf(html);
-  // S31：单页，不再有标签页 / data-panel 切换 / 训练卡 / 手动指南 / 来源清单
-  assert.ok(!/<button[^>]*id="tab-/.test(html), '不应再有 tab 按钮');
-  assert.ok(!/\bdata-panel\s*=/.test(html), '不应再有 data-panel 切换块');
-  assert.ok(!html.includes('id="trainCard"'), '训练卡应已删除');
-  assert.ok(!html.includes('id="manualGuide"'), '手动下载指南应已删除');
-  assert.ok(!html.includes('id="btn-copy-sources"'), '来源清单按钮应已删除');
+function assertTabsRestored(html, js, tags) {
+  const tabKeys = ['engine', 'voices', 'train', 'sound', 'source', 'test'];
+  for (const k of tabKeys) {
+    const t = tags.find((x) => attr(x, 'id') === `tab-${k}`);
+    assert.ok(t, `应有 #tab-${k}`);
+    assert.equal(attr(t, 'data-role'), 'panel-tab', `#tab-${k} 应 data-role="panel-tab"`);
+    assert.equal(attr(t, 'data-tab'), k, `#tab-${k} 应 data-tab="${k}"`);
+  }
   const rolesMatch = js.match(/const\s+ROLES\s*=\s*\[([^\]]*)\]/);
   assert.ok(rolesMatch, '脚本应有 ROLES 数组');
-  assert.ok(!rolesMatch[1].includes("'panel-tab'"), "ROLES 不应再含 'panel-tab'");
-  assert.match(js, /function\s+showTab\s*\(/, '脚本应保留 showTab 空实现');
-  // 训练改走 Applio 界面：按钮在环境卡内
+  assert.ok(rolesMatch[1].includes("'panel-tab'"), "ROLES 应含 'panel-tab'");
+  assert.match(js, /function\s+showTab\s*\(/, '脚本应有 function showTab');
+  for (const k of tabKeys) assert.ok(js.includes(`'${k}'`), `脚本应引用 tab key '${k}'`);
+  const panels = [...html.matchAll(/\bdata-panel\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(panels, tabKeys, `data-panel 顺序应为 engine→voices→train→sound→source→test，实得 ${panels.join(',')}`);
+  return rolesMatch;
+}
+
+function assertTrainCardAndInputs(html, tags) {
+  const cardMatch = html.match(/<section\b[^>]*id="trainCard"[^>]*>[\s\S]*?<\/section>/);
+  assert.ok(cardMatch, '应有 <section id="trainCard">');
+  assert.match(cardMatch[0], /data-panel="train"/, 'trainCard 应 data-panel="train"');
   const openBtn = tags.find((t) => attr(t, 'id') === 'btn-open-ui');
   assert.ok(openBtn && attr(openBtn, 'data-role') === 'open-ui', '应有 #btn-open-ui（data-role="open-ui"）');
   const copyBtn = tags.find((t) => attr(t, 'id') === 'btn-copy-ui');
   assert.ok(copyBtn && attr(copyBtn, 'data-role') === 'copy-ui', '应有 #btn-copy-ui（data-role="copy-ui"）');
   assert.match(copyBtn, /\bdisabled\b/, '#btn-copy-ui 初始应 disabled');
-  for (const id of ['uiMsg', 'uiLogTail', 'applioUiBox', 'btn-stop-ui']) assert.ok(html.includes(`id="${id}"`), `应有 #${id}`);
+  for (const id of ['trainTitle', 'trainHint', 'trainEngineHint', 'uiMsg']) assert.ok(html.includes(`id="${id}"`), `应有 #${id}`);
   assert.ok(!/data-act\s*=\s*"train"/.test(html), '不得出现 data-act="train"');
-  for (const gone of ['train-preset', 'train-epochs', 'train-consent', 'train-start', 'train-cancel', 'trainBar', 'trainSteps', 'trainHint', 'trainEngineHint', 'trainTitle']) {
+  for (const gone of ['train-preset', 'train-epochs', 'train-consent', 'train-start', 'train-cancel', 'trainBar', 'trainSteps']) {
     assert.ok(!html.includes(gone), `page.html 不应再出现旧训练控件「${gone}」`);
   }
-
   for (const [id, role] of [['voice-path', 'voice-path'], ['local-applio', 'local-applio'], ['local-prereqs', 'local-prereqs'], ['local-separator', 'local-separator']]) {
     const tag = tags.find((t) => attr(t, 'id') === id);
     assert.ok(tag && attr(tag, 'data-role') === role, `应有 #${id}（data-role="${role}"）`);
   }
   for (const id of ['envRootHint', 'installPercent', 'installDetail', 'installSteps']) assert.ok(html.includes(`id="${id}"`), `应有 #${id}`);
   assert.match(html, /<ol\b[^>]*id="installSteps"/, '#installSteps 应为 ol');
+}
 
-  // 全页静态交互控件：唯一 id + 单一绑定 + 每个 data-role 在脚本里有带引号字面量
+function assertControlBindings(html, js, tags, rolesMatch) {
   const ids = [];
   const roles = new Set();
   const cfgs = new Set();
@@ -886,10 +893,35 @@ test('T8 面板静态（S31 单页精简）：无 tab/训练卡/手动指南；A
     assert.match(js, new RegExp(`['"]${role}['"]`), `data-role="${role}" 在脚本里没有带引号字面量`);
     assert.ok(rolesMatch[1].includes(`'${role}'`) || rolesMatch[1].includes(`"${role}"`), `ROLES 应含 ${role}`);
   }
-  for (const seg of html.split('<section class="card"').slice(1).map((x) => x.split('</section>')[0])) {
-    assert.ok(INTERACTIVE_RE.test(seg), '每张卡片内应有可操作控件');
+  for (const key of ['engine', 'voices', 'train', 'sound', 'source', 'test']) {
+    const seg = html.split(`data-panel="${key}"`)[1]?.split('</section>')[0] || '';
+    assert.ok(INTERACTIVE_RE.test(seg), `data-panel="${key}" 块内没有可操作控件`);
     INTERACTIVE_RE.lastIndex = 0;
   }
+}
+
+function assertPageKeywords(html) {
+  // 关键词保留（S33 起去掉 SVC/WebUI/DDSP/so-vits，保留 Applio 的 RVC/HSVC）
+  for (const kw of [
+    '服务插件', '一键安装', 'HSVC', 'RVC（v1/v2）', 'Applio 训练产物',
+    'GPT-SoVITS', '语音模块', '不能直接', '训练音色',
+    '只训练你有权使用的声音（自己或已获明确授权）', '不得用于冒充他人或违法用途', '只支持 RVC · Applio',
+    '音色模型从哪来', '复制来源清单', '功能包', '安装位置', 'Applio 界面', 'gradio',
+  ]) {
+    assert.ok(html.includes(kw), `page.html 应含关键词「${kw}」`);
+  }
+  for (const gone of ['准备 SVC 环境', 'DDSP-SVC', 'so-vits-svc', 'RVC-WebUI']) {
+    assert.ok(!html.includes(gone), `S33 起 page.html 不应再含「${gone}」`);
+  }
+}
+
+test('T8 面板静态（新布局）：6 标签页/新训练卡/本机路径与安装区/唯一 id 单绑定/主题 token/关键词', () => {
+  const html = page();
+  const js = SCRIPTS_OF(html);
+  const tags = tagsOf(html);
+  const rolesMatch = assertTabsRestored(html, js, tags);
+  assertTrainCardAndInputs(html, tags);
+  assertControlBindings(html, js, tags, rolesMatch);
 
   // 禁串与宿主主题 token
   for (const gone of ['appearance-pick', 'data-appearance', 'dataset.appearance', 'song-cover.appearance', 'value="self"', 'localStorage', 'roost:theme', 'roost-themed', '--dsw-alias-background-secondary']) {
@@ -897,17 +929,7 @@ test('T8 面板静态（S31 单页精简）：无 tab/训练卡/手动指南；A
   }
   for (const token of HOST_THEME_TOKENS) assert.ok(html.includes(token), `page.html 应引用宿主 token ${token}`);
   assert.match(html, /--sc-ink\s*:\s*var\(\s*--dsw-alias-label-primary/, 'CSS 应把 --dsw-alias-label-primary 映射到 --sc-ink');
-
-  // 关键词保留
-  for (const kw of [
-    '服务插件', '一键安装', 'Applio', '检查并更新 Applio', 'Applio 界面', 'gradio', '训练音色',
-    '音色模型从哪来', '功能包', '安装位置', 'Applio 训练产物',
-  ]) {
-    assert.ok(html.includes(kw), `page.html 应含关键词「${kw}」`);
-  }
-  for (const gone of ['准备 SVC 环境', 'DDSP-SVC', 'so-vits-svc', 'GPT-SoVITS', '语音模块', '复制来源清单']) {
-    assert.ok(!html.includes(gone), `page.html 不应再含「${gone}」`);
-  }
+  assertPageKeywords(html);
 });
 
 /* ------------------------------------------------------------------ */
