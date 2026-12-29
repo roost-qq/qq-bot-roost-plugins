@@ -657,8 +657,8 @@
         "runtime": "inprocess"
       },
       "path": "plugins/song-cover",
-      "sha256": "2a41f77bb3f1f8bb4323d1f7ac97c76b080f1af14430f3f6b122eba958cbf81b",
-      "sha256_v2": "904d3766875aebd319253c035b7ebfd9687090cb220e7557097522adff1cdb68",
+      "sha256": "cd9bb8cb90ad8adc5527bb441b2402df3bb87e1b8cd2a1def83398edf0d6aca4",
+      "sha256_v2": "bfe1370ccd191ff99d3a0f59a12c8e0f28576a5fdfec7c37fc36635c07a2f571",
       "category": "媒体与内容"
     },
     {
