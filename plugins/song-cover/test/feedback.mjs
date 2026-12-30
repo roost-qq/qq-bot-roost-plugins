@@ -748,7 +748,7 @@ test('T11 失败限频：同 chatId 60 秒内只提示一次；超 60 秒才再�
 test('T12 清单/文档/契约：scopes 四项、版本/动作/config 不变；README/CONTRACT/THIRD-PARTY/feedback.mjs', () => {
   const m = JSON.parse(fs.readFileSync(path.join(EXT, 'plugin.json'), 'utf8'));
   assert.deepEqual(m.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 应恰为四项且顺序固定');
-  assert.equal(m.version, '0.9.0', 'S37 发布版 0.9.0');
+  assert.equal(m.version, '0.9.1', 'S39 发布版 0.9.1');
   const actions = (m.ui && m.ui.actions) || [];
   assert.equal(actions.length, 9, 'ui.actions 仍应恰 9 个');
   assert.deepEqual(actions.map((a) => a.id), ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'], '九动作 id 与顺序不动');

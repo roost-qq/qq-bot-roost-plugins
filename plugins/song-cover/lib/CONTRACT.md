@@ -652,3 +652,7 @@ createQueue(opts) -> {
 - `page.html`：新增第 7 标签页 `tab-tasks` / `data-panel="tasks"`（当前任务进度、历史任务含来源会话、产物管理：重发/删除/清空）；`ROLES` 新增 `tasks-refresh`、`artifacts-clear`；`TAB_KEYS` 加 `tasks`，切页调用 `loadTasks()`。
 - 测试：新增 `test/ui-s38.mjs`（T1–T4）；`test/feedback.mjs` T9–T11 改固定短句与 `/v1/send` 归一化；`test/ui-s35.mjs` T4/T5/T6 同步；`test/ui-s36.mjs` T4 改用最小就绪视图断言；`test/ui-s13.mjs` T8 标签页列表加 `tasks`。
 - 宿主：`dsh-roost/ts-src/host.ts` 的 `sceneText` 增加 `chatIdHint(isGroup, fullId)`（群聊 `group:<群 openid>` / 私聊 `<用户 openid>`）。
+
+## S39 追加（2026-12-30）
+
+- `plugin.json`：`version` 由 `0.9.0` 升为 `0.9.1`；测试版本断言（`cloud` / `commands` / `feedback` / `model-guide` / `ui-s10` / `ui-s13`）同步为 `0.9.1`；`index.json` 重建收录 0.9.1。

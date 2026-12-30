@@ -1004,7 +1004,7 @@ test('T10 文档/契约：README 含 S13 关键词与既有必需字串；CONTRA
   }
 
   const m = JSON.parse(readText(path.join(EXT, 'plugin.json')));
-  assert.equal(m.version, '0.9.0', 'S37 发布版 0.9.0');
+  assert.equal(m.version, '0.9.1', 'S39 发布版 0.9.1');
   assert.deepEqual(m.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 仍四项且顺序固定');
   assert.equal((m.ui && m.ui.actions || []).length, 9, 'ui.actions 仍 9 个');
   assert.equal(Object.keys(m.config || {}).length, 24, 'config 仍 24 键（S34 增 ownerOnly）');

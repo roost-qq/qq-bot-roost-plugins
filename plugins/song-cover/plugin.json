@@ -5,7 +5,7 @@
   "serverName": "song-cover",
   "name": "翻唱",
   "description": "点歌翻唱：搜歌、截段、人声分离、Applio 换声、混音编码成语音条发回会话；也可选云端引擎（自定义 HTTP 接口）把整首翻唱交给第三方服务。本地引擎依赖本机 Python 环境，首次使用需一键安装。",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "tags": ["翻唱", "Applio", "语音", "点歌"],
   "transport": "stdio",
   "command": "node",
