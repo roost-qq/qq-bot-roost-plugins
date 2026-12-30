@@ -128,6 +128,10 @@ function pipeHarness(extra = {}) {
       if (extra.llmFetch) return extra.llmFetch(u, opts);
       return { status: 200, ok: true, json: async () => ({ ok: true, text: '好呀', model: 'm', ms: 1 }) };
     }
+    if (u.endsWith('/send')) {
+      if (extra.sendFetch) return extra.sendFetch(u, opts);
+      return { status: 200, ok: true, json: async () => ({ ok: true }) };
+    }
     return { ok: true, status: 200, arrayBuffer: async () => Buffer.from('MP3') };
   };
   const deps = {
@@ -172,7 +176,7 @@ function pipeHarness(extra = {}) {
     // 显式给空串，避免宿主环境变量渗进测试；需要凭据的用例显式传 apiUrl/token
     apiUrl: extra.apiUrl ?? '',
     token: extra.token ?? '',
-    onNotice: extra.onNotice || ((chatId, text) => { notices.push({ chatId, text }); }),
+    ...(extra.noNotice ? {} : { onNotice: extra.onNotice || ((chatId, text) => { notices.push({ chatId, text }); }) }),
   };
   return {
     p: extra.createPipeline(deps),
@@ -180,6 +184,7 @@ function pipeHarness(extra = {}) {
     hostCalls: () => fetches.filter((f) => /\/mood\/nudge$|\/llm\.text$/.test(String(f.url))),
     llmCalls: () => fetches.filter((f) => String(f.url).endsWith('/llm.text')),
     nudgeCalls: () => fetches.filter((f) => String(f.url).endsWith('/mood/nudge')),
+    sendCalls: () => fetches.filter((f) => String(f.url).endsWith('/send')),
   };
 }
 
@@ -648,17 +653,15 @@ test('T8 pipeline dryRun / 发送失败不调心情', async () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* T9 pipeline 失败话术走 llm.text                                     */
+/* T9 pipeline 失败提示固定短句（S38：不再依赖 llm.text）               */
 /* ------------------------------------------------------------------ */
-test('T9 pipeline 失败话术走 llm.text：清洗后一句替换默认文案、prompt 含《测试歌》与 why', async () => {
+test('T9 pipeline 失败提示固定短句：onNotice 收到「标题」：why，不调 /llm.text，history 带来源会话', async () => {
   const { createPipeline } = await importFresh(path.join(LIB, 'pipeline.mjs'));
-  const line = '哎呀这次没唱成，回头再给你唱好不好～';
   const h = pipeHarness({
     createPipeline,
     apiUrl: 'http://127.0.0.1:9/v1',
     token: 't',
     meanVolume: async () => -60,
-    llmFetch: async () => ({ status: 200, json: async () => ({ ok: true, text: line, model: 'm', ms: 5 }) }),
   });
   const r = await h.p.request({ song: '测试歌', chatId: 'group:1' }, true);
   assert.equal(r.ok, true);
@@ -666,88 +669,51 @@ test('T9 pipeline 失败话术走 llm.text：清洗后一句替换默认文案�
   assert.equal(done.ok, false);
   assert.equal(await waitFor(() => h.notices.length > 0), true, '失败应发提示');
   assert.equal(h.notices[0].chatId, 'group:1');
-  assert.equal(h.notices[0].text, line, 'onNotice 应收到清洗后的模型一句');
-  assert.notEqual(h.notices[0].text, `「测试歌」：${done.message}`, '不应是默认拼接文案');
-  assert.ok(h.notices[0].text !== '好呀', '不应落到 harness 默认 mock 文案');
-
-  const llm = h.llmCalls();
-  assert.equal(llm.length, 1, '应恰调一次 /llm.text');
-  assert.equal(llm[0].url, 'http://127.0.0.1:9/v1/llm.text');
-  assert.equal(llm[0].opts.method, 'POST');
-  assert.equal(llm[0].opts.headers.authorization, 'Bearer t');
-  assert.equal(llm[0].opts.headers['content-type'], 'application/json');
-  const body = JSON.parse(llm[0].opts.body);
-  assert.ok(body.prompt.includes('《测试歌》'), 'prompt 应含《测试歌》');
-  assert.ok(body.prompt.includes('没有人声'), 'prompt 应含失败 why 关键字「没有人声」');
-  assert.equal(body.maxTokens, 120);
-  assert.equal(body.temperature, 0.7);
-  assert.equal(Object.hasOwn(body, 'extId'), false);
-  assert.equal((h.p.status().history || [])[0]?.ok, false, 'history 应记录失败');
+  assert.equal(h.notices[0].text, `「测试歌」：${NO_VOCAL_WHY}`, '应为固定短句');
+  assert.equal(h.llmCalls().length, 0, 'S38 起失败提示不再调 /llm.text');
+  const row = (h.p.status().history || [])[0];
+  assert.equal(row?.ok, false, 'history 应记录失败');
+  assert.equal(row?.chatId, 'group:1', '失败历史应带来源会话');
 });
 
 /* ------------------------------------------------------------------ */
-/* T10 失败话术回退                                                    */
+/* T10 失败提示走 /v1/send 且群聊 target 归一化；发送失败写日志         */
 /* ------------------------------------------------------------------ */
-test('T10 失败话术回退：无凭据不调模型；[沉默]/泄露/500/ok:false/抛错/非 JSON 均回退默认「测试歌」：why', async () => {
+test('T10 失败提示走 /v1/send 且群聊 target 归一化；发送失败写日志', async () => {
   const { createPipeline } = await importFresh(path.join(LIB, 'pipeline.mjs'));
-
-  const runFail = async (extra = {}) => {
-    const h = pipeHarness({ createPipeline, meanVolume: async () => -60, ...extra });
+  {
+    const h = pipeHarness({
+      createPipeline, apiUrl: 'http://127.0.0.1:9/v1', token: 't',
+      meanVolume: async () => -60, noNotice: true,
+    });
     const r = await h.p.request({ song: '测试歌', chatId: 'group:1' }, true);
     assert.equal(r.ok, true);
     const done = await h.queue.pushed[0].run({ setStage() {} });
     assert.equal(done.ok, false);
-    assert.equal(await waitFor(() => h.notices.length > 0), true, '回退也要发默认提示，不静默');
-    assert.equal(h.notices.length, 1);
-    return { h, done };
-  };
-
-  // (a) 无 apiUrl/token：不调宿主接口，默认文案恰为「测试歌」：why
-  {
-    const { h, done } = await runFail({});
-    assert.equal(done.message, NO_VOCAL_WHY);
-    assert.equal(h.notices[0].text, `「测试歌」：${NO_VOCAL_WHY}`);
-    assert.equal(h.hostCalls().length, 0, '无凭据时不应调用 /llm.text 或 /mood/nudge');
+    assert.equal(await waitFor(() => h.sendCalls().length > 0), true, '失败提示应走 /v1/send');
+    const body = JSON.parse(h.sendCalls()[0].opts.body);
+    assert.equal(body.target, 'group:1', '群聊 chatId 应归一化为 group:1');
+    assert.equal(body.scene, 'group', '群聊 scene 应为 group');
+    assert.ok(String(body.text).startsWith('「测试歌」：'), `失败提示应是固定短句：${body.text}`);
   }
-
-  // (b) 200 但文本为 [沉默]
   {
-    const { h } = await runFail({
-      apiUrl: 'http://127.0.0.1:9/v1', token: 't',
-      llmFetch: async () => ({ status: 200, json: async () => ({ ok: true, text: '[沉默]', model: 'm', ms: 1 }) }),
+    const h = pipeHarness({
+      createPipeline, apiUrl: 'http://127.0.0.1:9/v1', token: 't',
+      meanVolume: async () => -60, noNotice: true,
+      sendFetch: async () => ({ status: 400, ok: false, json: async () => ({ ok: false, message: '用户/群已注销' }) }),
     });
-    assert.equal(h.llmCalls().length, 1);
-    assert.equal(h.notices[0].text, `「测试歌」：${NO_VOCAL_WHY}`);
-  }
-
-  // (c) 泄露文本（报错/路径）
-  {
-    const { h } = await runFail({
-      apiUrl: 'http://127.0.0.1:9/v1', token: 't',
-      llmFetch: async () => ({ status: 200, json: async () => ({ ok: true, text: String.raw`error: ENOENT C:\tmp\x`, model: 'm', ms: 1 }) }),
-    });
-    assert.equal(h.llmCalls().length, 1);
-    assert.equal(h.notices[0].text, `「测试歌」：${NO_VOCAL_WHY}`);
-  }
-
-  // (d) 500 / ok:false / fetch 抛错 / 非 JSON
-  const cases = [
-    ['500', async () => ({ status: 500, json: async () => ({ ok: false, message: '内部错误' }) })],
-    ['ok:false', async () => ({ status: 200, json: async () => ({ ok: false, message: '模型报错：x' }) })],
-    ['throw', async () => { throw new Error('ECONNREFUSED'); }],
-    ['non-json', async () => ({ status: 200, json: async () => { throw new Error('bad json'); } })],
-  ];
-  for (const [label, llmFetch] of cases) {
-    const { h } = await runFail({ apiUrl: 'http://127.0.0.1:9/v1', token: 't', llmFetch });
-    assert.equal(h.llmCalls().length, 1, `${label} 应尝试过 /llm.text`);
-    assert.equal(h.notices[0].text, `「测试歌」：${NO_VOCAL_WHY}`, `${label} 应回退默认文案`);
+    const r = await h.p.request({ song: '测试歌', chatId: 'group:1' }, true);
+    assert.equal(r.ok, true);
+    await h.queue.pushed[0].run({ setStage() {} });
+    assert.equal(await waitFor(() => h.logs.some((x) => x.includes('翻唱失败提示没送出'))), true, '发送失败应写日志');
+    assert.ok(h.logs.some((x) => x.includes('用户/群已注销')), '日志应带宿主返回的原因');
   }
 });
 
 /* ------------------------------------------------------------------ */
-/* T11 失败限频在模型之前                                              */
+/* T11 失败限频在发送之前：同 chatId 60 秒内只提示一次                   */
 /* ------------------------------------------------------------------ */
-test('T11 失败限频仍在模型之前：同 chatId 60 秒内只提示一次且只调一次模型；超 60 秒才再次调用', async () => {
+test('T11 失败限频：同 chatId 60 秒内只提示一次；超 60 秒才再次提示，且不调 llm.text', async () => {
   const { createPipeline } = await importFresh(path.join(LIB, 'pipeline.mjs'));
   let now = 1_000_000;
   const h = pipeHarness({
@@ -756,7 +722,6 @@ test('T11 失败限频仍在模型之前：同 chatId 60 秒内只提示一次�
     token: 't',
     meanVolume: async () => -60,
     now: () => now,
-    llmFetch: async () => ({ status: 200, json: async () => ({ ok: true, text: '这次没唱成，回头再试', model: 'm', ms: 1 }) }),
   });
   const runOne = async (song) => {
     const r = await h.p.request({ song, chatId: 'group:same' }, true);
@@ -766,17 +731,15 @@ test('T11 失败限频仍在模型之前：同 chatId 60 秒内只提示一次�
 
   await runOne('第一首');
   assert.equal(await waitFor(() => h.notices.length === 1), true, '第一次失败应提示');
-  assert.equal(h.llmCalls().length, 1, '第一次失败应调一次模型');
 
   await runOne('第二首');
   await delay(100);
   assert.equal(h.notices.length, 1, '60 秒内不应重复提示');
-  assert.equal(h.llmCalls().length, 1, '60 秒内不应重复调模型（限频在调模型之前）');
 
   now += 61_000;
   await runOne('第三首');
   assert.equal(await waitFor(() => h.notices.length === 2), true, '超过 60 秒应再次提示');
-  assert.equal(h.llmCalls().length, 2, '超过 60 秒才再次调模型');
+  assert.equal(h.llmCalls().length, 0, '全程不调 llm.text');
 });
 
 /* ------------------------------------------------------------------ */

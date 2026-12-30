@@ -397,3 +397,16 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - `plugin.json` 版本定为 `0.9.0`（首个公开版本）；`index.json` 同步为 0.9.0，展示文案/标签以当前 `plugin.json` 为准（Applio 换声 + 云端接口，不再出现已移除的 SVC/WebUI/DDSP/so-vits）。
 - 本版包含 S01–S36 全部能力：Applio 一键安装与更新、音色自动发现/一键导入、HSVC/RVC 区分、多标签页面板、声音页与 aurabot 对齐、点歌权限分级（`ownerOnly` + 宿主等级）、`/sing`（别名 `/点歌` `/唱` `/翻唱`）直连、MCP 工具（`song_cover` / `song_status` / `voice_convert`）与按次参数/进度/等待、残留任务状态过滤与 MCP ffmpeg 兜底。
 - 发布前验证：插件内 31 套测试全绿；`build-index.mjs --check` 通过。
+
+## AI 侧精简 + 失败提示加固 + 任务与产物页（S38）
+
+- **AI 不再看/选音色，也不再轮询进度**（对齐 aurabot）：
+  - `song_cover` 去掉 `voice`、`waitSec` 参数，描述明确「用面板默认音色」「不要轮询进度，做好会直接发语音/失败会发提示」「群聊 chatId 传 `group:<群 openid>`，私聊传对方 openid」。
+  - `song_status` 去掉 `taskId`/`waitSec`，只返回最小就绪视图 `{ ready, enabled, engine, missing, message }`（不返回音色、进度、队列、历史、路径）。
+  - `voice_convert` 去掉 `voice` 参数，固定用面板默认音色。
+  - 删除 `lib/wait-status.mjs`，新增 `lib/ai-status.mjs`（`aiStatus` / `statusTool`）。
+- **失败提示加固**：`noticeFail` 改为固定短句 `「标题」：原因`（不再依赖 `llm.text`）；`makeNotice` 复用 `normalizeTarget`（群聊 `group:` / 私聊 openid 都发对）并检查 `/v1/send` 响应，失败写日志；任务日志补「来源会话」。
+- **历史与产物数据**：历史行（成功/失败/试运行）补 `chatId`；缓存 meta 补 `title`/`chatId`/`durationSec`；`pipeline` 新增 `listArtifacts()` / `deleteArtifact(name)` / `clearArtifacts()`（合并 `jobs/<taskId>.json` 快照得出标题、来源会话、音色、变调、时长、可重发）；`actions-v5` 的 `job` 动作新增 `op: 'overview' | 'artifacts' | 'delete-artifact' | 'clear-artifacts'`（默认行为不变）。
+- **面板新增第 7 个标签页「任务与产物」**：当前任务阶段/进度条/耗时/队列、历史任务（含来源会话与重发）、产物管理（列表、单条重发/删除、清空产物、占用统计）；切到该页或任务进行中自动刷新。
+- **宿主配合**：dsh-roost 场景提示新增「扩展工具要回传这个会话时，chatId 填 `group:<群 openid>` / 私聊 `<openid>`」，AI 原样抄即可。
+- **验证**：新增 `test/ui-s38.mjs`（T1–T4）；`feedback` / `ui-s35` / `ui-s36` / `ui-s13` 同步；全量 32 套测试全绿。

@@ -23,6 +23,7 @@ import { createPipeline } from './lib/pipeline.mjs';
 import { currentConfig, dataDir, launcherDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
 import { readQueueState } from './lib/queue.mjs';
+import { progressOf, queueWithPos } from './lib/progress.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
 import { gateSing } from './lib/sing-perm.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
@@ -774,9 +775,24 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
     },
 
     job: wrap((payload) => {
+      const p = payload && typeof payload === 'object' ? payload : {};
+      const op = String(p.op || '');
+      if (op === 'artifacts') return pipeline.listArtifacts();
+      if (op === 'delete-artifact') return pipeline.deleteArtifact(p.name);
+      if (op === 'clear-artifacts') return pipeline.clearArtifacts();
       const disk = diskState();
+      if (op === 'overview') {
+        let history = [];
+        try { const h = readJson(paths.historyFile, []); history = Array.isArray(h) ? h : []; } catch { history = []; }
+        return {
+          current: progressOf(disk.current || null, Date.now()),
+          queue: queueWithPos(disk.queue || []),
+          history,
+          artifacts: pipeline.listArtifacts(),
+        };
+      }
       must(disk && disk.current, '还没有进行中的任务');
-      const taskId = payload && payload.taskId ? String(payload.taskId) : '';
+      const taskId = p.taskId ? String(p.taskId) : '';
       if (taskId && disk.current.taskId !== taskId) {
         must(disk.history && disk.history.some((h) => h.taskId === taskId), '这个任务已经结束或不存在');
       }

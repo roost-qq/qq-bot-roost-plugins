@@ -19,21 +19,20 @@ import { StringDecoder } from 'node:string_decoder';
 import { MANIFEST, currentConfig, dataDir, sharedDepsDir } from './lib/config.mjs';
 import { stopEngineOnExit, attachExitStop } from './lib/applio-proc.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
-import { statusTool, coverResult } from './lib/wait-status.mjs';
+import { statusTool } from './lib/ai-status.mjs';
 
 export const TOOLS = [
   {
     name: 'song_cover',
-    description: '点歌翻唱：给定歌名（可带歌手），把歌换成指定音色唱好，做成语音条发回指定会话。立即返回任务 id，实际工作在扩展进程内队列异步跑；可用 song_status 看阶段/进度/耗时。chatId 必填——翻唱做好后要发回这个会话，模型从当前会话取。可选按次参数（selfVoice / maxVoiceSec / clipStart / vocalVolume / instVolume）只影响本次任务、不改面板配置；waitSec 可等待任务结束再返回。',
+    description: '点歌翻唱：给定歌名（可带歌手），用面板当前默认音色把歌换成她的声音，做成语音条发回指定会话。立即返回任务 id，实际工作在扩展进程内队列异步跑；不要轮询进度，做好会直接发语音到该会话，失败也会发提示。chatId 必填：群聊传 group:<群 openid>（例如 group:F1F759AD2BC4BCC6624AFAB5219FDD94），私聊传对方 openid。可选按次参数（selfVoice / maxVoiceSec / clipStart / vocalVolume / instVolume）只影响本次任务、不改面板配置。',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
         song: { type: 'string', maxLength: 200, description: '歌名，可带歌手' },
         songId: { type: 'string', maxLength: 40, description: '搜索结果 id（面板试唱传）' },
-        chatId: { type: 'string', maxLength: 256, description: '翻唱做好后发回的会话；必填' },
+        chatId: { type: 'string', maxLength: 256, description: '翻唱做好后发回的会话；必填：群聊 group:<群 openid>，私聊对方 openid' },
         engine: { type: 'string', enum: ['rvc', 'cloud'], description: '省略用面板默认' },
-        voice: { type: 'string', maxLength: 120, description: '音色 id；省略用默认' },
         pitch: { type: 'integer', minimum: -24, maximum: 24 },
         acapella: { type: 'boolean' },
         startSec: { type: 'integer', minimum: 0, maximum: 86400 },
@@ -43,32 +42,27 @@ export const TOOLS = [
         clipStart: { type: 'string', enum: ['auto', 'head'], description: '本次截取位置：auto 副歌附近 / head 从头开始（只影响本次）' },
         vocalVolume: { type: 'number', minimum: 0.2, maximum: 2, description: '本次人声音量（只影响本次）' },
         instVolume: { type: 'number', minimum: 0.1, maximum: 2, description: '本次伴奏音量（只影响本次）' },
-        waitSec: { type: 'integer', minimum: 0, maximum: 60, description: '可选：入队后最多等这么多秒直到任务结束，返回 done/result' },
       },
       required: ['song', 'chatId'],
     },
   },
   {
     name: 'song_status',
-    description: '查看翻唱扩展是否就绪（Python / 引擎 / ffmpeg / 分离模型 / 音色数）、当前任务阶段与估算进度（progress 0–100 / elapsedMs / stageElapsedMs / queuePos）、队列与最近历史（含失败阶段与原因、用到的 voice/pitch/cached）。可传 taskId 只看某任务（返回 task.state=queued/running/done/unknown），waitSec 可等待任务结束或阶段变化（最多 60 秒）。不返回会话正文、Cookie 原文或本地绝对路径。',
+    description: '查看翻唱扩展现在能不能唱：只返回 ready（是否就绪）、enabled（是否开放点歌）、engine、missing（还差什么）和 message。不返回任务进度、队列、历史、音色列表、会话正文或本地路径；要唱就直接调 song_cover。',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      properties: {
-        taskId: { type: 'string', maxLength: 64, description: '只看某个任务：返回 task 状态（queued/running/done/unknown）' },
-        waitSec: { type: 'integer', minimum: 0, maximum: 60, description: '可选：最多等这么多秒，直到该任务结束或当前阶段变化' },
-      },
+      properties: {},
     },
   },
   {
     name: 'voice_convert',
-    description: '把一段已有音频用同一音色换声（TTS 后处理或试听）。input 传音频路径，返回输出 wav 路径；失败抛错。',
+    description: '把一段已有音频用面板默认音色换声（TTS 后处理或试听）。input 传音频路径，返回输出 wav 路径；失败抛错。',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
         input: { type: 'string', maxLength: 1024, description: '待换声的音频路径' },
-        voice: { type: 'string', maxLength: 120 },
         pitch: { type: 'integer', minimum: -24, maximum: 24 },
         engine: { type: 'string', enum: ['rvc', 'cloud'] },
       },
@@ -115,7 +109,7 @@ export function createHandler() {
     }
 
     try {
-      if (name === 'song_status') return result(resultOf(await statusTool(getPipeline(), params)));
+      if (name === 'song_status') return result(resultOf(statusTool(getPipeline())));
 
       if (name === 'voice_convert') {
         const raw = params.arguments;
@@ -128,7 +122,6 @@ export function createHandler() {
         }
         const out = await getPipeline().convertVoice({
           input: a.input,
-          voice: a.voice,
           pitch: a.pitch,
           engine: a.engine,
         });
@@ -153,7 +146,6 @@ export function createHandler() {
           songId: a.songId,
           file: a.file,
           pitch: a.pitch,
-          voice: a.voice,
           chatId: a.chatId,
           engine: a.engine,
           acapella: a.acapella,
@@ -167,8 +159,7 @@ export function createHandler() {
         },
         true,
       );
-      const full = await coverResult(getPipeline(), out, a);
-      return result(resultOf(full, full?.ok !== true));
+      return result(resultOf(out, out?.ok !== true));
     } catch (e) {
       return result(resultOf({ ok: false, message: String((e && e.message) || '翻唱工具执行失败') }, true));
     }

@@ -241,6 +241,14 @@ test('T4 按次覆盖：selfVoice/maxVoiceSec/clipStart/vocalVolume/instVolume �
   }, true);
   assert.equal(r.ok, true, `按次覆盖请求应入队：${JSON.stringify(r)}`);
   assert.equal(await waitFor(() => (p.status().history || []).some((h) => h.taskId === r.taskId && h.ok === true)), true, '任务应成功');
+  const row1 = p.status().history.find((h) => h.taskId === r.taskId);
+  assert.equal(row1.chatId, 'group:1', '成功历史应带来源会话');
+  const art = p.listArtifacts();
+  assert.equal(art.count, 1, '成功后应生成一个产物');
+  assert.ok(String(art.items[0].title).includes('测试歌'), `产物标题应来自任务：${art.items[0].title}`);
+  assert.equal(art.items[0].chatId, 'group:1', '产物应带来源会话');
+  assert.equal(art.items[0].voice, 'voice1');
+  assert.equal(art.items[0].durationSec, 30, '产物元数据应记录时长');
   assert.equal(m.calls.convert[0].pitch, 0, 'selfVoice=male + 男声原唱 → 自动变调 0');
   assert.equal(m.calls.mix[0].vol, 1.2, '人声音量覆盖生效');
   assert.equal(m.calls.mix[0].iv, 0.5, '伴奏音量覆盖生效');
@@ -281,6 +289,7 @@ test('T5 history：成功行带 voice/pitch/cached；失败行带 stage/detail �
   assert.equal(await waitFor(() => (pOk.status().history || []).some((h) => h.taskId === r.taskId)), true);
   const row = pOk.status().history.find((h) => h.taskId === r.taskId);
   assert.equal(row.ok, true);
+  assert.equal(row.chatId, 'group:1', '成功行应带来源会话');
   assert.equal(row.voice, 'voice1');
   assert.equal(typeof row.pitch, 'number');
   assert.equal(typeof row.cached, 'boolean');
@@ -294,6 +303,7 @@ test('T5 history：成功行带 voice/pitch/cached；失败行带 stage/detail �
   assert.equal(await waitFor(() => (pFail.status().history || []).some((h) => h.taskId === rf.taskId)), true);
   const rowF = pFail.status().history.find((h) => h.taskId === rf.taskId);
   assert.equal(rowF.ok, false);
+  assert.equal(rowF.chatId, 'group:1', '失败行也应带来源会话');
   assert.equal(rowF.stage, '换成她的声音');
   assert.ok(String(rowF.detail).includes('CUDA out of memory'));
   assert.equal(rowF.cached, false);
@@ -303,48 +313,37 @@ test('T5 history：成功行带 voice/pitch/cached；失败行带 stage/detail �
 });
 
 /* ------------------------------------------------------------------ */
-/* T6 server 工具 schema + statusFor / waitForTask                     */
+/* T6 server 工具 schema + ai-status 最小就绪视图（S38 精简后）          */
 /* ------------------------------------------------------------------ */
-test('T6 server：song_cover/song_status 新参数 schema；statusFor 的 taskId 与 waitSec；waitForTask 等到入历史或超时', async () => {
+test('T6 server：S38 起不再暴露音色/进度/等待；aiStatus 只给 ready/enabled/engine/missing/message', async () => {
   const srv = await importFresh(path.join(EXT, 'server.mjs'));
-  const wait = await importFresh(path.join(LIB, 'wait-status.mjs'));
+  const ai = await importFresh(path.join(LIB, 'ai-status.mjs'));
   const sc = srv.TOOLS.find((t) => t.name === 'song_cover');
-  for (const k of ['selfVoice', 'maxVoiceSec', 'clipStart', 'vocalVolume', 'instVolume', 'waitSec']) {
-    assert.ok(sc.inputSchema.properties[k], `song_cover 应有 ${k} 参数`);
+  for (const k of ['selfVoice', 'maxVoiceSec', 'clipStart', 'vocalVolume', 'instVolume']) {
+    assert.ok(sc.inputSchema.properties[k], `song_cover 应保留按次参数 ${k}`);
   }
+  assert.equal(sc.inputSchema.properties.voice, undefined, 'song_cover 不应再有 voice 参数');
+  assert.equal(sc.inputSchema.properties.waitSec, undefined, 'song_cover 不应再有 waitSec');
+  assert.ok(sc.description.includes('group:'), 'song_cover 描述应写明群聊 group: 前缀');
   const ss = srv.TOOLS.find((t) => t.name === 'song_status');
-  for (const k of ['taskId', 'waitSec']) assert.ok(ss.inputSchema.properties[k], `song_status 应有 ${k} 参数`);
+  assert.deepEqual(Object.keys(ss.inputSchema.properties), [], 'song_status 不应再有 taskId/waitSec 参数');
+  const vc = srv.TOOLS.find((t) => t.name === 'voice_convert');
+  assert.equal(vc.inputSchema.properties.voice, undefined, 'voice_convert 不应再有 voice 参数');
 
-  // 假 pipeline：序列状态
-  const states = [];
-  let idx = 0;
-  const fake = { status: () => states[Math.min(idx, states.length - 1)] };
-  states.push({ current: { taskId: 't1', stage: '下载歌曲', progress: 5 }, queue: [{ taskId: 't2', pos: 1 }], history: [] });
-  const vQueued = await wait.statusFor(fake, { taskId: 't2' });
-  assert.equal(vQueued.task.state, 'queued');
-  assert.equal(vQueued.task.pos, 1);
-  const vUnknown = await wait.statusFor(fake, { taskId: 'nope' });
-  assert.equal(vUnknown.task.state, 'unknown');
-  const vRunning = await wait.statusFor(fake, { taskId: 't1' });
-  assert.equal(vRunning.task.state, 'running');
-
-  // waitSec：无 taskId 等阶段变化
-  idx = 0;
-  const timer = setTimeout(() => { idx = 1; }, 120);
-  states.push({ current: { taskId: 't1', stage: '混音', progress: 90 }, queue: [], history: [] });
-  const vWaited = await wait.statusFor(fake, { waitSec: 3 });
-  clearTimeout(timer);
-  assert.equal(vWaited.current.stage, '混音', 'waitSec 应等到阶段变化后返回');
-
-  // waitForTask：等任务进 history
-  const histStates = [{ history: [] }, { history: [] }, { history: [{ taskId: 'tx', ok: true, voice: 'v', pitch: 0, cached: false }] }];
-  let hi = 0;
-  const fake2 = { status: () => histStates[Math.min(hi++, histStates.length - 1)] };
-  const w = await wait.waitForTask(fake2, 'tx', 3);
-  assert.equal(w.done, true, '任务进 history 后应返回 done');
-  assert.equal(w.result.taskId, 'tx');
-  const none = await wait.waitForTask(fake2, 'never', 1);
-  assert.equal(none.done, false, '超时应返回 done:false');
+  const st = ai.aiStatus({
+    ready: true, enabled: true, engine: 'applio', missing: [], message: '可以点歌了',
+    voices: [{ id: 'v' }], current: { progress: 50 }, history: [{ voice: 'x' }],
+    ffmpegPath: 'C:/x', envRoot: 'C:/y', queue: [{ taskId: 't' }],
+  });
+  assert.deepEqual(Object.keys(st).sort(), ['enabled', 'engine', 'message', 'missing', 'ready'], 'aiStatus 只保留 5 个字段');
+  for (const hidden of ['voices', 'current', 'history', 'ffmpegPath', 'envRoot', 'queue']) {
+    assert.equal(st[hidden], undefined, `aiStatus 不应返回 ${hidden}`);
+  }
+  const out = ai.statusTool({ status: () => ({ ready: false, enabled: false, engine: 'cloud', missing: ['FFmpeg'], message: '还差 FFmpeg', voices: [{ id: 'v' }] }) });
+  assert.equal(out.ready, false);
+  assert.deepEqual(out.missing, ['FFmpeg']);
+  assert.equal(out.message, '还差 FFmpeg');
+  assert.equal(out.enabled, false);
 });
 
 /* ------------------------------------------------------------------ */

@@ -176,6 +176,7 @@ input[type=range]{flex:1;width:auto;min-width:0;padding:0;border:0;background:tr
 <button type="button" id="tab-sound" data-role="panel-tab" data-tab="sound" class="tab">声音</button>
 <button type="button" id="tab-source" data-role="panel-tab" data-tab="source" class="tab">音源</button>
 <button type="button" id="tab-test" data-role="panel-tab" data-tab="test" class="tab">试唱</button>
+<button type="button" id="tab-tasks" data-role="panel-tab" data-tab="tasks" class="tab">任务与产物</button>
 </nav>
 
 <section class="card" data-panel="engine" aria-labelledby="engineTitle">
@@ -459,6 +460,27 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <table id="historyTable"><thead><tr><th>时间</th><th>歌曲</th><th>结果</th><th>操作</th></tr></thead><tbody id="historyBody"></tbody></table>
 <div class="row" style="margin-top:10px"><input id="resend-task" type="text" data-role="resend-task" placeholder="任务 id"><button id="btn-resend" type="button" data-act="resend">重发该任务</button></div>
 </section>
+
+<section class="card" data-panel="tasks" aria-labelledby="tasksTitle" hidden>
+<h2 id="tasksTitle">任务与产物</h2>
+<p class="desc">查看当前任务进度、历史任务与来源会话，管理已经生成好的语音产物。</p>
+<div class="row">
+<button id="btn-tasks-refresh" type="button" data-role="tasks-refresh">刷新</button>
+<button id="btn-artifacts-clear" type="button" data-role="artifacts-clear">清空产物</button>
+</div>
+<p id="tasksMsg" class="message" role="status" aria-live="polite"></p>
+<h3>当前任务</h3>
+<p id="taskCurrent" class="hint">当前没有进行中的任务。</p>
+<div id="taskProgressWrap" hidden>
+<progress id="taskProgress" value="0" max="100"></progress>
+<p id="taskProgressText" class="hint"></p>
+</div>
+<div id="taskQueue" class="hint"></div>
+<h3>历史任务</h3>
+<table id="taskHistoryTable"><thead><tr><th>时间</th><th>歌曲</th><th>来源会话</th><th>结果</th><th>操作</th></tr></thead><tbody id="taskHistoryBody"></tbody></table>
+<h3>产物管理 <span id="artifactSummary" class="hint"></span></h3>
+<table id="artifactTable"><thead><tr><th>时间</th><th>歌曲</th><th>来源会话</th><th>音色 / 变调</th><th>大小</th><th>操作</th></tr></thead><tbody id="artifactBody"></tbody></table>
+</section>
 </div>
 
 <script>
@@ -469,7 +491,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie', 'cloudApiKey'];
-  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual', 'applio-update', 'ui-stop', 'import-all-discovered'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual', 'applio-update', 'ui-stop', 'import-all-discovered', 'tasks-refresh', 'artifacts-clear'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
   const ENABLED_KEY = 'enabled';
 
@@ -669,7 +691,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   }
 
   /* ---------- 标签页 / 引擎 / 就绪 / 安装步骤 / 音色 / 任务渲染 ---------- */
-  const TAB_KEYS = ['engine', 'voices', 'train', 'sound', 'source', 'test'];
+  const TAB_KEYS = ['engine', 'voices', 'train', 'sound', 'source', 'test', 'tasks'];
   function showTab(key) {
     const want = TAB_KEYS.includes(key) ? key : 'engine';
     for (const k of TAB_KEYS) {
@@ -680,6 +702,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       sec.hidden = sec.getAttribute('data-panel') !== want;
     }
     if (want === 'voices') void doDiscovered();
+    if (want === 'tasks') void loadTasks();
   }
   const LAMP_LABELS = { cloud: '云端接口', python: 'Python', ffmpeg: 'FFmpeg', separator: '人声分离', separatorModel: '分离模型', model: '引擎权重', voice: '音色', engine: '引擎', applio: 'Applio', rmvpe: 'RMVPE', contentvec: 'ContentVec', main: '主程序', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
   const PART_HINTS = { cloud: '在「云端接口」填好地址并保存', python: 'Python 运行环境', ffmpeg: '音频截取、混音与探测', separator: '人声分离工具', separatorModel: '人声分离模型权重', model: '引擎权重', voice: '已导入音色', engine: '引擎后端', applio: 'Applio 源码', rmvpe: '音高提取模型', contentvec: 'ContentVec 特征', main: '主程序入口', nsfHifigan: '声码器', inference: '推理脚本', checkpoint: '底模' };
@@ -1073,6 +1096,146 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
       if (!quiet) message('testMsg', '当前没有进行中的任务。', '');
     }
     renderHistory(disk && disk.history);
+  }
+
+  /* ---------- S38：任务与产物页 ---------- */
+  function sessionLabel(chatId) {
+    const s = String(chatId || '').trim();
+    if (!s) return '—';
+    if (s.indexOf('group:') === 0) return '群 ' + s;
+    if (s.indexOf('c2c:') === 0) return '私聊 ' + s.slice(4);
+    return '私聊 ' + s;
+  }
+  function pitchLabel(p) {
+    if (p === null || p === undefined || p === '') return '自动';
+    const n = Number(p);
+    return Number.isFinite(n) ? (n > 0 ? '+' : '') + n + ' 半音' : '—';
+  }
+  function addCell(tr, text, title) {
+    const td = document.createElement('td');
+    td.textContent = String(text);
+    if (title) td.title = String(title);
+    tr.appendChild(td);
+    return td;
+  }
+  function emptyRow(body, cols, text) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = cols;
+    td.textContent = text;
+    tr.appendChild(td);
+    body.appendChild(tr);
+  }
+  function renderTaskCurrent(o) {
+    const cur = o && o.current;
+    const queue = Array.isArray(o && o.queue) ? o.queue : [];
+    $('taskCurrent').textContent = cur
+      ? (cur.title || cur.taskId || '—') + ' · ' + (cur.stage || '进行中') + ' · ' + sessionLabel(cur.chatId)
+      : '当前没有进行中的任务。';
+    const wrap = $('taskProgressWrap');
+    if (wrap) wrap.hidden = !cur;
+    if (cur) {
+      const pct = Math.max(0, Math.min(100, Number(cur.progress) || 0));
+      $('taskProgress').value = pct;
+      $('taskProgressText').textContent = '进度 ' + pct + '% · 已用 ' + fmtElapsed(cur.elapsedMs) + ' · 当前阶段 ' + fmtElapsed(cur.stageElapsedMs);
+    }
+    $('taskQueue').textContent = queue.length
+      ? '排队：' + queue.map((q) => (q.pos ? q.pos + '. ' : '') + (q.query || q.taskId || '—')).join('；')
+      : '';
+  }
+  function renderTaskHistory(rows) {
+    const body = $('taskHistoryBody');
+    body.replaceChildren();
+    const list = Array.isArray(rows) ? rows : [];
+    if (!list.length) { emptyRow(body, 5, '暂无历史任务。'); return; }
+    for (const row of list) {
+      const tr = document.createElement('tr');
+      addCell(tr, new Date(row.at || Date.now()).toLocaleString());
+      addCell(tr, row.title || row.taskId || '—');
+      addCell(tr, sessionLabel(row.chatId), row.chatId || '');
+      const failText = row.ok ? '成功' : ('[' + (row.stage || '—') + '] ' + scrub(row.message || '失败') + (row.detail && row.detail !== row.message ? ' · ' + scrub(row.detail).slice(0, 160) : ''));
+      addCell(tr, failText, failText);
+      const td = document.createElement('td');
+      if (row.taskId) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '重发';
+        btn.addEventListener('click', () => void doTaskResend(row.taskId));
+        td.appendChild(btn);
+      }
+      tr.appendChild(td);
+      body.appendChild(tr);
+    }
+  }
+  function renderArtifacts(art) {
+    const body = $('artifactBody');
+    body.replaceChildren();
+    const items = Array.isArray(art && art.items) ? art.items : [];
+    const sum = $('artifactSummary');
+    if (sum) sum.textContent = items.length ? '（' + items.length + ' 个 · ' + fmtBytes(art.totalBytes) + '）' : '（暂无）';
+    if (!items.length) { emptyRow(body, 6, '暂无产物；试唱成功后会出现在这里。'); return; }
+    for (const it of items) {
+      const tr = document.createElement('tr');
+      addCell(tr, new Date(it.at || it.mtime || Date.now()).toLocaleString());
+      addCell(tr, it.title || it.name);
+      addCell(tr, sessionLabel(it.chatId), it.chatId || '');
+      addCell(tr, (it.voice || '—') + ' / ' + pitchLabel(it.pitch));
+      addCell(tr, fmtBytes(it.size), it.name);
+      const td = document.createElement('td');
+      if (it.canResend && it.taskId) {
+        const rb = document.createElement('button');
+        rb.type = 'button';
+        rb.textContent = '重发';
+        rb.addEventListener('click', () => void doTaskResend(it.taskId));
+        td.appendChild(rb);
+      }
+      const db = document.createElement('button');
+      db.type = 'button';
+      db.textContent = '删除';
+      db.addEventListener('click', () => void doArtifactDelete(it.name));
+      td.appendChild(db);
+      tr.appendChild(td);
+      body.appendChild(tr);
+    }
+  }
+  function renderTasks(o) {
+    const data = plain(o) ? o : {};
+    renderTaskCurrent(data);
+    renderTaskHistory(data.history);
+    renderArtifacts(data.artifacts);
+  }
+  async function loadTasks(quiet) {
+    try {
+      const o = await action('job', { op: 'overview' });
+      renderTasks(o);
+      if (!quiet) message('tasksMsg', '已刷新任务与产物。', 'success');
+    } catch (error) {
+      if (!quiet) fail('tasksMsg', error);
+    }
+  }
+  async function doTaskResend(taskId) {
+    if (!taskId) return;
+    try {
+      const r = await action('resend', { taskId });
+      message('tasksMsg', (r && r.message) || '已重新发送', r && r.ok === false ? 'error' : 'success');
+      void loadTasks(true);
+    } catch (error) { fail('tasksMsg', error); }
+  }
+  async function doArtifactDelete(name) {
+    if (!window.confirm('删除这个产物？对应的语音缓存会一起删掉。')) return;
+    try {
+      const r = await action('job', { op: 'delete-artifact', name });
+      message('tasksMsg', '已删除 ' + ((r && r.name) || name), 'success');
+      void loadTasks(true);
+    } catch (error) { fail('tasksMsg', error); }
+  }
+  async function doArtifactsClear() {
+    if (!window.confirm('清空全部产物？所有缓存的语音条都会被删除（历史记录保留）。')) return;
+    try {
+      const r = await action('job', { op: 'clear-artifacts' });
+      message('tasksMsg', '已清空 ' + ((r && r.removed) || 0) + ' 个产物，释放 ' + fmtBytes(r && r.freedBytes), 'success');
+      void loadTasks(true);
+    } catch (error) { fail('tasksMsg', error); }
   }
 
   /* ---------- 配置读取与保存（草稿式，保存才提交） ---------- */
@@ -1551,8 +1714,12 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     try {
       const disk = await action('job', {});
       renderJob(disk, quiet);
+      const tab = $('tab-tasks');
+      if (tab && tab.classList.contains('on')) void loadTasks(true);
     } catch (error) {
       pollJobs(false);
+      const tab = $('tab-tasks');
+      if (quiet && tab && tab.classList.contains('on')) void loadTasks(true);
       if (!quiet) fail('testMsg', error);
     }
   }
@@ -1785,6 +1952,8 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   $('btn-save').addEventListener('click', () => void saveConfig());
   $('btn-reload-config').addEventListener('click', () => void loadConfig());
   $('btn-refresh-status').addEventListener('click', () => void loadStatus());
+  $('btn-tasks-refresh').addEventListener('click', () => void loadTasks());
+  $('btn-artifacts-clear').addEventListener('click', () => void doArtifactsClear());
   $('btn-copy-error').addEventListener('click', () => {
     const live = $('installLogLive');
     const liveText = live && live.textContent ? live.textContent.trim() : '';

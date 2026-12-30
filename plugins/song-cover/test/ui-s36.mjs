@@ -190,9 +190,10 @@ test('T4 sharedDepsDir 优先显式 env、否则回退 <launcher>/deps；无 ROO
     ROOST_EXT_CONFIG: JSON.stringify({ engine: 'cloud', cloudApiUrl: 'http://127.0.0.1:9/none' }),
   };
   const out = await mcpSongStatus(env);
-  assert.equal(out.parts.ffmpeg, true, `MCP 子进程应能通过回退目录探到 ffmpeg：${JSON.stringify(out.parts)}`);
-  assert.equal(out.ffmpegSource, 'shared', '来源应为宿主共享功能包');
-  assert.equal(out.ffmpegPath, ff, '应解析到假 launcher 的 ffmpeg 路径');
+  // S38 起 song_status 只返回最小就绪视图；云端 cover 模式 ready=true 需要 ffmpeg 探测成功
+  assert.equal(out.ready, true, `MCP 子进程应能通过回退目录探到 ffmpeg 并就绪：${JSON.stringify(out)}`);
+  assert.equal(out.missing.includes('FFmpeg'), false, 'missing 不应再包含 FFmpeg');
+  assert.ok(String(out.message).includes('可以点歌了'), `就绪提示应正常：${out.message}`);
 });
 
 /* ------------------------------------------------------------------ */
