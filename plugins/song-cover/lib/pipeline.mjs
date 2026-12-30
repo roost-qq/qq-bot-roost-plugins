@@ -509,10 +509,33 @@ export function createPipeline(deps = {}) {
     const wanted = c.rvcVoice;
     return list.find((v) => v.id === wanted) || list[0] || null;
   }
-  function pushHistory(row) {
-    history.unshift({ at: now(), ...row });
-    history = history.slice(0, 20);
+  /** 从磁盘读最新历史（多进程共享 history.json；删除/清空后不被旧内存覆盖）。 */
+  function readHistoryFromDisk() {
+    const h = readJson(p.historyFile, []);
+    return Array.isArray(h) ? h : [];
+  }
+  function writeHistory(list) {
+    history = list.slice(0, 20);
     try { atomicJson(p.historyFile, history); } catch (e) { log(`历史落盘失败：${(e && e.message) || String(e)}`); }
+  }
+  function pushHistory(row) {
+    writeHistory([{ at: now(), ...row }, ...readHistoryFromDisk()]);
+  }
+  /** S39：删除一条历史任务记录（按 taskId）；返回 { ok, removed }。 */
+  function deleteHistory(taskId) {
+    const id = String(taskId || '').trim();
+    if (!id) return { ok: false, removed: 0, message: '要删除的任务 id 不能为空' };
+    const disk = readHistoryFromDisk();
+    const next = disk.filter((h) => !(h && String(h.taskId || '') === id));
+    const removed = disk.length - next.length;
+    if (removed) writeHistory(next);
+    return { ok: true, removed, message: removed ? '已删除任务记录' : '没找到这个任务记录' };
+  }
+  /** S39：清空全部历史任务记录（不动产物缓存）。 */
+  function clearHistory() {
+    const removed = readHistoryFromDisk().length;
+    writeHistory([]);
+    return { ok: true, removed, message: removed ? `已清空 ${removed} 条历史记录` : '没有历史记录' };
   }
   function cacheKey(eng, songKey, voiceId, auto, c, clip) {
     const pitchPart = auto ? `auto:${c.selfVoice === 'male' ? 'male' : 'female'}` : String(c.pitch || 0);
@@ -1120,6 +1143,8 @@ export function createPipeline(deps = {}) {
     listArtifacts: () => listArtifactsOf(artifactDirs),
     deleteArtifact: (name) => deleteArtifactOf(artifactDirs, name),
     clearArtifacts: () => clearArtifactsOf(artifactDirs),
+    deleteHistory,
+    clearHistory,
     voices() {
       const c = cfg();
       return (pickEngine(c).voices(rootOf(c)) || []).map((v) => ({ ...v }));

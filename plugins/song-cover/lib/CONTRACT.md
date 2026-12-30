@@ -656,3 +656,7 @@ createQueue(opts) -> {
 ## S39 追加（2026-12-30）
 
 - `plugin.json`：`version` 由 `0.9.0` 升为 `0.9.1`；测试版本断言（`cloud` / `commands` / `feedback` / `model-guide` / `ui-s10` / `ui-s13`）同步为 `0.9.1`；`index.json` 重建收录 0.9.1。
+- 任务与产物页修复：`.tablewrap`（`overflow-x:auto` + `table-layout:fixed` + `min-width:680px`）+ 两张表 `colgroup` 定宽 + 单元格 `overflow-wrap:anywhere` + 操作列 `nowrap`；新增 `#btn-history-clear`（`data-role="history-clear"`）与历史行「删除」按钮（`doHistoryDelete` / `doHistoryClear`）。
+- `lib/pipeline.mjs`：`pushHistory` 改为先读磁盘最新 `history.json` 再写入；新增导出 `deleteHistory(taskId) -> { ok, removed, message }`、`clearHistory() -> { ok, removed, message }`。
+- `actions-v5.mjs`：`job` 动作新增 `op: 'delete-history'`（`taskId`）与 `op: 'clear-history'`。
+- 测试：`test/ui-s38.mjs` 追加 T5（历史删除/清空，pipeline + actions）与 T5b（页面表格布局与删除按钮静态断言）。

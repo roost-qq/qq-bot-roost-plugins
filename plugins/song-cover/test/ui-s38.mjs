@@ -177,3 +177,81 @@ test('T4 MCP 工具面：song_cover/voice_convert 无 voice、song_cover 无 wai
   assert.equal(fs.existsSync(path.join(LIB, 'wait-status.mjs')), false, '旧 wait-status 模块应已移除');
   assert.equal(fs.existsSync(path.join(LIB, 'ai-status.mjs')), true, '应有 ai-status 模块');
 });
+
+/* ------------------------------------------------------------------ */
+/* T5 历史任务删除/清空（pipeline + actions + 页面按钮）                 */
+/* ------------------------------------------------------------------ */
+test('T5 历史任务可删除：pipeline.deleteHistory / clearHistory 落盘并同步内存；actions job 支持 delete-history / clear-history', async () => {
+  const { createPipeline } = await importFresh(path.join(LIB, 'pipeline.mjs'));
+  const dir = tmp('hist');
+  const rows = [
+    { at: 3, taskId: 't3', title: '三', ok: true },
+    { at: 2, taskId: 't2', title: '二', ok: false },
+    { at: 1, taskId: 't1', title: '一', ok: true },
+  ];
+  write(path.join(dir, 'history.json'), rows);
+  const p = createPipeline({ getConfig: () => ({ engine: 'rvc', rvcBackend: 'applio', envRoot: '' }), dir, queue: fakeQueue() });
+  assert.equal(p.status().history.length, 3, '初始历史 3 条');
+
+  const r1 = p.deleteHistory('t2');
+  assert.equal(r1.ok, true);
+  assert.equal(r1.removed, 1, '应删除 1 条');
+  assert.deepEqual(p.status().history.map((h) => h.taskId), ['t3', 't1'], '内存历史同步删除');
+  assert.deepEqual(JSON.parse(readText(path.join(dir, 'history.json'))).map((h) => h.taskId), ['t3', 't1'], '落盘历史同步删除');
+
+  const r2 = p.deleteHistory('nope');
+  assert.equal(r2.ok, true);
+  assert.equal(r2.removed, 0, '不存在不报错但 removed=0');
+  const r3 = p.deleteHistory('');
+  assert.equal(r3.ok, false, '空 taskId 拒绝');
+
+  // 跨进程：外部改了 history.json 后再 pushHistory 不会把已删记录写回来
+  write(path.join(dir, 'history.json'), [{ at: 9, taskId: 'only', title: '仅剩', ok: true }]);
+  const r4 = p.deleteHistory('only');
+  assert.equal(r4.removed, 1, '应以磁盘最新为准');
+
+  write(path.join(dir, 'history.json'), rows);
+  const c = p.clearHistory();
+  assert.equal(c.ok, true);
+  assert.equal(c.removed, 3);
+  assert.deepEqual(JSON.parse(readText(path.join(dir, 'history.json'))), [], '清空后文件为空数组');
+  p.dispose();
+
+  const { createActions } = await importFresh(path.join(EXT, 'actions-v5.mjs'));
+  const dir2 = tmp('hist-act');
+  write(path.join(dir2, 'history.json'), rows);
+  const acts = createActions({ config: {}, secrets: {}, env: { SONG_COVER_DATA_DIR: dir2 }, root: EXT });
+  const d = await acts.job({ op: 'delete-history', taskId: 't2' });
+  assert.equal(d.ok, true);
+  assert.equal(d.data.removed, 1, 'actions delete-history 应删除 1 条');
+  const ov = await acts.job({ op: 'overview' });
+  assert.deepEqual(ov.data.history.map((h) => h.taskId), ['t3', 't1'], 'overview 反映删除结果');
+  const cl = await acts.job({ op: 'clear-history' });
+  assert.equal(cl.ok, true);
+  assert.equal(cl.data.removed, 2);
+  assert.deepEqual((await acts.job({ op: 'overview' })).data.history, [], '清空后 overview 历史为空');
+});
+
+test('T5b 页面布局：任务表加 .tablewrap 滚动容器与 colgroup 定宽，长串可换行、操作列不换行', () => {
+  const html = readText(path.join(EXT, 'page.html'));
+  for (const re of [/\.tablewrap\{overflow-x:auto/, /\.tablewrap table\{[^}]*table-layout:fixed/, /\.tablewrap td\{[^}]*overflow-wrap:anywhere/, /\.tablewrap td\.act\{white-space:nowrap\}/]) {
+    assert.match(html, re, `CSS 应匹配 ${re}`);
+  }
+  for (const id of ['taskHistoryTable', 'artifactTable']) {
+    assert.match(html, new RegExp(`<div class="tablewrap">\\s*<table id="${id}">`), `#${id} 应包在 .tablewrap 内`);
+    const tbl = html.match(new RegExp(`<table id="${id}">[\\s\\S]*?</table>`));
+    assert.ok(tbl && tbl[0].includes('<colgroup>'), `#${id} 应有 colgroup 定宽`);
+  }
+});
+
+test('T5c 页面历史删除：清空历史按钮 + 行内删除按钮 + 脚本函数与事件绑定', () => {
+  const html = readText(path.join(EXT, 'page.html'));
+  const js = html.match(/<script>([\s\S]*)<\/script>/)?.[1] || '';
+  assert.ok(html.includes('id="btn-history-clear"') && html.includes('data-role="history-clear"'), '应有清空历史按钮');
+  const roles = (js.match(/const\s+ROLES\s*=\s*\[([^\]]*)\]/) || [])[1] || '';
+  assert.ok(roles.includes("'history-clear'"), "ROLES 应含 'history-clear'");
+  assert.ok(js.includes('function doHistoryDelete') && js.includes('function doHistoryClear'), '脚本应有历史删除/清空函数');
+  assert.ok(js.includes("op: 'delete-history'") && js.includes("op: 'clear-history'"), '脚本应调用 delete-history / clear-history');
+  assert.ok(/textContent = '删除'/.test(js) && js.includes('doHistoryDelete(row.taskId)'), '历史行应有删除按钮并调用 doHistoryDelete');
+  assert.ok(js.includes("$('btn-history-clear').addEventListener('click'"), '清空历史按钮应绑定点击事件');
+});

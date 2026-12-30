@@ -111,6 +111,14 @@ pre{font:12px ui-monospace,monospace;background:var(--sc-code-bg);border-radius:
 table{width:100%;border-collapse:collapse;margin-top:8px}
 th,td{text-align:left;border-bottom:1px solid var(--sc-edge);padding:7px 8px;font-size:13px;vertical-align:top}
 th{color:var(--sc-muted);font-weight:500}
+.tablewrap{overflow-x:auto;margin-top:8px}
+.tablewrap table{margin-top:0;min-width:680px;table-layout:fixed}
+.tablewrap th{white-space:nowrap}
+.tablewrap td{overflow-wrap:anywhere;word-break:break-word}
+.tablewrap td.act{white-space:nowrap}
+.tablewrap td.act button{padding:4px 10px;font-size:12px}
+.tablewrap td.act button + button{margin-left:6px}
+.tablewrap td.nowrap{white-space:nowrap}
 ul{margin:6px 0 0;padding-left:20px}
 #voiceGroups h3{margin:12px 0 4px;color:var(--sc-ink)}
 .guide{border:1px solid var(--sc-edge);border-radius:10px;padding:10px 12px;background:var(--sc-field-bg);margin:8px 0 10px}
@@ -467,6 +475,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <div class="row">
 <button id="btn-tasks-refresh" type="button" data-role="tasks-refresh">刷新</button>
 <button id="btn-artifacts-clear" type="button" data-role="artifacts-clear">清空产物</button>
+<button id="btn-history-clear" type="button" data-role="history-clear">清空历史</button>
 </div>
 <p id="tasksMsg" class="message" role="status" aria-live="polite"></p>
 <h3>当前任务</h3>
@@ -477,9 +486,13 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 </div>
 <div id="taskQueue" class="hint"></div>
 <h3>历史任务</h3>
-<table id="taskHistoryTable"><thead><tr><th>时间</th><th>歌曲</th><th>来源会话</th><th>结果</th><th>操作</th></tr></thead><tbody id="taskHistoryBody"></tbody></table>
+<div class="tablewrap">
+<table id="taskHistoryTable"><colgroup><col style="width:150px"><col style="width:16%"><col style="width:26%"><col><col style="width:120px"></colgroup><thead><tr><th>时间</th><th>歌曲</th><th>来源会话</th><th>结果</th><th>操作</th></tr></thead><tbody id="taskHistoryBody"></tbody></table>
+</div>
 <h3>产物管理 <span id="artifactSummary" class="hint"></span></h3>
-<table id="artifactTable"><thead><tr><th>时间</th><th>歌曲</th><th>来源会话</th><th>音色 / 变调</th><th>大小</th><th>操作</th></tr></thead><tbody id="artifactBody"></tbody></table>
+<div class="tablewrap">
+<table id="artifactTable"><colgroup><col style="width:150px"><col style="width:18%"><col style="width:22%"><col style="width:15%"><col style="width:80px"><col style="width:130px"></colgroup><thead><tr><th>时间</th><th>歌曲</th><th>来源会话</th><th>音色 / 变调</th><th>大小</th><th>操作</th></tr></thead><tbody id="artifactBody"></tbody></table>
+</div>
 </section>
 </div>
 
@@ -491,7 +504,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const plain = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
   const SECRET_KEYS = ['neteaseCookie', 'cloudApiKey'];
-  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual', 'applio-update', 'ui-stop', 'import-all-discovered', 'tasks-refresh', 'artifacts-clear'];
+  const ROLES = ['refresh-status', 'save', 'copy-error', 'copy-sources', 'engine-preset', 'voice-file', 'import-voice', 'voice-pick', 'delete-voice', 'reload-config', 'song-query', 'song-pick', 'clip-start', 'clip-duration', 'target-pick', 'chat-id', 'acapella', 'resend-task', 'panel-tab', 'open-ui', 'copy-ui', 'voice-path', 'local-applio', 'local-prereqs', 'local-separator', 'install-step', 'cloud-test', 'log-copy', 'log-toggle', 'log-latest', 'install-cancel', 'copy-manual', 'applio-update', 'ui-stop', 'import-all-discovered', 'tasks-refresh', 'artifacts-clear', 'history-clear'];
   const ACTION_IDS = ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'];
   const ENABLED_KEY = 'enabled';
 
@@ -1150,18 +1163,24 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     if (!list.length) { emptyRow(body, 5, '暂无历史任务。'); return; }
     for (const row of list) {
       const tr = document.createElement('tr');
-      addCell(tr, new Date(row.at || Date.now()).toLocaleString());
+      addCell(tr, new Date(row.at || Date.now()).toLocaleString()).className = 'nowrap';
       addCell(tr, row.title || row.taskId || '—');
       addCell(tr, sessionLabel(row.chatId), row.chatId || '');
       const failText = row.ok ? '成功' : ('[' + (row.stage || '—') + '] ' + scrub(row.message || '失败') + (row.detail && row.detail !== row.message ? ' · ' + scrub(row.detail).slice(0, 160) : ''));
       addCell(tr, failText, failText);
       const td = document.createElement('td');
+      td.className = 'act';
       if (row.taskId) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = '重发';
         btn.addEventListener('click', () => void doTaskResend(row.taskId));
         td.appendChild(btn);
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = '删除';
+        del.addEventListener('click', () => void doHistoryDelete(row.taskId));
+        td.appendChild(del);
       }
       tr.appendChild(td);
       body.appendChild(tr);
@@ -1176,12 +1195,13 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     if (!items.length) { emptyRow(body, 6, '暂无产物；试唱成功后会出现在这里。'); return; }
     for (const it of items) {
       const tr = document.createElement('tr');
-      addCell(tr, new Date(it.at || it.mtime || Date.now()).toLocaleString());
+      addCell(tr, new Date(it.at || it.mtime || Date.now()).toLocaleString()).className = 'nowrap';
       addCell(tr, it.title || it.name);
       addCell(tr, sessionLabel(it.chatId), it.chatId || '');
       addCell(tr, (it.voice || '—') + ' / ' + pitchLabel(it.pitch));
       addCell(tr, fmtBytes(it.size), it.name);
       const td = document.createElement('td');
+      td.className = 'act';
       if (it.canResend && it.taskId) {
         const rb = document.createElement('button');
         rb.type = 'button';
@@ -1218,6 +1238,23 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     try {
       const r = await action('resend', { taskId });
       message('tasksMsg', (r && r.message) || '已重新发送', r && r.ok === false ? 'error' : 'success');
+      void loadTasks(true);
+    } catch (error) { fail('tasksMsg', error); }
+  }
+  async function doHistoryDelete(taskId) {
+    if (!taskId) return;
+    if (!window.confirm('删除这条任务记录？（已生成的产物不受影响）')) return;
+    try {
+      const r = await action('job', { op: 'delete-history', taskId });
+      message('tasksMsg', (r && r.message) || '已删除任务记录', 'success');
+      void loadTasks(true);
+    } catch (error) { fail('tasksMsg', error); }
+  }
+  async function doHistoryClear() {
+    if (!window.confirm('清空全部历史任务记录？（已生成的产物不受影响）')) return;
+    try {
+      const r = await action('job', { op: 'clear-history' });
+      message('tasksMsg', (r && r.message) || '已清空历史记录', 'success');
       void loadTasks(true);
     } catch (error) { fail('tasksMsg', error); }
   }
@@ -1954,6 +1991,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
   $('btn-refresh-status').addEventListener('click', () => void loadStatus());
   $('btn-tasks-refresh').addEventListener('click', () => void loadTasks());
   $('btn-artifacts-clear').addEventListener('click', () => void doArtifactsClear());
+  $('btn-history-clear').addEventListener('click', () => void doHistoryClear());
   $('btn-copy-error').addEventListener('click', () => {
     const live = $('installLogLive');
     const liveText = live && live.textContent ? live.textContent.trim() : '';

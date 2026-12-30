@@ -415,3 +415,4 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 
 - 版本号升为 **0.9.1**（`plugin.json` 与相关测试断言同步；`index.json` 重建收录）。
 - 合并 S38 改动：AI 侧去掉音色与进度等待（对齐 aurabot）、失败提示固定短句并加固投递、面板新增第 7 标签页「任务与产物」、宿主场景提示给出可复制 `chatId`。
+- 修复「任务与产物」页：任务/产物表格加 `.tablewrap` 横向滚动容器 + `colgroup` 定宽 + 单元格长串换行 + 操作列不换行，解决列被挤成竖排/错位；历史任务支持逐条「删除」和「清空历史」（`job` 动作新增 `op: 'delete-history' | 'clear-history'`，`pipeline.deleteHistory/clearHistory` 以磁盘 `history.json` 为准读写，跨进程不会把已删记录写回）。

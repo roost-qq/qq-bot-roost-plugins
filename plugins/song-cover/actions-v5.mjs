@@ -42,6 +42,19 @@ const wrap = (fn) => async (payload = {}, invocation = null) => {
 };
 const must = (cond, msg) => { if (!cond) throw new Error(msg); };
 
+/** S38/S39：job 动作的产物/历史管理子操作（无匹配返回 undefined，由默认 job 分支继续处理）。 */
+function jobManagedOp(pipeline, p) {
+  const op = String((p && p.op) || '');
+  const ops = {
+    artifacts: () => pipeline.listArtifacts(),
+    'delete-artifact': () => pipeline.deleteArtifact(p.name),
+    'clear-artifacts': () => pipeline.clearArtifacts(),
+    'delete-history': () => pipeline.deleteHistory(p.taskId),
+    'clear-history': () => pipeline.clearHistory(),
+  };
+  return ops[op] ? ops[op]() : undefined;
+}
+
 /** S29：复制文件到目标路径（先写临时文件再 rename，避免中断留下半个模型）。 */
 function copyAtomic(src, dest) {
   const tmp = `${dest}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -776,10 +789,9 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
 
     job: wrap((payload) => {
       const p = payload && typeof payload === 'object' ? payload : {};
+      const managed = jobManagedOp(pipeline, p);
+      if (managed !== undefined) return managed;
       const op = String(p.op || '');
-      if (op === 'artifacts') return pipeline.listArtifacts();
-      if (op === 'delete-artifact') return pipeline.deleteArtifact(p.name);
-      if (op === 'clear-artifacts') return pipeline.clearArtifacts();
       const disk = diskState();
       if (op === 'overview') {
         let history = [];
