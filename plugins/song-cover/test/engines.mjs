@@ -267,8 +267,20 @@ test('T7 installSteps 非空且每步是字符串；install() 调 onProgress 且
   ]) {
     const f = path.join(root, 'Applio', rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'preplaced');
   }
+  // 预置假 Python 并 mock 子进程/网络：避免 CI 上真去建 venv / 联网下载（曾耗时 10 分钟拖垮整套 CI）
+  const fakePy = process.platform === 'win32'
+    ? path.join(root, 'env', 'Scripts', 'python.exe')
+    : path.join(root, 'env', 'bin', 'python');
+  fs.mkdirSync(path.dirname(fakePy), { recursive: true });
+  fs.writeFileSync(fakePy, '');
   let calls = 0;
-  const result = await applio.install(root, {}, () => { calls += 1; });
+  const result = await applio.install(root, {}, () => { calls += 1; }, {
+    fetchHead: async () => ({ ok: false }),
+    deps: {
+      run: async () => 'Python 3.12.0\n',
+      fetch: async () => { throw new Error('mock: 不应联网下载'); },
+    },
+  });
   assert.ok(calls >= 1, 'install 至少报一次进度');
   assert.equal(typeof result.ok, 'boolean');
   assert.equal(typeof result.message, 'string');
