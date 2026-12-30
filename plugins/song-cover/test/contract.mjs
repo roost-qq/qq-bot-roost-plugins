@@ -51,11 +51,30 @@ const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 /** 按 Unicode 码点计数：中文一个字算 1，不是 UTF-16 码元。 */
 const cpLen = (s) => Array.from(String(s ?? '')).length;
 
+/** S36：每次 MCP 会话的临时沙箱（数据目录 / launcher / 共享依赖），避免碰本机真实数据目录。 */
+function sandboxEnv() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-contract-'));
+  return {
+    dir,
+    env: {
+      ROOST_LAUNCHER_DIR: dir,
+      SONG_COVER_DATA_DIR: path.join(dir, 'data'),
+      ROOST_DEPS_DIR: path.join(dir, 'deps'),
+    },
+  };
+}
+
+function cleanupDir(dir) {
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* 忽略 */ }
+}
+
 /** 拉起 server.mjs 做一个最小 MCP 会话；进程提前退出立刻让所有等待失败（不干等超时）。 */
 function rpcSession(t, env = {}, timeoutMs = 8000) {
+  const sb = sandboxEnv();
+  t?.after(() => cleanupDir(sb.dir));
   const child = spawn(process.execPath, [SERVER], {
     cwd: ROOT,
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...sb.env, ...env },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let buf = '';

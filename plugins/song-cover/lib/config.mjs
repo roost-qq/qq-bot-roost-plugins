@@ -36,6 +36,16 @@ export function dataDir(env = process.env) {
   return resolve(env.SONG_COVER_DATA_DIR || join(launcherDir(env), 'extension-data', 'song-cover'));
 }
 
+/**
+ * 宿主共享依赖目录（S36）：优先 ROOST_DEPS_DIR；宿主 launcher 拉起 MCP 子进程时会剥掉该变量，
+ * 按安装布局回退 `<launcher>/deps`（与宿主 ext-patch 受管块默认值一致），否则 ffmpeg 探测不到。
+ */
+export function sharedDepsDir(env = process.env, root = ROOT) {
+  const explicit = String((env && env.ROOST_DEPS_DIR) || '').trim();
+  if (explicit) return explicit;
+  return join(launcherDir(env, root), 'deps');
+}
+
 function readObject(file) {
   const v = JSON.parse(readFileSync(file, 'utf8'));
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('配置文件需要 JSON 对象');

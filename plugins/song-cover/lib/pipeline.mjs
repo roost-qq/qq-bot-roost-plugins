@@ -22,7 +22,7 @@ import { basename, delimiter, dirname, join } from 'node:path';
 
 import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
 import { launcherDir } from './config.mjs';
-import { createQueue } from './queue.mjs';
+import { createQueue, readQueueState } from './queue.mjs';
 import { progressOf, queueWithPos } from './progress.mjs';
 import { createDelivery, normalizeTarget } from './delivery.mjs';
 import { rankCandidates } from './rank.mjs';
@@ -510,10 +510,12 @@ export function createPipeline(deps = {}) {
 
   /** S35：队列视图——本进程内存队列优先，否则读落盘的 jobs/state.json；附进度/耗时/排队位次。 */
   function queueView(st) {
-    const disk = readJson(join(p.jobsDir, 'state.json'), null) || {};
+    // S36：落盘快照过残留判定（写入进程已退出 / 旧快照超时则忽略），避免崩溃后一直显示「还在跑」
+    const diskOpts = deps.isAlive ? { now, isAlive: deps.isAlive } : { now };
+    const disk = readQueueState(join(p.jobsDir, 'state.json'), diskOpts);
     const cur = st.current || disk.current || null;
     const ownQueue = Array.isArray(st.queue) && st.queue.length ? st.queue : null;
-    const queue = ownQueue || (Array.isArray(disk.queue) ? disk.queue : []);
+    const queue = ownQueue || disk.queue || [];
     return { current: progressOf(cur, now()), queue: queueWithPos(queue) };
   }
 

@@ -9,9 +9,61 @@
  * 写 <dataDir>/jobs/state.json。stdio 的 server.mjs 与 inprocess 的 actions-v5 是
  * 两个进程——面板读的是这个文件，不是本进程内存（CONTRACT.md §4 / task.md §3.2）。
  */
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { atomicJson, ensureDir, pathsOf } from './store.mjs';
+
+/** S36：无 pid 的旧快照按最后活动时间判残留（超时上限 60 分钟，留 2 小时余量）。 */
+const STALE_AFTER_MS = 2 * 60 * 60 * 1000;
+
+/** 进程是否还活着：process.kill(pid, 0) 不抛（EPERM 也算存在）。 */
+export function pidAlive(pid) {
+  const n = Number(pid);
+  if (!Number.isInteger(n) || n <= 0) return false;
+  try {
+    process.kill(n, 0);
+    return true;
+  } catch (e) {
+    return Boolean(e && e.code === 'EPERM');
+  }
+}
+
+function hasPid(snap) {
+  return snap.pid !== undefined && snap.pid !== null && snap.pid !== '';
+}
+
+function lastActiveAt(snap) {
+  return Number(snap.updatedAt || snap.current?.stageStartedAt || snap.current?.startedAt || 0);
+}
+
+function staleByAge(snap, now, maxAgeMs) {
+  const ts = lastActiveAt(snap);
+  if (!Number.isFinite(ts) || ts <= 0) return true;
+  const t = typeof now === 'function' ? Number(now()) : Number(now);
+  return t - ts > maxAgeMs;
+}
+
+/**
+ * 落盘快照是否已失效（S36）：带 pid 看写入进程是否还活着；
+ * 旧格式没有 pid 时按最后活动时间超过 STALE_AFTER_MS 视为残留。
+ * 进程被杀 / 崩溃后留下的 state.json 不应一直显示成「还在跑」。
+ */
+export function snapshotStale(snap, { now = Date.now, isAlive = pidAlive, maxAgeMs = STALE_AFTER_MS } = {}) {
+  if (!snap || typeof snap !== 'object') return true;
+  if (hasPid(snap)) return !isAlive(Number(snap.pid));
+  return staleByAge(snap, now, maxAgeMs);
+}
+
+/** 读 jobs/state.json 并过滤残留快照；读不到 / 损坏 / 残留都返回空队列。 */
+export function readQueueState(stateFile, opts = {}) {
+  const empty = { current: null, queue: [], length: 0 };
+  if (!stateFile) return empty;
+  let snap = null;
+  try { snap = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { snap = null; }
+  if (snapshotStale(snap, opts)) return empty;
+  const queue = Array.isArray(snap.queue) ? snap.queue : [];
+  return { current: snap.current || null, queue, length: queue.length };
+}
 
 export function createQueue({
   max = 5,
@@ -30,6 +82,8 @@ export function createQueue({
 
   function snapshot() {
     return {
+      pid: process.pid,
+      updatedAt: Date.now(),
       current: current ? { ...current } : null,
       queue: pending.map((j, i) => ({
         taskId: j.taskId || '', query: j.title || j.query || '', chatId: j.chatId || '', pos: i + 1,

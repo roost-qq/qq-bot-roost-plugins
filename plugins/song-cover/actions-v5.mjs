@@ -22,6 +22,7 @@ import { stopApplioUiState } from './lib/applio-proc.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
 import { currentConfig, dataDir, launcherDir, ROOT } from './lib/config.mjs';
 import { pathsOf, readJson } from './lib/store.mjs';
+import { readQueueState } from './lib/queue.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
 import { gateSing } from './lib/sing-perm.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
@@ -112,8 +113,8 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
       });
     } catch { /* 运行时清单写入失败不影响主流程 */ }
   };
-  /** 两进程共享：stdio 进程写 state.json，这里只读文件，不碰内存队列。 */
-  const diskState = () => readJson(stateFile, null);
+  /** 两进程共享：stdio 进程写 state.json，这里只读文件，不碰内存队列；S36 起过滤残留快照。 */
+  const diskState = () => readQueueState(stateFile);
   /** 一键安装进度文件：触发端原子写、面板端轮询读，两进程共享同一份。 */
   const installFile = paths.installFile;
   // S16：实时安装日志（install.log）、当前写入器 / 子进程 pid / 取消标记（同一时间只允许一个安装任务）

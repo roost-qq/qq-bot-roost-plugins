@@ -628,3 +628,12 @@ createQueue(opts) -> {
 - `server.mjs`：`song_cover` schema 新增 `selfVoice`/`maxVoiceSec`/`clipStart`/`vocalVolume`/`instVolume`/`waitSec`，并把前五项透传 `pipeline.request`；`song_status` schema 新增 `taskId`/`waitSec`；handler 改调 `lib/wait-status.mjs` 的 `statusTool` / `coverResult`。
 - `actions-v5.mjs`：`status` 动作优先用 `pipeline.status()` 的 `current`/`queue`（已带进度并含落盘回退），仅缺失时再读 `state.json`。
 - 测试：新增 `test/ui-s35.mjs`（T1–T7）；`test/ui-s33.mjs` T4 缓存键断言改 `v3`。
+
+## S36 追加（2026-12-30）
+
+- `lib/queue.mjs`：导出 `pidAlive(pid)`、`snapshotStale(snap, { now, isAlive, maxAgeMs })`、`readQueueState(stateFile, opts)`；`snapshot()` 增加 `pid`、`updatedAt`；无 pid 旧快照超 2 小时判残留。
+- `lib/pipeline.mjs`：`queueView` 改用 `readQueueState`（支持 `deps.isAlive` 注入）。
+- `actions-v5.mjs`：`diskState` 改用 `readQueueState`（`status` / `job` 忽略残留状态）。
+- `lib/config.mjs`：新增 `sharedDepsDir(env, root)`（`ROOST_DEPS_DIR` 优先，否则 `<launcherDir>/deps`）。
+- `server.mjs`：`getPipeline()` 传入 `env = { ...process.env, ROOST_DEPS_DIR: sharedDepsDir(process.env) }`，`currentConfig({ env })` 与 `dataDir(env)` 共用。
+- 测试：新增 `test/ui-s36.mjs`（T1–T5）；`test/contract.mjs` 的 `rpcSession` 注入临时沙箱数据目录；`test/pipeline.mjs` T11 状态夹具补 `pid`/`updatedAt`。

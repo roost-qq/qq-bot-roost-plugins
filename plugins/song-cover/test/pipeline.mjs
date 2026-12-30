@@ -406,6 +406,7 @@ test('T11 actions-v5 九动作都是函数、返回 promise；status/job 读落�
   const { createActions } = await importFresh(path.join(EXT, 'actions-v5.mjs'));
   const dataDir = tmp('p11');
   writeFile(path.join(dataDir, 'jobs', 'state.json'), JSON.stringify({
+    pid: process.pid, updatedAt: Date.now(),
     current: { taskId: 'tk1', title: '歌', stage: '换声', chatId: 'group:1', startedAt: 1 },
     queue: [], length: 0,
   }));

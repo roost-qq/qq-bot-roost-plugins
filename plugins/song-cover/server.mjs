@@ -16,7 +16,7 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
-import { MANIFEST, currentConfig, dataDir } from './lib/config.mjs';
+import { MANIFEST, currentConfig, dataDir, sharedDepsDir } from './lib/config.mjs';
 import { stopEngineOnExit, attachExitStop } from './lib/applio-proc.mjs';
 import { createPipeline } from './lib/pipeline.mjs';
 import { statusTool, coverResult } from './lib/wait-status.mjs';
@@ -82,7 +82,12 @@ const resultOf = (out, isError = false) => ({ content: [{ type: 'text', text: JS
 let pipeline = null;
 /** 懒建 pipeline：进程启动不碰配置/磁盘，只在该工具被调用时才读。 */
 function getPipeline() {
-  if (!pipeline) pipeline = createPipeline({ getConfig: () => currentConfig(), dir: dataDir() });
+  if (!pipeline) {
+    // S36：宿主 ext-launcher 只透传白名单 env，MCP 子进程拿不到 ROOST_DEPS_DIR；
+    // 按安装布局补回 `<launcher>/deps`，否则 ffmpeg 探测为 false、任务直接报环境没装好。
+    const env = { ...process.env, ROOST_DEPS_DIR: sharedDepsDir(process.env) };
+    pipeline = createPipeline({ getConfig: () => currentConfig({ env }), dir: dataDir(env), env });
+  }
   return pipeline;
 }
 

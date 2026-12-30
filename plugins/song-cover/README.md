@@ -384,3 +384,10 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - **按次参数**：MCP `song_cover` 新增 `selfVoice`（`female`/`male`）、`maxVoiceSec`（30–300 整数）、`clipStart`（`auto`/`head`）、`vocalVolume`（0.2–2）、`instVolume`（0.1–2）。只影响本次任务（`job.overrides` 叠到配置副本，不写全局配置）；非法值中文拒绝；参与截取（`validateSongClip` 上限取按次 `maxVoiceSec`）、定调（`selfVoice`）、混音（音量）与缓存键（前缀升 `v3`，音量进键）。
 - **等待**：MCP `song_status` 新增 `taskId`（返回 `task.state` = `queued`/`running`/`done`/`unknown`，附 `pos`/`current`/`result`）与 `waitSec`（0–60 秒：有 `taskId` 等到任务进历史，否则等到阶段变化或任务结束）；`song_cover` 新增 `waitSec`（入队后最多等这么多秒，返回 `done`/`result`）。
 - 测试：新增 `test/ui-s35.mjs`（T1–T7）。
+
+## 残留任务状态过滤 + MCP 子进程 ffmpeg 兜底（S36）
+
+- **残留任务状态过滤**：`jobs/state.json` 写入时带 `pid` 与 `updatedAt`；读取（`lib/queue.mjs` 的 `readQueueState` / `snapshotStale`）时若写入进程已退出、或旧格式无 pid 且最后活动超过 2 小时，视为残留并忽略（`current: null`、队列空）。`lib/pipeline.mjs` 的 `queueView` 与 `actions-v5.mjs` 的 `status` / `job` 都走这套判定，进程崩溃/被杀后不会再一直显示「排队中」。
+- **MCP 子进程 ffmpeg 兜底**：宿主 `ext-launcher` 拉起 MCP 子进程时只透传白名单 env，不带 `ROOST_DEPS_DIR`；`server.mjs` 现在通过 `config.mjs` 的 `sharedDepsDir()` 在缺失时按安装布局回退 `<launcher>/deps`，`song_status` 的 `parts.ffmpeg` 与分离器 PATH 注入恢复正常。
+- **契约测试数据隔离**：`test/contract.mjs` 的 `rpcSession` 为每次会话建临时沙箱并注入 `SONG_COVER_DATA_DIR` / `ROOST_LAUNCHER_DIR` / `ROOST_DEPS_DIR`，本机已装扩展时不再往真实 `extension-data` 入队「测试歌」，`contract` T4 与连带的 `align` / `panel` 回归锁全绿。
+- **验证**：新增 `test/ui-s36.mjs`（T1–T5）；全量 31 套全绿；5 项改坏实证均变红。
