@@ -171,6 +171,7 @@ async function growInner({ t, commit }) {
   if (out.skipped) return { ok: true, skipped: out.skipped, target: t, mode: out.mode };
 
   const clean = sanitizeEntries(out.entries, out.rowsData || []);
+  let stepClamped = { newClamped: 0, maturityClamped: 0, total: 0 };
 
   if (commit) {
     let discarded = false;
@@ -181,7 +182,19 @@ async function growInner({ t, commit }) {
        * 不判这一下，旧分析完成时会把条目写回去，还顺手把会话切回成长人格。
        */
       if (isStale(gen0, rec)) { discarded = true; return; }
-      if (clean.entries.length) mergeEntries(t, clean.entries);
+      if (clean.entries.length) {
+        const clampOut = {};
+        mergeEntries(t, clean.entries, clampOut);
+        stepClamped = {
+          newClamped: clampOut.newClamped || 0,
+          maturityClamped: clampOut.maturityClamped || 0,
+          total: (clampOut.newClamped || 0) + (clampOut.maturityClamped || 0),
+        };
+        if (stepClamped.total > 0) {
+          // 只记数字，不记录条目正文
+          noteLog(t, `步长限幅：newClamped=${stepClamped.newClamped} maturityClamped=${stepClamped.maturityClamped}`);
+        }
+      }
     });
     if (discarded) throw new Error('分析期间成长被重置，本次结果已丢弃');
   }
@@ -192,6 +205,7 @@ async function growInner({ t, commit }) {
     mode: out.mode,
     added: commit ? clean.entries.length : 0,
     proposed: clean.entries.length,
+    stepClamped,
     dropped: clean.dropped,
     entries: after.entries,
     target: t,

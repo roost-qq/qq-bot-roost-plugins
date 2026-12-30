@@ -156,8 +156,9 @@ test('page has the ten planned top-level sections in order with only three expan
   assert.match(html, /id="platforms-section"[\s\S]*id="save-platforms"[\s\S]*id="logs-section"/);
 });
 
-test('page displays plugin 0.7.0 and does not retain obsolete baseline text', () => {
-  assert.match(html, /v0\.7\.0/);
+test('page displays plugin 0.8.1 and does not retain obsolete baseline text', () => {
+  assert.match(html, /v0\.8\.1/);
+  assert.equal(html.includes('v0.7.0'), false);
   assert.equal(html.includes('v0.2.0'), false);
   assert.doesNotMatch(html, /验收中/);
   assert.match(html, /读取可能影响未读状态/);

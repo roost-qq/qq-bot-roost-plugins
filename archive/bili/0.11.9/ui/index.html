@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>刷 B 站</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --fg: #1f2329; --fg-2: #4e5969; --muted: #86909c;
+    --line: #eef0f3; --card: #fff; --page: #fafbfc;
+    --accent: #fb7299; --accent-soft: #ffe9f0;
+    --ok: #1f8a4c; --warn: #b45309; --danger: #c0392b;
+    --shadow: 0 1px 2px rgba(16,24,40,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #e8eaed; --fg-2: #c2c7cf; --muted: #8b919b;
+      --line: #2a2f37; --card: #1b1e24; --page: #14171c;
+      --accent: #ff9bbb; --accent-soft: #3a2430;
+      --ok: #4cc38a; --warn: #e0a458; --danger: #f07171; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 18px 22px 40px;
+    font: 13px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    color: var(--fg); background: var(--page); -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 990px; margin: 0 auto; }
+
+  .top { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+  .top h1 { font-size: 17px; font-weight: 650; margin: 0; }
+  .top .stamp { color: var(--muted); font-size: 11.5px; margin-left: auto; }
+  .lead { color: var(--fg-2); font-size: 12.5px; margin: 0 0 14px; line-height: 1.7; }
+
+  .h2-right { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+  .h2-right button { padding: 4px 10px; font-size: 12px; }
+  .row-acts { display: flex; align-items: center; gap: 10px; padding: 10px 0 2px; flex-wrap: wrap; }
+  .sub-h { font-size: 12px; color: var(--muted); margin: 6px 0 6px; }
+  #stats { margin-top: 12px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 4px 18px 16px; margin-bottom: 14px; box-shadow: var(--shadow);
+  }
+  .card > h2 {
+    display: flex; align-items: center; font-size: 13px; font-weight: 650; margin: 14px 0 2px;
+  }
+  .card > h2::before {
+    content: ''; width: 3px; height: 13px; border-radius: 2px;
+    background: var(--accent); margin-right: 8px;
+  }
+  .card > .card-sub { color: var(--muted); font-size: 11.5px; margin: 2px 0 0 11px; }
+
+  button {
+    font: inherit; font-size: 12.5px; padding: 6px 14px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--card); color: var(--fg);
+    cursor: pointer; transition: .15s; white-space: nowrap;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(1.06); color: #fff; }
+  button.ghost { border-color: transparent; color: var(--muted); padding: 6px 8px; }
+  button.ghost:hover { color: var(--accent); background: var(--accent-soft); }
+  button:disabled { opacity: .45; cursor: default; }
+
+  input[type=text], input[type=password], input[type=number], select {
+    font: inherit; font-size: 12.5px; width: 100%; padding: 7px 10px;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--page); color: var(--fg); transition: .15s;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  /* 运行状态 */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .stat {
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--page);
+  }
+  .stat .k { color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+  .stat .v { font-size: 13px; font-weight: 600; }
+  .stat .v.small { font-size: 12px; font-weight: 500; color: var(--fg-2); }
+  .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+  .dot.ok { background: var(--ok); }
+  .dot.off { background: var(--muted); }
+  .dot.warn { background: var(--warn); }
+
+  /* 两列 */
+  .row {
+    display: grid; grid-template-columns: minmax(200px, 300px) 1fr;
+    gap: 32px; padding: 16px 0; border-top: 1px solid var(--line); align-items: center;
+  }
+  .row:first-of-type { border-top: 0; }
+  .side .label { font-size: 12.5px; font-weight: 600; }
+  .side .hint { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
+  .ctl { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+  @media (max-width: 640px) {
+    .row { grid-template-columns: 1fr; gap: 8px; }
+    body { padding: 14px 14px 32px; }
+  }
+
+  .switch {
+    position: relative; width: 52px; height: 30px; border-radius: 99px;
+    background: #d5dae2; cursor: pointer; flex: 0 0 auto; transition: background .18s;
+    border: 0; padding: 0;
+  }
+  .switch::after {
+    content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.18); transition: left .18s;
+  }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { left: 25px; }
+  .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .slider { display: flex; align-items: center; gap: 12px; width: 100%; }
+  .slider input[type=range] {
+    -webkit-appearance: none; appearance: none; flex: 1 1 auto; min-width: 90px;
+    height: 4px; border-radius: 99px; background: var(--line); outline: none;
+  }
+  .slider input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); border: 2px solid var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.2);
+    cursor: pointer;
+  }
+  .slider input[type=range]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; background: var(--accent);
+    border: 2px solid var(--card); cursor: pointer;
+  }
+  .bubble {
+    flex: 0 0 auto; min-width: 62px; text-align: center; padding: 3px 9px;
+    border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+    font-size: 11.5px; font-weight: 600;
+  }
+  .slider input[type=number] { flex: 0 0 82px; width: 82px; text-align: center; padding: 5px 6px; }
+
+  .cookie-line { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; width: 100%; }
+  .cookie-line code {
+    flex: 0 0 auto; width: 76px; text-align: right; color: var(--muted);
+    font-size: 11.5px; font-family: ui-monospace, Consolas, monospace;
+  }
+  .cookie-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+  .cookie-acts .note { color: var(--muted); font-size: 11px; }
+
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 14px 0 16px; }
+  .toolbar .spacer { flex: 1 1 auto; }
+  .savebar { display: flex; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); margin-top: 4px; }
+  .savebar .note { color: var(--muted); font-size: 11.5px; }
+
+  .dm-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 6px; }
+  .dm-form .full { grid-column: 1 / -1; }
+  .dm-acts { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .dm-result { margin-top: 10px; font-size: 12px; color: var(--fg-2); }
+  .dm-result.ok { color: var(--ok); }
+  .dm-result.warn { color: var(--warn); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); gap: 12px; }
+  .count { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
+  .shot { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #000; }
+  .shot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+  .shot span { position: absolute; left: 6px; bottom: 5px; font-size: 11px; color: #fff; background: rgba(0,0,0,.55); padding: 1px 6px; border-radius: 6px; }
+  .video {
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    display: flex; flex-direction: column; background: var(--card); transition: .15s;
+  }
+  .video:hover { border-color: var(--accent); box-shadow: 0 4px 14px rgba(22,104,220,.08); }
+  .video img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #0001; }
+  .video .body { padding: 9px 10px 11px; }
+  .video .title { font-weight: 600; font-size: 12.5px; line-height: 1.5; margin-bottom: 5px; }
+  .video .meta { color: var(--muted); font-size: 11px; margin-bottom: 5px; }
+  .video a { color: var(--accent); text-decoration: none; font-size: 11.5px; }
+  .video a:hover { text-decoration: underline; }
+
+  .empty { color: var(--muted); font-size: 12.5px; padding: 26px 0; text-align: center; }
+  .err { color: var(--danger); font-size: 11.5px; margin-top: 8px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 10.5px; background: var(--accent-soft); color: var(--accent); }
+
+  /**
+   * 「ta 刷过什么」：一列一条，左边时间 + 她做了什么，右边标题 + 感想。
+   * 左边固定 84px，长列表扫下来时间是对齐的（跟 aurabot 那页同一个版式）。
+   */
+  .hist { display: grid; grid-template-columns: 84px 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .hist:first-child { border-top: 0; }
+  .hist .when { color: var(--muted); font-size: 11px; line-height: 1.6; }
+  .hist .what { min-width: 0; }
+  .hist .what a { color: var(--accent); text-decoration: none; font-size: 12.5px; font-weight: 600; }
+  .hist .what a:hover { text-decoration: underline; }
+  .hist .what b { font-size: 12.5px; }
+  .hist .say { color: var(--fg-2); font-size: 12px; line-height: 1.7; margin-top: 3px; word-break: break-word; }
+  .hist .acts { color: var(--muted); font-size: 11px; margin-top: 3px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    background: rgba(17,24,39,.92); color: #fff; padding: 9px 18px; border-radius: 9px;
+    font-size: 12.5px; opacity: 0; pointer-events: none; transition: opacity .18s;
+    max-width: 80%; z-index: 40;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>刷 B 站</h1>
+    <span id="master-wrap" style="display:flex;align-items:center;gap:8px;margin-left:14px">
+      <span class="stamp" style="margin:0">总开关</span>
+      <button type="button" class="switch" id="master" role="switch" aria-checked="true"></button>
+    </span>
+    <span class="tag" id="pending" hidden></span>
+    <span class="stamp" id="stamp">读着…</span>
+    <button type="button" id="reload">刷新</button>
+    <button type="button" class="primary" id="save">保存</button>
+  </div>
+  <div class="err" id="save-err" style="margin:-2px 0 8px"></div>
+  <p class="lead">她会定时去 B 站刷几个视频，读简介、字幕和热评，按自己的性格决定评不评论、要不要私聊分享给你。这一页改的是她的行为偏好：登录态、刷的频率、推送门槛、写动作开关。</p>
+
+  <div class="card">
+    <h2>刷 B 站</h2>
+    <p class="card-sub">她会定时去 B 站刷几个视频：从你的兴趣、记忆里你喜欢的东西和下面「额外想看的方向」挑方向去搜，读简介、字幕和热评，再按自己的性格决定评不评论、要不要私聊分享给你、记住什么。你在 QQ 里发 B 站链接或分享卡片，她也能点进去看完再聊。</p>
+    <div id="cookie-slot"><div class="empty">读着…</div></div>
+    <div class="row-acts">
+      <button type="button" id="act-login">检查登录</button>
+      <span class="note" id="login-note"></span>
+    </div>
+    <div class="stats" id="stats">
+      <div class="stat"><div class="k">登录</div><div class="v small">读着…</div></div>
+    </div>
+  </div>
+
+  <div id="settings"><div class="empty">读着…</div></div>
+
+  <div class="card">
+    <h2>截图库 <span class="count" id="gal-count">0 / 60</span>
+      <span class="h2-right"><button type="button" class="ghost" id="gal-refresh">刷新</button></span>
+    </h2>
+    <p class="card-sub">刷一轮时顺手截的帧落在这里；想让她顺手截图，把「看画面」里的「刷一轮时顺手截几张」改成大于 0。</p>
+    <div id="gallery"><div class="empty">还没有截图</div></div>
+  </div>
+
+  <div class="card">
+    <h2>ta 刷过什么
+      <span class="h2-right">
+        <button type="button" id="act-replies">看看有没有人回 ta</button>
+        <button type="button" id="act-share" title="自动挑最新刷到的一条，生成官方卡片直接发给主人，不经过模型（不受群推送开关影响）">现在分享</button>
+        <button type="button" class="primary" id="act-feed">现在刷一轮</button>
+      </span>
+    </h2>
+    <p class="card-sub" id="act-line">今天自动刷了 0 轮 · 评论 0 条</p>
+    <div id="recent"><div class="empty">还没有记录。点右上角「现在刷一轮」试试。</div></div>
+    <div class="sub-h" style="margin-top:14px">谁回了 ta <span class="note" id="replies-note"></span></div>
+    <div id="replies"><div class="empty">还没查过。点右上角「看看有没有人回 ta」。</div></div>
+  </div>
+
+  <div class="card">
+    <h2>发弹幕</h2>
+    <p class="card-sub">走的是同一套写动作：默认只试运行，关掉「写操作试运行」才真的提交；自动弹幕开关管的是她刷的时候，这里是你手动发。</p>
+    <div class="dm-form">
+      <div class="full">
+        <input type="text" id="dm-link" placeholder="视频链接或 BV 号，例如 BV1xx411c7mD">
+      </div>
+      <div>
+        <input type="number" id="dm-seconds" min="0" step="1" placeholder="出现时间（秒）">
+      </div>
+      <div>
+        <select id="dm-position">
+          <option value="scroll">滚动</option>
+          <option value="top">顶部</option>
+          <option value="bottom">底部</option>
+        </select>
+      </div>
+      <div class="full">
+        <input type="text" id="dm-text" maxlength="100" placeholder="弹幕文字，最多 100 字">
+      </div>
+    </div>
+    <div class="dm-acts">
+      <button type="button" id="dm-inspect">检查视频（不发送）</button>
+      <button type="button" class="primary" id="dm-send">发送弹幕</button>
+      <span class="note" id="dm-hint"></span>
+    </div>
+    <div class="dm-result" id="dm-result"></div>
+  </div>
+
+  <div class="card">
+    <h2>热门
+      <span class="h2-right"><button type="button" id="act-refresh">刷新热门</button></span>
+    </h2>
+    <div class="grid" id="videos"><div class="empty">读着…</div></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const ID = 'bili';
+  const API = '/roost/api';
+  const $ = (s) => document.querySelector(s);
+
+  let cfg = null;
+  let draft = {};
+  let secrets = {};
+  let busy = false;
+  let meta = null;
+  /** 宿主里配置过的群；为空时「推送群号」退化成手填 */
+  let groups = [];
+
+  const toast = (msg) => {
+    const t = $('#toast');
+    t.textContent = String(msg || '');
+    t.classList.add('show');
+    clearTimeout(t._h);
+    t._h = setTimeout(() => t.classList.remove('show'), 2200);
+  };
+
+  async function op(name, arg) {
+    try {
+      const r = await fetch(`${API}/quick`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ op: name, arg: arg || {}, chatId: '' }),
+      });
+      const j = await r.json().catch(() => null);
+      return j || { ok: false, message: `HTTP ${r.status}` };
+    } catch (e) {
+      return { ok: false, message: '连不上面板：' + (e && e.message ? e.message : e) };
+    }
+  }
+
+  /**
+   * 设置分组，顺序照 aurabot 那页：
+   *   「刷 B 站」（Cookie + 登录，单独一张卡）→「怎么刷」→「评论、回复和分享」→「看画面」。
+   *
+   * 每一项都必须是**她真会用的**：没有模板、没有占位开关。
+   */
+  const GROUPS = [
+    {
+      title: '怎么刷',
+      hint: '手动点「现在刷一轮」一定会开独立会话让她看内容、再决定评不评论、发不发弹幕、要不要分享；后台定时刷由下面「定时刷时让她自己看」控制，并且只在「主动搭话」里设的醒着时间内跑。',
+      keys: ['feedIntervalMin', 'feedMaxRunsPerDay', 'feedPerRun', 'feedKeywords', 'feedMinViews', 'feedMaxAgeDays', 'feedActiveHours', 'aiDecide'],
+    },
+    {
+      title: '评论、回复和分享',
+      hint: '评论、弹幕和回复都要登录。试运行开着时只记日志不发。',
+      keys: ['ownerName', 'autoComment', 'autoDanmaku', 'autoLike', 'pushOwner', 'pushGroup', 'pushGroupTarget', 'pushDailyLimit', 'pushPerFeed', 'pushMinPlay', 'pushApproval', 'pushCover', 'writeDryRun', 'writeDailyLimit'],
+    },
+    {
+      title: '看画面（抽帧 + 视觉）',
+      hint: '默认只读标题、简介、字幕和热评。打开「让她看画面」会抽几帧交给模型描述；截的图同时进「截图库」，聊天里也能让她发。',
+      keys: ['vision', 'autoShotCount', 'shotKeep', 'shotWidth', 'shotDir', 'ffmpegPath'],
+      extra: () => visionExtra(),
+    },
+  ];
+
+  function useSlider(f) {
+    if (f.type !== 'number') return false;
+    const min = Number.isFinite(Number(f.min)) ? Number(f.min) : 0;
+    const max = Number.isFinite(Number(f.max)) ? Number(f.max) : null;
+    return max !== null && max - min <= 300;
+  }
+
+  function unitOf(key) {
+    if (key === 'feedIntervalMin') return (v) => (Number(v) === 0 ? '关' : `${v} 分钟`);
+    if (key === 'pushDailyLimit') return (v) => `${v} 条`;
+    if (key === 'writeDailyLimit') return (v) => `${v} 次`;
+    if (key === 'shotKeep') return (v) => `${v} 张`;
+    if (key === 'hotPoolSize') return (v) => `${v} 条`;
+    if (key === 'defaultLimit') return (v) => `${v} 条`;
+    return (v) => String(v);
+  }
+
+  function rowEl(label, hint) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const side = document.createElement('div');
+    side.className = 'side';
+    const l = document.createElement('div');
+    l.className = 'label';
+    l.textContent = label;
+    side.append(l);
+    if (hint) {
+      const h = document.createElement('div');
+      h.className = 'hint';
+      h.textContent = hint;
+      side.append(h);
+    }
+    const ctl = document.createElement('div');
+    ctl.className = 'ctl';
+    row.append(side, ctl);
+    return { row, ctl };
+  }
+
+  function makeSwitch(on, onChange) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'switch' + (on ? ' on' : '');
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', String(on));
+    b.onclick = () => {
+      const next = !b.classList.contains('on');
+      b.classList.toggle('on', next);
+      b.setAttribute('aria-checked', String(next));
+      onChange(next);
+    };
+    return b;
+  }
+
+  function field(spec, key) {
+    const f = spec.find((x) => x.key === key);
+    if (!f) return null;
+
+    if (f.key === 'cookie') {
+      const { row, ctl } = rowEl(f.label, f.hint);
+      ctl.style.display = 'block';
+      const wrap = document.createElement('div');
+      wrap.style.width = '100%';
+      ['sessdata', 'bili_jct'].forEach((part) => {
+        const line = document.createElement('div');
+        line.className = 'cookie-line';
+        const code = document.createElement('code');
+        code.textContent = part === 'sessdata' ? 'SESSDATA=' : 'bili_jct=';
+        const input = document.createElement('input');
+        input.type = 'password';
+        input.autocomplete = 'off';
+        const isSet = Boolean(cfg && cfg.secretSet && cfg.secretSet[key]);
+        input.placeholder = isSet ? '已设置（留空不改）' : (part === 'sessdata' ? '粘贴 SESSDATA 的值' : '粘贴 bili_jct 的值');
+        input.dataset.part = part;
+        input.oninput = () => {
+          const s = (wrap.querySelector('[data-part=sessdata]').value || '').trim();
+          const j = (wrap.querySelector('[data-part=bili_jct]').value || '').trim();
+          const pieces = [];
+          if (s) pieces.push('SESSDATA=' + s);
+          if (j) pieces.push('bili_jct=' + j);
+          secrets[key] = pieces.join('; ');
+        };
+        line.append(code, input);
+        wrap.append(line);
+      });
+      const acts = document.createElement('div');
+      acts.className = 'cookie-acts';
+      const show = document.createElement('button');
+      show.type = 'button';
+      show.className = 'ghost';
+      show.textContent = '显示';
+      show.onclick = () => {
+        const showing = show.textContent === '隐藏';
+        wrap.querySelectorAll('input').forEach((i) => { i.type = showing ? 'password' : 'text'; });
+        show.textContent = showing ? '显示' : '隐藏';
+      };
+      const note = document.createElement('span');
+      note.className = 'note';
+      note.textContent = '也可以直接粘整串 Cookie；两行填一行也能用';
+      acts.append(show, note);
+      /** 扫码登录：点一下起 headless 浏览器出码，扫完自动写 cookie.txt */
+      const qrBtn = document.createElement('button');
+      qrBtn.type = 'button';
+      /** 用普通按钮而不是 ghost：之前它是灰字，实际没人看见 */
+      qrBtn.className = '';
+      qrBtn.textContent = '扫码登录';
+      qrBtn.style.borderColor = 'var(--accent)';
+      qrBtn.style.color = 'var(--accent)';
+      qrBtn.onclick = () => act('qr_start');
+      const qrCancel = document.createElement('button');
+      qrCancel.type = 'button';
+      qrCancel.className = 'ghost';
+      qrCancel.textContent = '取消';
+      qrCancel.onclick = () => act('qr_cancel');
+      qrCancel.hidden = true;
+      qrCancel.id = 'qr-cancel';
+      acts.append(qrBtn, qrCancel);
+      wrap.append(acts);
+      const qrBox = document.createElement('div');
+      qrBox.id = 'qr-box';
+      wrap.append(qrBox);
+      ctl.append(wrap);
+      return row;
+    }
+
+    /**
+     * 推送群：一律从下拉选，**永远不让用户碰 openid**。
+     *
+     * 三档：
+     *   · 不推（留空）——**默认**，没选就一条都不往群里发；
+     *   · 自动 · 最近说话的群——推送时现挑，按活跃时间排序、跳过没有
+     *     group_push 授权的（这样换群、换机器人都不会失效）；
+     *   · 具体某个群——想固定推就选它。名字没学到时用尾号，至少能区分。
+     */
+    if (f.key === 'pushGroupTarget') {
+      const { row, ctl } = rowEl(
+        '推送到哪个群',
+        groups.length
+          ? '不选就不推群。选「自动」= 每次推给最近说话的那个群'
+          : '还没有群说过话。等群里有消息，宿主会自己认出来，这里就会出现',
+      );
+      const sel = document.createElement('select');
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = '不推（留空）';
+      sel.append(none);
+      const auto = document.createElement('option');
+      auto.value = 'recent';
+      auto.textContent = '自动 · 最近说话的群';
+      auto.title = '推送时现挑：按最近活跃排序，跳过没有 group_push 授权的群';
+      sel.append(auto);
+
+      const ago = (t) => {
+        const v = Number(t) || 0;
+        if (!v) return '';
+        const min = Math.round((Date.now() - v) / 60000);
+        if (min < 1) return ' · 刚刚说过话';
+        if (min < 60) return ` · ${min} 分钟前说过话`;
+        const hr = Math.round(min / 60);
+        if (hr < 24) return ` · ${hr} 小时前说过话`;
+        return ` · ${Math.round(hr / 24)} 天前说过话`;
+      };
+      groups.forEach((g) => {
+        const o = document.createElement('option');
+        o.value = g.chatId;
+        /**
+         * 只显示群名（+ 最近活跃）。32 位 openid 铺在下拉里既看不完也记不住，
+         * 本来就是要摆脱的东西。
+         */
+        const name = g.name || `未命名群 · ${String(g.chatId).slice(-6)}`;
+        o.textContent = `${name}${ago(g.lastSeenAt)}`;
+        o.title = g.name ? g.name : '群名还没学到（群里有人说话之后会补上）';
+        sel.append(o);
+      });
+      /** 已保存的值不在候选里（换过机器人 / 群名字没学到）：补一项，别让下拉变空白 */
+      const cur = String(draft[key] || '');
+      if (cur && cur !== 'recent' && cur !== 'group:recent' && !groups.some((g) => g.chatId === cur)) {
+        const o = document.createElement('option');
+        o.value = cur;
+        o.textContent = `当前设置 · ${cur.slice(-6)}`;
+        o.title = '这一项不在候选里，可能机器人换过或群名还没学到';
+        sel.append(o);
+      }
+      sel.value = cur;
+      sel.onchange = () => { draft[key] = sel.value; };
+      ctl.append(sel);
+      return row;
+    }
+
+    if (f.type === 'boolean') {
+      const { row, ctl } = rowEl(f.label, f.hint);
+      /**
+       * 开关一拨就存：开关是最常改的东西，为它专门去点一次「保存」很别扭，
+       * 而且面板上「改了不生效」的错觉大多来自这里。防抖 350ms，
+       * 连着拨几个只写一次盘。
+       */
+      ctl.append(makeSwitch(draft[key] === true, (v) => { draft[key] = v; queueSave(); }));
+      return row;
+    }
+
+    if (useSlider(f)) {
+      const { row, ctl } = rowEl(f.label, f.hint);
+      const box = document.createElement('div');
+      box.className = 'slider';
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.min = String(f.min);
+      range.max = String(f.max);
+      range.step = '1';
+      range.value = String(Number(draft[key]) || 0);
+      const bubble = document.createElement('span');
+      bubble.className = 'bubble';
+      const fmt = unitOf(key);
+      const num = document.createElement('input');
+      num.type = 'number';
+      num.min = String(f.min);
+      num.max = String(f.max);
+      num.value = String(Number(draft[key]) || 0);
+      bubble.textContent = fmt(Number(draft[key]) || 0);
+      const sync = (v) => {
+        const n = Number(v);
+        draft[key] = n;
+        range.value = String(n);
+        num.value = String(n);
+        bubble.textContent = fmt(n);
+      };
+      range.oninput = () => sync(range.value);
+      num.oninput = () => { if (num.value !== '') sync(num.value); };
+      box.append(range, bubble, num);
+      ctl.append(box);
+      return row;
+    }
+
+    const { row, ctl } = rowEl(f.label, f.hint);
+    if (f.type === 'select') {
+      const sel = document.createElement('select');
+      (f.options || []).forEach((o) => {
+        const v = typeof o === 'object' ? o.value : o;
+        const l = typeof o === 'object' ? (o.label || o.value) : o;
+        const opt = document.createElement('option');
+        opt.value = String(v); opt.textContent = String(l);
+        sel.append(opt);
+      });
+      sel.value = draft[key] == null ? '' : String(draft[key]);
+      sel.onchange = () => { draft[key] = sel.value; };
+      ctl.append(sel);
+      return row;
+    }
+    const input = document.createElement('input');
+    input.type = f.type === 'number' ? 'number' : 'text';
+    if (f.min !== undefined) input.min = String(f.min);
+    if (f.max !== undefined) input.max = String(f.max);
+    if (f.placeholder) input.placeholder = f.placeholder;
+    input.value = draft[key] == null ? '' : String(draft[key]);
+    input.oninput = () => {
+      draft[key] = f.type === 'number'
+        ? (input.value === '' ? '' : Number(input.value))
+        : input.value;
+    };
+    ctl.append(input);
+    return row;
+  }
+
+  /** Cookie 单独画在「刷 B 站」卡里：它是这张卡的入口，不该混进设置分组 */
+  function renderCookie() {
+    const slot = document.querySelector('#cookie-slot');
+    if (!slot) return;
+    slot.textContent = '';
+    if (!cfg || !cfg.spec) return;
+    const el = field(cfg.spec, 'cookie');
+    if (el) slot.append(el);
+    else slot.append(Object.assign(document.createElement('div'), { className: 'empty', textContent: '这个版本没有 Cookie 项' }));
+  }
+
+  /**
+   * ffmpeg 状态与安装进度。
+   *
+   * ## 为什么不能只看 `meta.ffmpeg`
+   *
+   * `meta` 是扩展写进 `ui-data.json` 的快照，只有扩展自己算过才有值；
+   * 面板刚打开时它可能是**上一次进程**留下的旧值（写着「没找到」，
+   * 而 ffmpeg 早就装好了）。用户于是反复点「装 ffmpeg」，而宿主那边
+   * 每次都立刻回「已经装好了」——表现就是**闪一下、没有进度**。
+   *
+   * 现在以宿主的 `sharedDeps.status` 为准：它现读磁盘，是唯一真相。
+   *
+   * ## 进度从哪来
+   *
+   * `install()` 是一次几十秒的 npm 调用，宿主在模块里维护 `installing`；
+   * 面板每 1.5 秒问一次，显示「已 N 秒」。刷新页面也不会丢——状态在宿主，
+   * 不在这个变量里。
+   */
+  let deps = null;
+  let depsTimer = null;
+
+  /** 本地乐观态：刚点下去、宿主还没把 installing 置起来的这一两秒 */
+  let ffmpegJob = null;
+
+  async function refreshDeps() {
+    const r = await op('sharedDeps.status');
+    if (r && r.ok !== false && typeof r === 'object') deps = r;
+    syncVisionNote();
+    /** 装完了就停止轮询；还在装就继续问 */
+    const running = Boolean(deps && deps.installing);
+    if (running && !depsTimer) {
+      depsTimer = setInterval(() => { void refreshDeps(); }, 1500);
+    } else if (!running && depsTimer) {
+      clearInterval(depsTimer);
+      depsTimer = null;
+    }
+  }
+
+  /** 宿主那边的安装状态（只认 ffmpeg 这个包） */
+  function installingNow() {
+    const it = deps && deps.installing;
+    if (!it || !/ffmpeg/i.test(String(it.name || ''))) return null;
+    return it;
+  }
+
+  function ffmpegLine() {
+    const inst = installingNow();
+    if (inst) {
+      const sec = Math.max(0, Math.round((Number(inst.elapsedMs) || 0) / 1000));
+      const step = String(inst.step || '').slice(0, 80);
+      return {
+        color: 'var(--fg-2)',
+        text: `正在安装 ffmpeg（约 62 MB）… 已 ${sec} 秒${step ? ` · ${step}` : '，第一次要几分钟'}`,
+        btn: 'none',
+      };
+    }
+    if (ffmpegJob && ffmpegJob.state === 'running') {
+      const sec = Math.max(0, Math.round((Date.now() - ffmpegJob.startedAt) / 1000));
+      return { color: 'var(--fg-2)', text: `正在安装 ffmpeg（约 62 MB）… 已 ${sec} 秒，第一次要几分钟`, btn: 'none' };
+    }
+    if (ffmpegJob && ffmpegJob.state === 'error') {
+      return { color: 'var(--danger)', text: `装失败：${ffmpegJob.message || '未知原因'}`, btn: '重试' };
+    }
+
+    /** 以宿主为准；拿不到宿主状态时退回扩展的快照 */
+    const path = deps ? String(deps.ffmpeg || '') : String((meta && meta.ffmpeg && meta.ffmpeg.path) || '');
+    if (path) return { color: 'var(--ok)', text: `✓ 已找到 ffmpeg：${path}`, btn: 'none' };
+
+    const dir = deps ? String(deps.dir || '') : String((meta && meta.ffmpeg && meta.ffmpeg.dir) || '');
+    if (!deps) return { color: 'var(--muted)', text: 'ffmpeg 状态还没读出来…', btn: 'none' };
+    return {
+      color: 'var(--warn)',
+      text: `✗ 没找到 ffmpeg：抽帧会被跳过${dir ? `（共享目录：${dir}）` : ''}`,
+      btn: '装到框架共享目录（约 62 MB）',
+    };
+  }
+
+  function fillVisionNote(box) {
+    box.textContent = '';
+    const line = ffmpegLine();
+    box.style.color = line.color;
+    const span = document.createElement('span');
+    span.id = 'vision-text';
+    span.textContent = line.text;
+    box.append(span);
+    if (line.btn === 'none') return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'act-ffmpeg';
+    btn.style.marginLeft = '10px';
+    btn.textContent = line.btn;
+    box.append(btn);
+  }
+
+  function visionExtra() {
+    const box = document.createElement('div');
+    box.className = 'hint';
+    box.id = 'vision-note';
+    box.style.marginTop = '10px';
+    fillVisionNote(box);
+    return box;
+  }
+
+  /**
+   * meta 或安装状态变了就刷这一行。
+   *
+   * 安装中只改文字、不重建按钮——每秒重建一次会让按钮闪，也容易点错。
+   */
+  function syncVisionNote() {
+    const box = document.querySelector('#vision-note');
+    if (!box) return;
+    const inst = installingNow();
+    if (inst || (ffmpegJob && ffmpegJob.state === 'running')) {
+      const text = document.querySelector('#vision-text');
+      if (text) {
+        const line = ffmpegLine();
+        box.style.color = line.color;
+        text.textContent = line.text;
+      }
+      return;
+    }
+    fillVisionNote(box);
+  }
+
+  /**
+   * 真正去装。
+   *
+   * 装在 `<数据目录>/deps`（框架共享目录）而不是扩展自己这里：一份装了所有
+   * 扩展都能用，扩展升级/卸载也不会把它删掉。
+   *
+   * **先问一次宿主**：已经装好了就直接说「已经装好了」，不再跑一遍 npm。
+   * 以前这里无条件调 install，宿主秒回 `skipped`，界面上就是「闪一下」——
+   * 用户以为没装上，反复点。
+   */
+  async function installFfmpeg() {
+    if (installingNow() || (ffmpegJob && ffmpegJob.state === 'running')) return;
+
+    ffmpegJob = { state: 'running', startedAt: Date.now(), message: '' };
+    syncVisionNote();
+
+    /** 先看一眼：已经就绪就别折腾，直接告诉用户 */
+    await refreshDeps();
+    if (deps && deps.ffmpeg) {
+      ffmpegJob = { state: 'done', startedAt: 0, message: '' };
+      syncVisionNote();
+      toast(`ffmpeg 已经装好了：${deps.ffmpeg}`);
+      return;
+    }
+
+    let r = null;
+    try {
+      r = await op('sharedDeps.install', { name: '@ffmpeg-installer/ffmpeg' });
+    } catch (e) {
+      r = { ok: false, message: String((e && e.message) || e) };
+    }
+    ffmpegJob = r && r.ok
+      ? { state: 'done', startedAt: 0, message: '' }
+      : { state: 'error', startedAt: 0, message: String((r && r.message) || '未知原因') };
+
+    /** 拿宿主的最新状态：装完之后的那份才是真的 */
+    await refreshDeps();
+    const path = deps ? String(deps.ffmpeg || '') : '';
+    if (ffmpegJob.state === 'done') toast(path ? `装好了：${path}` : '装好了');
+    else toast('装失败：' + ffmpegJob.message);
+    syncVisionNote();
+    await loadData();
+  }
+
+  function renderSettings() {
+    const box = $('#settings');
+    box.textContent = '';
+    if (!cfg || !cfg.spec || !cfg.spec.length) {
+      const d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = '这个扩展没有声明设置项';
+      box.append(d);
+      return;
+    }
+    const spec = cfg.spec;
+    const used = new Set();
+    GROUPS.forEach((g) => {
+      const keys = g.keys.filter((k) => spec.some((f) => f.key === k));
+      if (!keys.length) return;
+      const card = document.createElement('div');
+      const h = document.createElement('h2');
+      h.textContent = g.title;
+      card.append(h);
+      if (g.hint) {
+        const sub = document.createElement('p');
+        sub.className = 'card-sub';
+        sub.textContent = g.hint;
+        card.append(sub);
+      }
+      keys.forEach((k) => {
+        used.add(k);
+        const el = field(spec, k);
+        if (el) card.append(el);
+      });
+      /** 卡片自己带一块（比如 ffmpeg 状态行 + 装 ffmpeg 按钮） */
+      if (typeof g.extra === 'function') {
+        const more = g.extra();
+        if (more) card.append(more);
+      }
+      box.append(card);
+    });
+    /** cookie 在「刷 B 站」那张卡里单独画；enabled 在页头总开关上 */
+    const rest = spec.filter((f) => !used.has(f.key) && f.key !== 'enabled' && f.key !== 'cookie');
+    if (rest.length) {
+      const card = document.createElement('div');
+      const h = document.createElement('h2');
+      h.textContent = '其它';
+      card.append(h);
+      rest.forEach((f) => {
+        const el = field(spec, f.key);
+        if (el) card.append(el);
+      });
+      box.append(card);
+    }
+  }
+
+  function renderStats() {
+    const box = $('#stats');
+    box.textContent = '';
+    const acc = meta && meta.account ? meta.account : null;
+    const feed = meta && meta.feed ? meta.feed : null;
+    const push = meta && meta.push ? meta.push : null;
+    const items = [
+      {
+        k: '登录',
+        v: acc ? (acc.isLogin ? acc.uname || '已登录' : '没登录（只能看）') : '还没检查',
+        dot: acc ? (acc.isLogin ? 'ok' : 'warn') : 'off',
+        small: true,
+      },
+      {
+        k: '定时刷',
+        v: feed ? (feed.enabled ? `每 ${feed.minutes} 分钟` : '关着') : '—',
+        dot: feed && feed.enabled ? 'ok' : 'off',
+      },
+      {
+        k: '上次刷',
+        v: feed && feed.lastAt ? new Date(feed.lastAt).toLocaleString() : '还没刷过',
+        small: true,
+      },
+      {
+        k: '今日推送',
+        v: push ? `${push.pushed} / ${push.pushLimit} 条` : '—',
+        small: true,
+      },
+      {
+        k: '今日写动作',
+        v: push ? `${push.writes} / ${push.writeLimit} 次` : '—',
+        small: true,
+      },
+    ];
+    if (feed && feed.error) {
+      items.push({ k: '上次没刷成', v: feed.error, dot: 'warn', small: true });
+    }
+    if (meta && meta.write && meta.write.paused) {
+      items.push({ k: '写动作暂停', v: meta.write.paused, dot: 'warn', small: true });
+    }
+    items.forEach((it) => {
+      const d = document.createElement('div');
+      d.className = 'stat';
+      const k = document.createElement('div');
+      k.className = 'k';
+      k.textContent = it.k;
+      const v = document.createElement('div');
+      v.className = 'v' + (it.small ? ' small' : '');
+      if (it.dot) {
+        const dot = document.createElement('span');
+        dot.className = 'dot ' + it.dot;
+        v.append(dot);
+      }
+      v.append(document.createTextNode(String(it.v)));
+      d.append(k, v);
+      box.append(d);
+    });
+  }
+
+  /** 扫码区：等待时显示二维码，成功后清掉 */
+  function renderQr() {
+    const box = document.querySelector('#qr-box');
+    const cancel = document.querySelector('#qr-cancel');
+    if (!box) return;
+    const q = meta && meta.qr;
+    box.textContent = '';
+    /**
+     * `scanned` 也要继续显示二维码：用户扫完还没在手机上点确认，
+     * 这时候把图收掉反而让人以为流程断了。
+     */
+    const waiting = Boolean(q && (q.state === 'waiting' || q.state === 'scanned'));
+    if (cancel) cancel.hidden = !waiting;
+    if (!waiting) {
+      if (q && q.state === 'done') {
+        const ok = document.createElement('div');
+        ok.className = 'hint';
+        ok.style.color = 'var(--ok)';
+        ok.textContent = '已登录，cookie 已写入。';
+        box.append(ok);
+      } else if (q && (q.state === 'error' || q.state === 'expired')) {
+        const err = document.createElement('div');
+        err.className = 'hint';
+        err.style.color = 'var(--warn)';
+        err.textContent = q.message || '出码失败，再点一次';
+        box.append(err);
+      }
+      return;
+    }
+    const img = document.createElement('img');
+    img.src = API + '/ext-pages?id=bili&file=ui/qr.png&t=' + Date.now();
+    img.alt = 'B 站登录二维码';
+    /**
+     * 220px 且 `pixelated`：二维码是按整数倍放大的黑白方块，
+     * 交给浏览器平滑插值会让边缘发灰、模块糊在一起，手机更容易扫不出。
+     */
+    img.style.cssText = 'width:220px;height:220px;border-radius:10px;border:1px solid var(--line);margin-top:10px;display:block;image-rendering:pixelated;background:#fff';
+    const tip = document.createElement('div');
+    tip.className = 'hint';
+    tip.textContent = q.state === 'scanned'
+      ? (q.message || '已扫码，在手机上点确认')
+      : '用手机 B 站 App 扫码，扫完在手机上点确认';
+    box.append(img, tip);
+    syncQrPoll();
+  }
+
+  /**
+   * 截图库。
+   *
+   * 列表来自 `shots/index.json`（扩展抽帧后顺手写的），图片走 `/ext-pages`。
+   * 两处都用同一个相对路径，因为服务器把路径卡在扩展目录内。
+   */
+  async function loadGallery() {
+    const box = $('#gallery');
+    const tag = $('#gal-count');
+    if (!box) return;
+    const limit = Number(meta && meta.gallery && meta.gallery.limit) || 60;
+    try {
+      const r = await fetch(`${API}/ext-pages?id=bili&file=shots/index.json&t=${Date.now()}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json();
+      const items = Array.isArray(j && j.items) ? j.items : [];
+      if (tag) tag.textContent = `${Number(j && j.total) || items.length} / ${limit}`;
+      box.textContent = '';
+      if (!items.length) {
+        const d = document.createElement('div');
+        d.className = 'empty';
+        d.textContent = '还没有截图。把设置里的「刷一轮时顺手截几张」改成大于 0，再点「现在刷一轮」。';
+        box.append(d);
+        return;
+      }
+      const grid = document.createElement('div');
+      grid.className = 'grid';
+      for (const it of items) {
+        const href = `${API}/ext-pages?id=bili&file=${encodeURIComponent(it.file)}`;
+        const a = document.createElement('a');
+        a.className = 'shot';
+        a.href = href;
+        a.target = '_blank';
+        a.rel = 'noreferrer';
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.alt = it.bvid || '';
+        img.src = href;
+        const sp = document.createElement('span');
+        sp.textContent = `${String(it.bvid || '').slice(2, 8)} · ${it.at}s`;
+        a.append(img, sp);
+        grid.append(a);
+      }
+      box.append(grid);
+    } catch {
+      if (tag) tag.textContent = `0 / ${limit}`;
+      box.textContent = '';
+      const d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = '还没有截图。';
+      box.append(d);
+    }
+  }
+
+  /**
+   * 谁回了 ta。
+   *
+   * 列表在 `replies.json`（回复是数组，塞不进只支持一层标量的 meta）。
+   * 只读展示：要不要回、怎么回由模型决定，页面不替你说话。
+   */
+  async function loadReplies() {
+    const box = $('#replies');
+    const note = $('#replies-note');
+    if (!box) return;
+    try {
+      const r = await fetch(`${API}/ext-pages?id=bili&file=replies.json&t=${Date.now()}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json();
+      const items = Array.isArray(j && j.items) ? j.items : [];
+      if (note) {
+        const st = (meta && meta.replies) || null;
+        note.textContent = st && st.unread ? `有 ${st.unread} 条新的` : (items.length ? `共 ${items.length} 条` : '');
+      }
+      box.textContent = '';
+      if (!items.length) {
+        const d = document.createElement('div');
+        d.className = 'empty';
+        d.textContent = '还没有人回 ta（或者还没查过）。';
+        box.append(d);
+        return;
+      }
+      for (const it of items.slice(0, 8)) {
+        const row = document.createElement('div');
+        row.className = 'hint';
+        row.style.marginTop = '8px';
+        const who = document.createElement('b');
+        who.textContent = it.name || '有人';
+        const when = it.time ? ` · ${new Date(Number(it.time)).toLocaleString()}` : '';
+        const head = document.createElement('div');
+        head.append(who, document.createTextNode(`${when}`));
+        const say = document.createElement('div');
+        say.textContent = `「${it.text || ''}」`;
+        const mine = document.createElement('div');
+        mine.style.opacity = '.7';
+        mine.textContent = it.myText ? `ta 原来说：${it.myText}` : '';
+        const src = document.createElement('div');
+        src.style.opacity = '.7';
+        src.textContent = it.title ? `在《${it.title}》下` : '';
+        row.append(head, say, mine, src);
+        box.append(row);
+      }
+    } catch {
+      box.textContent = '';
+      const d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = '还没有查过谁回 ta。';
+      box.append(d);
+    }
+  }
+
+  /** 「ta 刷过什么」：今日计数 + 上次刷的结果 */
+  /** 相对时间：这条记录是「几分钟前」的，比绝对时间好扫 */
+  function timeAgo(at) {
+    const t = Number(at) || 0;
+    if (!t) return '';
+    const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (sec < 60) return '刚刚';
+    const min = Math.round(sec / 60);
+    if (min < 60) return `${min} 分钟前`;
+    const hr = Math.round(min / 60);
+    if (hr < 24) return `${hr} 小时前`;
+    const day = Math.round(hr / 24);
+    if (day < 30) return `${day} 天前`;
+    return new Date(t).toLocaleDateString();
+  }
+
+  /** kind → 面板上的中文；和 `lib/history.mjs` 的 KIND_TEXT 保持一致 */
+  const KIND_TEXT = {
+    watch: '看了', comment: '评论', danmaku: '弹幕',
+    share: '分享给你', like: '点赞', reply: '回复了别人',
+  };
+
+  /**
+   * 「ta 刷过什么」的列表。
+   *
+   * 版式照 aurabot：左边一栏固定宽度写「3 分钟前 / 看了」，右边是
+   * 《标题》链接 + 她自己那句感想 + 顺手做过什么。列表长的时候时间列
+   * 对齐，比一行一句摘要好扫得多——原来这里只有「上次刷：某时某分 ·
+   * 5 条」，看不见她到底看了什么、想了什么。
+   */
+  function renderHistory(items) {
+    const box = $('#recent');
+    if (!box) return;
+    box.textContent = '';
+    const list = Array.isArray(items) ? items : [];
+
+    if (!list.length) {
+      const d = document.createElement('div');
+      d.className = 'empty';
+      /**
+       * 手动「现在刷一轮」一定会开独立会话让她看，不受「让她自己看这一轮」
+       * 开关影响（那个开关只管后台定时刷）。所以空着就是「还没点过」，
+       * 不要再按 aiDecide 分叉出「开关关着」的文案——那会让用户以为按钮
+       * 坏了、还得去翻设置。
+       */
+      d.textContent = '还没有记录。点右上角「现在刷一轮」，她会看几条再说说感想。';
+      box.append(d);
+      return;
+    }
+
+    for (const it of list.slice(0, 20)) {
+      const row = document.createElement('div');
+      row.className = 'hist';
+
+      const when = document.createElement('div');
+      when.className = 'when';
+      when.textContent = timeAgo(it.at);
+      const kind = document.createElement('div');
+      kind.textContent = KIND_TEXT[it.kind] || String(it.kind || '看了');
+      when.append(kind);
+
+      const what = document.createElement('div');
+      what.className = 'what';
+      const title = String(it.title || '');
+      const bvid = String(it.bvid || '');
+      if (bvid && /^BV[0-9A-Za-z]{10}$/.test(bvid)) {
+        const a = document.createElement('a');
+        a.href = `https://www.bilibili.com/video/${bvid}`;
+        a.target = '_blank';
+        a.rel = 'noreferrer noopener';
+        a.textContent = `《${title || bvid}》`;
+        what.append(a);
+      } else if (title) {
+        const b = document.createElement('b');
+        b.textContent = `《${title}》`;
+        what.append(b);
+      }
+      const say = String(it.text || '');
+      if (say) {
+        const d = document.createElement('div');
+        d.className = 'say';
+        d.textContent = say;
+        what.append(d);
+      }
+      const acts = Array.isArray(it.acts) ? it.acts.filter(Boolean) : [];
+      if (acts.length) {
+        const d = document.createElement('div');
+        d.className = 'acts';
+        d.textContent = acts.map((a) => KIND_TEXT[a] || a).join(' · ');
+        what.append(d);
+      }
+      row.append(when, what);
+      box.append(row);
+    }
+  }
+
+  /**
+   * 读 `history.json`（记录是数组，塞不进宿主透传的 `meta`）。
+   *
+   * 和 `replies.json` 一样走 `/ext-pages`：一次 fetch 一整个文件，
+   * 不占扩展动作通道，也不写盘。
+   */
+  async function loadHistory() {
+    try {
+      const r = await fetch(`${API}/ext-pages?id=bili&file=history.json&t=${Date.now()}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json();
+      renderHistory(Array.isArray(j && j.items) ? j.items : []);
+    } catch {
+      renderHistory([]);
+    }
+  }
+
+  function renderActivity() {
+    const line = $('#act-line');
+    if (!line) return;
+    const st = (meta && meta.stats) || null;
+    const feed = (meta && meta.feed) || null;
+    const n = (v) => Number(v) || 0;
+    line.textContent = st
+      ? `今天自动刷了 ${n(st.rounds)} 轮 · 评论 ${n(st.comments)} 条 · 弹幕 ${n(st.danmaku)} 条`
+        + ` · 回复 ${n(st.replies)} 条${feed && feed.lastAt ? ` · 上次 ${timeAgo(feed.lastAt)}` : ''}`
+        + '（手动刷不占次数）'
+      : '今天还没有记录';
+  }
+
+  /**
+   * 二维码在等扫码时每 2 秒拉一次状态。
+   *
+   * 轮询发生在**宿主进程**里的那个定时器（`qr_start` 之后每 2 秒查一次
+   * B 站接口），结果写进 `ui-data.json`；页面不主动问就永远停在
+   * 「等手机扫码」——之前就是这样，非得手动点刷新才看到「已登录」。
+   */
+  let qrPoll = null;
+  function syncQrPoll() {
+    const q = meta && meta.qr;
+    const need = Boolean(q && (q.state === 'waiting' || q.state === 'scanned'));
+    if (need && !qrPoll) {
+      qrPoll = setInterval(() => { void loadData(); }, 2000);
+    } else if (!need && qrPoll) {
+      clearInterval(qrPoll);
+      qrPoll = null;
+    }
+  }
+
+  function renderDanmaku() {
+    const d = meta && meta.danmaku;
+    const out = $('#dm-result');
+    out.className = 'dm-result';
+    out.textContent = d
+      ? `《${d.title || d.bvid}》 · ${d.duration || 0} 秒${d.text ? ` · 「${d.text}」` : ''} · ${d.message || ''}`
+      : '';
+    if (d && d.dryRun) out.classList.add('warn');
+    else if (d && d.ok) out.classList.add('ok');
+  }
+
+  async function loadGroups() {
+    const r = await op('groups.list');
+    if (r && r.ok && Array.isArray(r.groups)) groups = r.groups;
+  }
+
+  async function loadConfig() {
+    await loadGroups();
+    const r = await op('extensions.config.get', { id: ID });
+    if (!r || r.ok === false) {
+      const d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = '读不到设置：' + String((r && r.message) || '未知原因');
+      $('#settings').textContent = '';
+      $('#settings').append(d);
+      return;
+    }
+    cfg = r;
+    draft = Object.assign({}, r.values || {});
+    secrets = {};
+    renderCookie();
+    renderSettings();
+    syncMaster();
+    /** 读设置完成后重刷一遍历史：空态文案不再依赖任何开关状态 */
+    void loadHistory();
+  }
+
+  /** 顶部总开关：直接落到 enabled，保存整份 values 以免把别的项冲掉 */
+  function syncMaster() {
+    const on = draft.enabled !== false;
+    const b = document.querySelector('#master');
+    if (!b) return;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', String(on));
+  }
+
+  async function save() {
+    if (busy) return;
+    busy = true;
+    $('#save').disabled = true;
+    $('#save-err').textContent = '';
+    const payloadSecrets = {};
+    Object.keys(secrets).forEach((k) => { payloadSecrets[k] = secrets[k]; });
+    const r = await op('extensions.config.save', { id: ID, values: draft, secrets: payloadSecrets });
+    busy = false;
+    $('#save').disabled = false;
+    if (!r || r.ok === false) {
+      $('#save-err').textContent = String((r && r.message) || '保存失败');
+      return;
+    }
+    toast(r.message || '已保存');
+    await loadConfig();
+    await loadData();
+  }
+
+  /**
+   * 开关的自动保存。
+   *
+   * 和手动 `save()` 的区别：
+   *   · **不 reload 表单**——重画会把用户正在拨的下一个开关的状态冲掉；
+   *   · 只传 values，`secrets: {}` 表示「不碰密钥」（宿主只 patch 传入的键）；
+   *   · 失败只写错误行，不挡后续操作。
+   */
+  let autoTimer = null;
+  function queueSave() {
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(async () => {
+      const r = await op('extensions.config.save', { id: ID, values: draft, secrets: {} });
+      if (!r || r.ok === false) {
+        $('#save-err').textContent = String((r && r.message) || '保存失败');
+        return;
+      }
+      $('#save-err').textContent = '';
+      toast('已保存');
+    }, 350);
+  }
+
+  function bvOf(s) {
+    const m = String(s || '').match(/BV[0-9A-Za-z]{10}/);
+    return m ? m[0] : '';
+  }
+
+  async function loadData() {
+    try {
+      const r = await fetch(`${API}/extensions/ui/data?id=${encodeURIComponent(ID)}`);
+      const j = await r.json();
+      meta = j && j.meta ? j.meta : null;
+      renderStats();
+      renderDanmaku();
+      renderQr();
+      renderActivity();
+      /** 「ta 刷过什么」的内容在单独文件里（数组进不了 meta），每次刷新顺手读一遍 */
+      void loadHistory();
+      /** 扫码等待期间每 2 秒回来看一次；扩展那边也在同时查 cookie */
+      if (meta && meta.qr && meta.qr.state === 'waiting') {
+        clearTimeout(window.__qrPoll);
+        window.__qrPoll = setTimeout(() => { loadData(); }, 2000);
+      }
+
+      const box = $('#videos');
+      box.textContent = '';
+      const rows = Array.isArray(j && j.rows) ? j.rows : [];
+      if (!rows.length) {
+        const d = document.createElement('div');
+        d.className = 'empty';
+        d.textContent = '还没有数据。点「刷新热门」试试。';
+        box.append(d);
+      } else {
+        rows.forEach((v) => {
+          const card = document.createElement('div');
+          card.className = 'video';
+          const img = document.createElement('img');
+          img.loading = 'lazy';
+          img.alt = '';
+          if (typeof v.cover === 'string' && /^https?:\/\//i.test(v.cover)) img.src = v.cover;
+          const body = document.createElement('div');
+          body.className = 'body';
+          const title = document.createElement('div');
+          title.className = 'title';
+          title.textContent = v.title || '';
+          const m = document.createElement('div');
+          m.className = 'meta';
+          m.textContent = [v.author, v.playText, v.durText, v.area].filter(Boolean).join(' · ');
+          body.append(title, m);
+          if (typeof v.url === 'string' && /^https?:\/\//i.test(v.url)) {
+            const a = document.createElement('a');
+            a.href = v.url; a.target = '_blank'; a.rel = 'noreferrer noopener';
+            a.textContent = '在 B 站打开';
+            body.append(a);
+          }
+          card.append(img, body);
+          box.append(card);
+        });
+      }
+      const when = j && j.updatedAt ? new Date(j.updatedAt).toLocaleString() : '还没更新过';
+      $('#stamp').textContent = '更新于 ' + when;
+      syncVisionNote();
+      const pending = Array.isArray(j && j.pendingActions) ? j.pendingActions.length : 0;
+      $('#pending').hidden = pending === 0;
+      if (pending) $('#pending').textContent = `${pending} 个动作排队中`;
+    } catch (e) {
+      $('#stamp').textContent = '读不到数据：' + (e && e.message ? e.message : e);
+    }
+  }
+
+  /**
+   * 动作名 → 按钮。动作用的是进程内执行，慢的那个（「现在刷一轮」要等她
+   * 看完，可能一分多钟）期间按钮必须有反馈：不然点了没动静，用户会以为
+   * 没点上，再点一次就是连刷两轮。
+   */
+  const ACT_BTN = {
+    refresh_hot: '#act-refresh',
+    feed_now: '#act-feed',
+    check_login: '#act-login',
+    check_replies: '#act-replies',
+    test_share: '#act-share',
+    danmaku_inspect: '#dm-inspect',
+    danmaku_send: '#dm-send',
+  };
+  /** 慢动作的进行中文案；没写就用原名 */
+  const ACT_BUSY = {
+    feed_now: '她正在看…',
+    check_replies: '正在查…',
+    test_share: '正在发…',
+  };
+
+  async function act(name, payload, opts = {}) {
+    const silent = Boolean(opts && opts.silent);
+    const arg = { id: ID, action: name };
+    if (payload) arg.payload = payload;
+
+    const btn = ACT_BTN[name] ? document.querySelector(ACT_BTN[name]) : null;
+    const btnText = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      if (ACT_BUSY[name]) btn.textContent = ACT_BUSY[name];
+    }
+
+    let r = null;
+    try {
+      r = await op('extensions.ui.action', arg);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = btnText; }
+    }
+
+    const ok = Boolean(r && r.ok);
+    const msg = r && r.message ? r.message : (ok ? '已交给扩展' : '没交上');
+    if (!silent) toast(msg);
+    /** toast 只有两秒，失败原因同时钉在工具栏和顶部，方便回看 */
+    const tag = document.querySelector('#pending');
+    if (!silent && tag) {
+      tag.hidden = false;
+      /** 进程内是同步执行完才返回的，说「等扩展处理」会让人以为还没跑 */
+      tag.textContent = ok
+        ? (r && r.mode === 'inprocess' ? '已执行' : '已提交，等扩展处理')
+        : '没提交上：' + msg;
+    }
+    if (!ok) {
+      const stamp = document.querySelector('#stamp');
+      if (stamp) stamp.textContent = '动作没提交上：' + msg;
+    }
+    /** 进程内动作是同步返回的，几乎不用等；走队列的才需要留一点时间 */
+    if (ok) setTimeout(() => { loadData(); }, r && r.mode === 'inprocess' ? 120 : 700);
+    return r;
+  }
+
+  $('#act-refresh').onclick = () => act('refresh_hot');
+  $('#act-feed').onclick = () => act('feed_now');
+  $('#act-login').onclick = () => act('check_login');
+  const rpBtn = document.querySelector('#act-replies');
+  if (rpBtn) rpBtn.onclick = async () => { await act('check_replies'); await loadReplies(); };
+  /** 现在分享：自动挑最新一条，走直连协议发卡片给主人，不经模型 */
+  const shareBtn = document.querySelector('#act-share');
+  if (shareBtn) shareBtn.onclick = () => act('test_share');
+  const galBtn = document.querySelector('#gal-refresh');
+  if (galBtn) galBtn.onclick = () => { void loadGallery(); };
+  /**
+   * ffmpeg 装到**框架的共享目录**（`<数据目录>/deps`），不装扩展自己这里：
+   * 一份装了所有扩展都能用，扩展升级/卸载也不会把它删掉。
+   * 所以这个按钮不走扩展动作，直接调宿主的共享依赖接口。
+   */
+  /**
+   * 装 ffmpeg：**事件委托**。
+   *
+   * 按钮长在「看画面」卡里，而那张卡是 `renderSettings()` 每次重建的——
+   * 直接 `$('#act-ffmpeg').onclick = ...` 只对当时那个节点有效，重建一次就失效。
+   *
+   * 装到框架共享目录（`<数据目录>/deps`），不装扩展自己这里：
+   * 一份装了所有扩展都能用，扩展升级/卸载也不会把它删掉。
+   */
+  /**
+   * 装 ffmpeg 的按钮用**事件委托**：它长在「看画面」卡里，而那张卡是
+   * `renderSettings()` 每次重建的——直接 `$('#act-ffmpeg').onclick = ...`
+   * 只对当时那个节点有效，重建一次就失效（点了没反应）。
+   */
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'act-ffmpeg') void installFfmpeg();
+  });
+
+  $('#master').onclick = async () => {
+    const next = !$('#master').classList.contains('on');
+    $('#master').classList.toggle('on', next);
+    draft.enabled = next;
+    const r = await op('extensions.config.save', { id: ID, values: Object.assign({}, draft, { enabled: next }), secrets: {} });
+    toast(r && r.ok ? (next ? '已开启' : '已关闭') : '没保存上');
+  };
+  $('#reload').onclick = () => { loadConfig(); loadData(); };
+  $('#save').onclick = save;
+
+  $('#dm-inspect').onclick = () => {
+    const bvid = bvOf($('#dm-link').value);
+    if (!bvid) return toast('没认出 BV 号，贴视频链接或 BV 号都行');
+    act('danmaku_inspect', { bvid });
+  };
+  $('#dm-send').onclick = () => {
+    const bvid = bvOf($('#dm-link').value);
+    const text = $('#dm-text').value.trim();
+    if (!bvid) return toast('没认出 BV 号');
+    if (!text) return toast('弹幕文字是空的');
+    act('danmaku_send', {
+      bvid, text,
+      seconds: Number($('#dm-seconds').value) || 0,
+      position: $('#dm-position').value,
+    });
+  };
+
+  loadConfig();
+  loadData();
+  void loadGallery();
+  void loadReplies();
+  void loadHistory();
+  /**
+   * ffmpeg 状态**问宿主**，不看 `ui-data.json` 里的旧快照。
+   *
+   * 那个快照可能来自上一次进程（写着「没找到」），而 ffmpeg 早就装好了；
+   * 用户照着它去点安装，宿主秒回「已经装好了」，界面上就是闪一下。
+   * 顺手也把「正在装」的状态接上：刷新页面不会丢掉进度。
+   */
+  void refreshDeps();
+
+  /**
+   * 打开页面就自己查一次登录态。
+   *
+   * 之前要用户先点「检查登录」才知道登没登，而面板上那格一直显示上次的
+   * 缓存值（可能几天前）。这里静默跑一次：不弹 toast、不改「已执行」标签，
+   * 成功只是把状态格刷新成真的。
+   */
+  setTimeout(() => { void act('check_login', null, { silent: true }); }, 700);
+})();
+</script>
+</body>
+</html>

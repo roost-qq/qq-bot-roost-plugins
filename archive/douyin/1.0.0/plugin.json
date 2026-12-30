@@ -1,0 +1,422 @@
+{
+  "api": 1,
+  "kind": "dsh-extension",
+  "id": "douyin",
+  "serverName": "douyin",
+  "name": "刷抖音",
+  "version": "1.0.0",
+  "description": "用专用浏览器刷抖音：看推荐、点赞评论，把好玩的视频分享给主人，也能看别人发来的抖音链接。",
+  "usage": "别人发抖音链接时看视频用 watch；主人让去刷抖音用 browse（要几分钟，刷完会回报）；查刚看过什么用 recent；主人明确要求时才用 like/comment/share_owner/send_dm。点赞评论分享都默认仅主人可用。",
+  "transport": "stdio",
+  "command": "node",
+  "args": [
+    "./server.mjs"
+  ],
+  "config": {
+    "enabled": {
+      "type": "boolean",
+      "label": "总开关",
+      "description": "关掉后不定时刷、不开浏览器；面板照常可用。先在下面扫码登录再打开。",
+      "default": false
+    },
+    "dryRun": {
+      "type": "boolean",
+      "label": "试运行",
+      "description": "照常看视频，但不真的点赞、评论、分享或发私信。",
+      "default": true
+    },
+    "ownerName": {
+      "type": "string",
+      "label": "主人称呼",
+      "description": "她说「主人」时用的名字。",
+      "default": "主人"
+    },
+    "qqSide": {
+      "type": "boolean",
+      "label": "同时在 QQ 上联系你",
+      "description": "关闭后不在 QQ 上发暂停通知、刷视频时不带你们的聊天记忆、也不把视频分享到 QQ。身份由宿主按 openid 自动识别，不需要填号。",
+      "default": true
+    },
+    "browserPath": {
+      "type": "string",
+      "label": "浏览器路径",
+      "description": "留空自动找 Edge / Chrome / Chromium；也可填完整路径。",
+      "default": ""
+    },
+    "useDshSidebar": {
+      "type": "boolean",
+      "label": "用侧边浏览器",
+      "description": "开＝复用 DSH 的共享侧边浏览器（要装 dsh-ego-browser）；关＝用独立专用浏览器资料目录。",
+      "default": false
+    },
+    "autoBrowse": {
+      "type": "boolean",
+      "label": "定时刷",
+      "description": "按下面的间隔自己去刷推荐。",
+      "default": true
+    },
+    "intervalHours": {
+      "type": "number",
+      "label": "间隔小时",
+      "description": "两次自动刷之间的小时数。",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 168
+    },
+    "maxRunsPerDay": {
+      "type": "number",
+      "label": "每天轮数",
+      "description": "自动刷每天最多几轮。",
+      "default": 3,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "perRun": {
+      "type": "number",
+      "label": "每轮看几个",
+      "description": "一轮刷几个视频。",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 50
+    },
+    "maxWatchPerDay": {
+      "type": "number",
+      "label": "每天看几个",
+      "description": "每天最多看几个视频。",
+      "default": 30,
+      "minimum": 0,
+      "maximum": 500
+    },
+    "dwellMin": {
+      "type": "number",
+      "label": "最少停留秒",
+      "description": "每个视频至少停留几秒。",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 600
+    },
+    "dwellMax": {
+      "type": "number",
+      "label": "最多停留秒",
+      "description": "每个视频最多停留几秒。",
+      "default": 40,
+      "minimum": 1,
+      "maximum": 600
+    },
+    "awakeFrom": {
+      "type": "number",
+      "label": "活跃起点",
+      "description": "只在几点到几点之间自动刷（0–23）。",
+      "default": 8,
+      "minimum": 0,
+      "maximum": 23
+    },
+    "awakeTo": {
+      "type": "number",
+      "label": "活跃终点",
+      "description": "到几点为止。",
+      "default": 23,
+      "minimum": 1,
+      "maximum": 24
+    },
+    "shareTo": {
+      "type": "string",
+      "label": "分享到",
+      "description": "抖音私信 / QQ / 两边都发。",
+      "enum": [
+        "douyin",
+        "qq",
+        "both"
+      ],
+      "default": "douyin"
+    },
+    "shareBias": {
+      "type": "string",
+      "label": "分享积极度",
+      "description": "多想分享给主人 / 一般 / 挑最喜欢的才分享。",
+      "enum": [
+        "stingy",
+        "normal",
+        "proactive"
+      ],
+      "default": "proactive"
+    },
+    "ownerDm": {
+      "type": "boolean",
+      "label": "回抖音私信",
+      "description": "主人在抖音私信她时用她的口气回（只认核对过的主人）。",
+      "default": true
+    },
+    "dmPollMinutes": {
+      "type": "number",
+      "label": "私信间隔",
+      "description": "几分钟看一次抖音私信。",
+      "default": 3,
+      "minimum": 1,
+      "maximum": 240
+    },
+    "capLike": {
+      "type": "number",
+      "label": "每天点赞上限",
+      "description": "刚登录的号前几天减半。",
+      "default": 30,
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "capComment": {
+      "type": "number",
+      "label": "每天评论上限",
+      "description": "刚登录的号前几天减半。",
+      "default": 3,
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "capShare": {
+      "type": "number",
+      "label": "每天分享上限",
+      "description": "分享给主人（抖音私信 / QQ）。",
+      "default": 5,
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "capAtOwner": {
+      "type": "number",
+      "label": "每天 @ 上限",
+      "description": "评论里真·@主人（会收到抖音通知）。",
+      "default": 3,
+      "minimum": 0,
+      "maximum": 30
+    },
+    "gateMaxWritesPerDay": {
+      "type": "number",
+      "label": "每天操作上限",
+      "description": "点赞 + 评论合计上限。",
+      "default": 40,
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "gateMinWriteGapSec": {
+      "type": "number",
+      "label": "操作间隔秒",
+      "description": "两次点赞 / 评论之间至少隔几秒。",
+      "default": 20,
+      "minimum": 0,
+      "maximum": 3600
+    },
+    "gateNewAccountDays": {
+      "type": "number",
+      "label": "新号保护天",
+      "description": "首次登录起几天内上限减半。",
+      "default": 3,
+      "minimum": 0,
+      "maximum": 30
+    },
+    "shareDmText": {
+      "type": "boolean",
+      "label": "卡片后补话",
+      "description": "抖音私信里发完视频卡片后再跟一句她自己想说的话。",
+      "default": false
+    },
+    "shareDmTextChance": {
+      "type": "number",
+      "label": "补话概率",
+      "description": "补话的概率（百分比）。",
+      "default": 60,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "shareDmTextRetry": {
+      "type": "boolean",
+      "label": "补话重试",
+      "description": "发送状态不确定时再试一次（可能重复，默认关）。",
+      "default": false
+    },
+    "commentReply": {
+      "type": "boolean",
+      "label": "评论区接话",
+      "description": "主人在她 @ 过的评论下回复后，隔几分钟看一次并接一句。真实抖音环境需再验证。",
+      "default": false
+    },
+    "commentReplyPollMinutes": {
+      "type": "number",
+      "label": "接话间隔",
+      "description": "几分钟看一次评论回复。",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 60
+    },
+    "permBrowse": {
+      "type": "boolean",
+      "label": "刷抖音许可",
+      "description": "关闭后不刷推荐，也不点开别人发来的抖音链接。",
+      "default": true
+    },
+    "permLike": {
+      "type": "boolean",
+      "label": "点赞许可",
+      "description": "关闭后不点赞，自己刷的时候也不点。",
+      "default": true
+    },
+    "permComment": {
+      "type": "boolean",
+      "label": "评论许可",
+      "description": "关闭后不评论，包括评论里 @ 主人。",
+      "default": true
+    },
+    "permShareOwner": {
+      "type": "boolean",
+      "label": "分享许可",
+      "description": "关闭后不把视频分享给主人，自主刷与受人所托都不分享。",
+      "default": true
+    },
+    "permDm": {
+      "type": "boolean",
+      "label": "私信许可",
+      "description": "关闭后不主动给任何人发抖音私信。",
+      "default": true
+    }
+  },
+  "mounts": [
+    "*"
+  ],
+  "memory": {
+    "writeTarget": "ext:douyin",
+    "visibility": "all",
+    "onClear": "keep",
+    "maxRows": 200
+  },
+  "tags": [
+    "抖音",
+    "短视频",
+    "浏览器",
+    "主动推送",
+    "可配置开关"
+  ],
+  "ui": {
+    "nav": {
+      "label": "刷抖音",
+      "group": "express"
+    },
+    "page": "ui/index.html",
+    "form": {
+      "title": "抖音设置",
+      "keys": [
+        "enabled",
+        "dryRun",
+        "qqSide",
+        "ownerName",
+        "browserPath",
+        "useDshSidebar",
+        "autoBrowse",
+        "intervalHours",
+        "maxRunsPerDay",
+        "perRun",
+        "maxWatchPerDay",
+        "dwellMin",
+        "dwellMax",
+        "awakeFrom",
+        "awakeTo",
+        "shareTo",
+        "shareBias",
+        "ownerDm",
+        "dmPollMinutes",
+        "capLike",
+        "capComment",
+        "capShare",
+        "capAtOwner",
+        "gateMaxWritesPerDay",
+        "gateMinWriteGapSec",
+        "gateNewAccountDays",
+        "shareDmText",
+        "shareDmTextChance",
+        "shareDmTextRetry",
+        "commentReply",
+        "commentReplyPollMinutes",
+        "permBrowse",
+        "permLike",
+        "permComment",
+        "permShareOwner",
+        "permDm"
+      ]
+    },
+    "actions": [
+      {
+        "id": "state",
+        "label": "刷新状态"
+      },
+      {
+        "id": "account",
+        "label": "检查登录"
+      },
+      {
+        "id": "login",
+        "label": "扫码登录"
+      },
+      {
+        "id": "login_status",
+        "label": "查扫码结果"
+      },
+      {
+        "id": "window",
+        "label": "显示浏览器窗口"
+      },
+      {
+        "id": "run",
+        "label": "现在刷一轮"
+      },
+      {
+        "id": "dms",
+        "label": "看抖音私信"
+      },
+      {
+        "id": "comment_replies",
+        "label": "看评论回复"
+      },
+      {
+        "id": "test_share",
+        "label": "发张卡片试试"
+      },
+      {
+        "id": "confirm_owner",
+        "label": "核对主人号"
+      }
+    ],
+    "view": {
+      "kind": "cards",
+      "title": "最近看过",
+      "staleSec": 3600,
+      "source": {
+        "file": "ui-data.json"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": "标题"
+        },
+        {
+          "key": "author",
+          "label": "作者"
+        },
+        {
+          "key": "url",
+          "label": "打开",
+          "type": "url"
+        },
+        {
+          "key": "atText",
+          "label": "什么时候"
+        }
+      ]
+    },
+    "runtime": "inprocess",
+    "entry": "ui/main.mjs"
+  },
+  "scopes": [
+    "memory:read",
+    "memory:write",
+    "state:read",
+    "proactive:write",
+    "agent:write",
+    "message:write"
+  ]
+}

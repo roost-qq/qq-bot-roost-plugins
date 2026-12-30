@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   createSubscriptionCenter, plainTextOf, FEATURES, SOURCE_ID,
-  bindSubscriptionCenter, resolveSubscriptionCenter,
+  bindSubscriptionCenter, resolveSubscriptionCenter, describeSubscriptionCenter,
 } from '../subscription-center.js';
+import { fixture } from './plugin-support.mjs';
 import { DEFAULTS, readConfig, validateConfig } from '../settings.js';
 import { createPlugin } from '../index.js';
 import { createBiliDmDelivery } from '../bili-dm-delivery.js';
@@ -662,4 +663,244 @@ test('行为：bili-interaction 开关关 → 走旧路且无 publish', async ()
   assert.equal(ext.calls.length, 0);
   assert.equal(f.pushes.length, 1);
   assert.equal(SOURCE_ID, 'media-parser');
+});
+
+// ---------- subscriptions.list 查询与状态展示 ----------
+
+test('list active 成功：参数 {pluginId, query}、白名单提取且不泄漏未知键', async () => {
+  const { center, ext } = activeCenter({
+    replies: {
+      'subscriptions.list': {
+        ok: true,
+        result: {
+          ok: true,
+          room: 'secret-room',
+          sources: [{
+            id: 'media-parser',
+            name: '媒体解析通知',
+            features: [{ id: 'bili_dm', name: 'B站私信提醒', identity: 'secret-feature', description: 'secret-desc' }],
+            targets: ['room-a', 'room-b'],
+            reports: [{ at: 1, body: 'private message body' }],
+            token: 'secret-token',
+          }],
+          unknown: 'must-not-leak',
+        },
+      },
+    },
+  });
+  await center.configure(true);
+  const result = await center.list({ source: 'media-parser' });
+  const listCall = ext.calls.find((call) => call.action === 'subscriptions.list');
+  assert.deepEqual(listCall.payload, { pluginId: 'media-parser', query: { source: 'media-parser' } });
+  assert.deepEqual(result, {
+    ok: true,
+    attempted: true,
+    data: {
+      rows: [{
+        id: 'media-parser',
+        name: '媒体解析通知',
+        features: [{ id: 'bili_dm', name: 'B站私信提醒' }],
+        targetCount: 2,
+      }],
+      total: 1,
+    },
+  });
+  const serialized = JSON.stringify(result);
+  for (const secret of ['secret-room', 'secret-feature', 'secret-desc', 'private message body', 'secret-token', 'room-a', 'must-not-leak']) {
+    assert.equal(serialized.includes(secret), false, secret);
+  }
+  const defaults = await center.list();
+  assert.deepEqual(ext.calls.at(-1).payload, { pluginId: 'media-parser', query: {} });
+  assert.equal(defaults.ok, true);
+});
+
+test('list 白名单兼容 rows/items/count 形状并跳过无效行', async () => {
+  const { center, ext } = activeCenter({
+    replies: {
+      'subscriptions.list': {
+        ok: true,
+        result: {
+          ok: true,
+          items: [
+            { id: 'media-parser', name: 'A', features: 'bad', targets: [1, 't1', 't2'], secret: 'x' },
+            { id: '' },
+            null,
+          ],
+          count: 4,
+        },
+      },
+    },
+  });
+  await center.configure(true);
+  const result = await center.list();
+  assert.deepEqual(result, {
+    ok: true,
+    attempted: true,
+    data: {
+      rows: [{ id: 'media-parser', name: 'A', features: [], targetCount: 2 }],
+      total: 4,
+    },
+  });
+  assert.equal(JSON.stringify(result).includes('secret'), false);
+  assert.equal(ext.calls.filter((call) => call.action === 'subscriptions.list').length, 1);
+});
+
+test('list query 非 plain object → bad-params 且零调用', async () => {
+  const { center, ext } = activeCenter();
+  await center.configure(true);
+  assert.equal(ext.calls.length, 1);
+  for (const bad of [null, [], ['a'], 'x', 1, true]) {
+    const result = await center.list(bad);
+    assert.deepEqual(result, { ok: false, attempted: false, error: 'bad-params' });
+  }
+  assert.equal(ext.calls.length, 1);
+  assert.equal(center.status, 'active');
+});
+
+test('list 在 off / unavailable 状态零调用', async () => {
+  const off = activeCenter();
+  const offResult = await off.center.list();
+  assert.deepEqual(offResult, { ok: false, attempted: false, error: 'inactive' });
+  assert.equal(off.ext.calls.length, 0);
+
+  const unavailable = activeCenter({ available: false });
+  await unavailable.center.configure(true);
+  assert.equal(unavailable.center.status, 'unavailable');
+  const unavailableResult = await unavailable.center.list({ room: 'x' });
+  assert.deepEqual(unavailableResult, { ok: false, attempted: false, error: 'unavailable' });
+  assert.equal(unavailable.ext.calls.length, 0);
+});
+
+test('list 在 active 后 available=false 的旧宿主降级为 unavailable 且零新增调用', async () => {
+  const { center, ext } = activeCenter();
+  await center.configure(true);
+  assert.equal(ext.calls.length, 1);
+  ext.state.available = false;
+  const result = await center.list();
+  assert.deepEqual(result, { ok: false, attempted: false, error: 'unavailable' });
+  assert.equal(ext.calls.length, 1);
+  assert.equal(center.status, 'active');
+});
+
+test('list 回执 ok:false → 截断 ≤200、去换行/遮罩密钥、不抛且只记一次日志', async () => {
+  const raw = `boom\nAuthorization: Bearer abc123 token=supersecret ${'x'.repeat(400)}`;
+  const { center, ext, logs } = activeCenter({
+    replies: { 'subscriptions.list': { ok: false, error: raw } },
+  });
+  await center.configure(true);
+  const first = await center.list();
+  const second = await center.list();
+  assert.equal(first.ok, false);
+  assert.equal(first.attempted, true);
+  assert.ok(first.error.length <= 200);
+  assert.equal(/[\r\n]/.test(first.error), false);
+  assert.equal(first.error.includes('supersecret'), false);
+  assert.equal(first.error.includes('abc123'), false);
+  assert.match(first.error, /\[redacted\]/);
+  assert.deepEqual(second, first);
+  assert.equal(center.status, 'active');
+  assert.equal(ext.calls.filter((call) => call.action === 'subscriptions.list').length, 2);
+  assert.equal(logs.filter((message) => message.includes('明细')).length, 1);
+});
+
+test('list 调用抛错 → 不抛、失败截断且只记一次日志', async () => {
+  const { center, ext, logs } = activeCenter({
+    throwOn: (action) => action === 'subscriptions.list',
+  });
+  await center.configure(true);
+  const first = await center.list();
+  const second = await center.list();
+  assert.equal(first.ok, false);
+  assert.equal(first.attempted, true);
+  assert.ok(first.error.length > 0 && first.error.length <= 200);
+  assert.deepEqual(second, first);
+  assert.equal(center.status, 'active');
+  assert.equal(ext.calls.filter((call) => call.action === 'subscriptions.list').length, 2);
+  assert.equal(logs.filter((message) => message.includes('明细')).length, 1);
+});
+
+test('list 不改状态机、不触发注册/注销、不写盘', async () => {
+  const { center, ext } = activeCenter();
+  await center.configure(true);
+  const baseline = ext.calls.length;
+  const snapshot = center.status;
+  await center.list();
+  await center.list();
+  assert.equal(center.status, snapshot);
+  assert.deepEqual(ext.calls.slice(baseline).map((call) => call.action), ['subscriptions.list', 'subscriptions.list']);
+  await center.configure(true);
+  assert.equal(center.status, 'active');
+  assert.equal(ext.calls.filter((call) => call.action === 'subscriptions.register').length, 1);
+  assert.equal(ext.calls.filter((call) => call.action === 'subscriptions.unregister').length, 0);
+  await center.dispose();
+  assert.equal(center.status, 'off');
+  assert.equal(ext.calls.filter((call) => call.action === 'subscriptions.unregister').length, 1);
+});
+
+test('摘要文案：off/unavailable/active 成功计数/失败降级', async () => {
+  const off = createSubscriptionCenter({ ctx: fakeExt().ctx });
+  assert.deepEqual(await describeSubscriptionCenter(off), { ok: true, status: 'off', label: '未启用' });
+
+  const unavailable = createSubscriptionCenter({ ctx: fakeExt({ available: false }).ctx });
+  await unavailable.configure(true);
+  assert.deepEqual(await describeSubscriptionCenter(unavailable), { ok: true, status: 'unavailable', label: '宿主不支持' });
+
+  const active = activeCenter({
+    replies: {
+      'subscriptions.list': {
+        ok: true,
+        result: { ok: true, sources: [{ id: 'media-parser', name: '媒体解析通知', features: [{ id: 'bili_dm', name: 'B站私信提醒' }], targets: [] }] },
+      },
+    },
+  });
+  await active.center.configure(true);
+  assert.deepEqual(await describeSubscriptionCenter(active.center), {
+    ok: true, status: 'active', label: '已接入 1 项', total: 1,
+  });
+
+  const degraded = activeCenter({ replies: { 'subscriptions.list': { ok: false, error: 'nope' } } });
+  await degraded.center.configure(true);
+  assert.deepEqual(await describeSubscriptionCenter(degraded.center), {
+    ok: true, status: 'active', label: '已接入（明细不可用）',
+  });
+});
+
+test('管理页状态路由、配置保存刷新与页面只读状态区接线', async (t) => {
+  const env = await fixture(t, { config: { useSubscriptionCenter: true } });
+  const ext = fakeExt({
+    replies: {
+      'subscriptions.list': {
+        ok: true,
+        result: {
+          ok: true,
+          sources: [{ id: 'media-parser', name: '媒体解析通知', features: [{ id: 'bili_dm', name: 'B站私信提醒' }], targets: ['room-1'] }],
+        },
+      },
+    },
+  });
+  env.ctx.ext = ext.ctx.ext;
+  await env.runtime.applySubscriptionCenter();
+  assert.equal(env.runtime.subscriptionCenter.status, 'active');
+  assert.equal(env.logs.filter((entry) => entry.level === 'info' && entry.text.includes('订阅中心已接入')).length, 1);
+  await env.runtime.applySubscriptionCenter();
+  assert.equal(env.logs.filter((entry) => entry.level === 'info' && entry.text.includes('订阅中心已接入')).length, 1);
+
+  const active = await env.route('GET', '/subscription/status');
+  assert.equal(active.code, 200);
+  assert.deepEqual(active.data, { ok: true, status: 'active', label: '已接入 1 项', total: 1 });
+
+  const put = await env.route('PUT', '/config', { body: { config: { useSubscriptionCenter: false } } });
+  assert.equal(put.code, 200);
+  const after = await env.route('GET', '/subscription/status');
+  assert.equal(after.code, 200);
+  assert.deepEqual(after.data, { ok: true, status: 'off', label: '未启用' });
+  assert.equal(env.runtime.subscriptionCenter.status, 'off');
+
+  const html = fs.readFileSync(new URL('../page.html', import.meta.url), 'utf8');
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+  assert.match(html, /id="subscription-status"/);
+  assert.match(html, /订阅中心：/);
+  assert.match(script, /\/subscription\/status/);
+  assert.match(html, /v0\.8\.1/);
+  assert.equal(html.includes('v0.7.0'), false);
 });
