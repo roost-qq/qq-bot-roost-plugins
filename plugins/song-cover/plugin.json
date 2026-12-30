@@ -1,0 +1,61 @@
+{
+  "api": 1,
+  "kind": "dsh-extension",
+  "id": "song-cover",
+  "serverName": "song-cover",
+  "name": "翻唱",
+  "description": "点歌翻唱：搜歌、截段、人声分离、Applio 换声、混音编码成语音条发回会话；也可选云端引擎（自定义 HTTP 接口）把整首翻唱交给第三方服务。本地引擎依赖本机 Python 环境，首次使用需一键安装。",
+  "version": "0.9.0",
+  "tags": ["翻唱", "Applio", "语音", "点歌"],
+  "transport": "stdio",
+  "command": "node",
+  "args": ["server.mjs"],
+  "scopes": ["state:read", "message:write", "mood:write", "agent:write"],
+  "config": {
+    "enabled": { "type": "boolean", "label": "开放点歌", "default": true },
+    "engine": { "type": "select", "label": "使用引擎", "default": "rvc", "options": ["rvc", "cloud"] },
+    "rvcBackend": { "type": "select", "label": "RVC 后端", "default": "applio", "options": ["applio"] },
+    "svcBackend": { "type": "select", "label": "SVC 后端", "default": "ddsp", "options": ["ddsp", "sovits"] },
+    "envRoot": { "type": "string", "label": "环境根目录", "default": "", "maxLength": 1024, "hint": "Python 环境与引擎权重的绝对路径；留空用数据目录下的 env/。" },
+    "pypiMirror": { "type": "select", "label": "下载镜像", "default": "auto", "options": ["auto", "cn", "off"] },
+    "rvcVoice": { "type": "string", "label": "RVC 音色", "default": "", "maxLength": 120, "hint": "音色模型 id；留空用面板默认。" },
+    "svcVoice": { "type": "string", "label": "SVC 音色", "default": "", "maxLength": 120 },
+    "pitch": { "type": "number", "label": "默认变调", "default": 0, "min": -24, "max": 24, "integer": true },
+    "autoPitch": { "type": "boolean", "label": "自动变调", "default": true },
+    "selfVoice": { "type": "select", "label": "声线", "default": "female", "options": ["female", "male"] },
+    "maxVoiceSec": { "type": "number", "label": "最长秒数", "default": 120, "min": 30, "max": 300, "integer": true },
+    "clipStart": { "type": "select", "label": "截取位置", "default": "auto", "options": ["auto", "head"] },
+    "vocalVolume": { "type": "number", "label": "人声音量", "default": 1, "min": 0.2, "max": 2 },
+    "instVolume": { "type": "number", "label": "伴奏音量", "default": 0.8, "min": 0.1, "max": 2 },
+    "timeoutMin": { "type": "number", "label": "超时分钟", "default": 20, "min": 5, "max": 60, "integer": true },
+    "keepWork": { "type": "boolean", "label": "保留工作目录", "default": false },
+    "separatorModel": { "type": "select", "label": "人声分离模型", "default": "model_bs_roformer_ep_317_sdr_12.9755.ckpt", "options": ["model_bs_roformer_ep_317_sdr_12.9755.ckpt"] },
+    "neteaseCookie": { "type": "string", "label": "网易云 Cookie", "secret": true, "maxLength": 4096, "hint": "登录 music.163.com 后复制的 MUSIC_U Cookie；只在本机保存，不回显。" },
+    "cloudApiUrl": { "type": "string", "label": "云端接口地址", "default": "", "maxLength": 2048, "hint": "自定义 HTTP 接口完整 URL（http:// 或 https://）；选「云端」引擎时必填。" },
+    "cloudApiKey": { "type": "string", "label": "云端 API Key", "secret": true, "maxLength": 4096, "hint": "可选；填写后以 Authorization: Bearer 发送。只在本机保存、不回显、不写日志。" },
+    "cloudModel": { "type": "string", "label": "云端模型 / 音色名", "default": "", "maxLength": 120, "hint": "随请求发送的 model 字段（云端平台上的模型或音色标识）。" },
+    "cloudMode": { "type": "select", "label": "云端模式", "default": "cover", "options": ["cover", "convert"], "hint": "cover=整首翻唱（推荐，免本地 Python）；convert=仅换声（需本地人声分离）。" },
+    "ownerOnly": { "type": "boolean", "label": "限制点歌权限", "default": true, "hint": "翻唱需要助手及以上；开启后仅限主人、管理员或单独授权的用户。" }
+  },
+  "usage": "用户要点歌、把某首歌换成某个音色唱、试听或查看翻唱进度时，用 song_cover（chatId 必填，翻唱做好后发回该会话）与 song_status。音色模型请只导入你有权使用的；生成的音频不得用于冒充他人或违法用途。也可在面板把引擎切到「云端（自定义 HTTP 接口）」：填好接口地址、模型与模式后整首翻唱上传第三方接口，音频会发往你填写的服务。",
+  "ui": {
+    "nav": { "label": "翻唱", "group": "express" },
+    "page": "page.html",
+    "runtime": "inprocess",
+    "entry": "actions-v5.mjs",
+    "actions": [
+      { "id": "status", "label": "读取状态" },
+      { "id": "probe", "label": "检查环境" },
+      { "id": "install", "label": "一键安装" },
+      { "id": "voices", "label": "音色管理" },
+      { "id": "search", "label": "搜索歌曲" },
+      { "id": "account", "label": "检查登录" },
+      { "id": "test", "label": "试唱" },
+      { "id": "job", "label": "任务进度" },
+      { "id": "resend", "label": "重新发送" }
+    ],
+    "commands": [
+      { "name": "sing", "aliases": ["点歌", "唱", "翻唱"], "desc": "点歌：/sing 歌名 [±变调] [开始=秒 时长=秒]", "action": "test" }
+    ]
+  }
+}
