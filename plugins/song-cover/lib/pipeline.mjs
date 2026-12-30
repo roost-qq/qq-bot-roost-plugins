@@ -21,14 +21,14 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renam
 import { basename, delimiter, dirname, join } from 'node:path';
 
 import { atomicJson, ensureDir, pathsOf, readJson } from './store.mjs';
+import { listArtifacts as listArtifactsOf, deleteArtifact as deleteArtifactOf, clearArtifacts as clearArtifactsOf } from './artifacts.mjs';
 import { launcherDir } from './config.mjs';
 import { createQueue, readQueueState } from './queue.mjs';
 import { progressOf, queueWithPos } from './progress.mjs';
 import { createDelivery, normalizeTarget } from './delivery.mjs';
 import { rankCandidates } from './rank.mjs';
 import { checkRoot, listDrives, resolveFfmpeg, separatorOk, separatorModelOk } from './envcheck.mjs';
-import { nudgeMood, llmText } from './hoststate.mjs';
-import { failPrompt, cleanFailLine } from './feedback.mjs';
+import { nudgeMood } from './hoststate.mjs';
 import { cleanDetail } from './studio-errors.mjs';
 
 // S03 六模块 + S04 四引擎（真实实现；deps 可覆盖用于离线测试）
@@ -55,7 +55,6 @@ export function voiceDirOf(eng, root, fallback) {
 // S09：宿主心情是 -1..1 尺度（aurabot 的 +8 是 5..100 尺度，折算约 0.17，取 0.2；宿主单次上限 ±0.5）
 const MOOD_NUDGE_DELTA = 0.2;
 const NUDGE_TIMEOUT_MS = 5000;
-const FAIL_LINE_TIMEOUT_MS = 30_000;
 const MAX_DOWNLOAD_BYTES = 60 * 1024 * 1024;
 const NO_VOCALS_MAX = 500;
 const CACHE_MAX = 40;
@@ -313,19 +312,45 @@ export function makeSeparator({ run, cfgOf, dir, env }) {
   };
 }
 
-/** 失败提示：宿主已给凭据时 POST /v1/send 发一句中文；否则只写日志。 */
+function noticeFailed(r, body) {
+  if (!r || r.ok === false) return true;
+  if (r.status && r.status >= 400) return true;
+  return Boolean(body && body.ok === false);
+}
+
+async function noticeBody(r) {
+  if (!r || typeof r.json !== 'function') return null;
+  try { return await r.json(); } catch { return null; }
+}
+
+function noticeLogReason(r, body) {
+  if (body && body.message) return String(body.message);
+  return `宿主返回 HTTP ${r && r.status}`;
+}
+
+function errText(e) {
+  return String((e && e.message) || e);
+}
+
+/**
+ * 失败提示：宿主已给凭据时 POST /v1/send 发一句固定中文到原会话。
+ * S38：复用 normalizeTarget（群聊 group:<id> / 私聊 openid 都发对）；发送失败写日志，不再静默吞掉。
+ */
 function makeNotice({ apiUrl, token, fetchImpl, log }) {
   const base = String(apiUrl || '').trim().replace(/\/+$/, '');
   return async (chatId, text) => {
     if (!base || !token) { log(`翻唱失败提示（未送出）：${text}`); return; }
+    const norm = normalizeTarget(chatId);
     try {
-      await fetchImpl(`${base}/send`, {
+      const r = await fetchImpl(`${base}/send`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ target: chatId, scene: 'c2c', text: String(text).slice(0, 500) }),
+        body: JSON.stringify({ target: norm.target, scene: norm.scene, text: String(text).slice(0, 500) }),
         signal: AbortSignal.timeout(15_000),
       });
-    } catch (e) { log(`翻唱失败提示没送出：${(e && e.message) || String(e)}`); }
+      const body = await noticeBody(r);
+      if (noticeFailed(r, body)) log(`翻唱失败提示没送出：${noticeLogReason(r, body)}`);
+    } catch (e) { log(`翻唱失败提示没送出：${errText(e)}`); }
   };
 }
 
@@ -394,6 +419,10 @@ function rememberJob(job, voice, pitch) {
   job.voice = voice ? voice.id : '';
   job.pitchUsed = pitch;
 }
+
+function chatIdOfJob(job) { return String((job && job.chatId) || ''); }
+function titleOfJob(job) { return String((job && (job.title || job.song)) || ''); }
+function durationOfEnc(enc) { const n = Number(enc && enc.durationSec); return Number.isFinite(n) ? n : null; }
 
 export function createPipeline(deps = {}) {
   const getConfig = deps.getConfig || (() => ({}));
@@ -480,10 +509,33 @@ export function createPipeline(deps = {}) {
     const wanted = c.rvcVoice;
     return list.find((v) => v.id === wanted) || list[0] || null;
   }
-  function pushHistory(row) {
-    history.unshift({ at: now(), ...row });
-    history = history.slice(0, 20);
+  /** 从磁盘读最新历史（多进程共享 history.json；删除/清空后不被旧内存覆盖）。 */
+  function readHistoryFromDisk() {
+    const h = readJson(p.historyFile, []);
+    return Array.isArray(h) ? h : [];
+  }
+  function writeHistory(list) {
+    history = list.slice(0, 20);
     try { atomicJson(p.historyFile, history); } catch (e) { log(`历史落盘失败：${(e && e.message) || String(e)}`); }
+  }
+  function pushHistory(row) {
+    writeHistory([{ at: now(), ...row }, ...readHistoryFromDisk()]);
+  }
+  /** S39：删除一条历史任务记录（按 taskId）；返回 { ok, removed }。 */
+  function deleteHistory(taskId) {
+    const id = String(taskId || '').trim();
+    if (!id) return { ok: false, removed: 0, message: '要删除的任务 id 不能为空' };
+    const disk = readHistoryFromDisk();
+    const next = disk.filter((h) => !(h && String(h.taskId || '') === id));
+    const removed = disk.length - next.length;
+    if (removed) writeHistory(next);
+    return { ok: true, removed, message: removed ? '已删除任务记录' : '没找到这个任务记录' };
+  }
+  /** S39：清空全部历史任务记录（不动产物缓存）。 */
+  function clearHistory() {
+    const removed = readHistoryFromDisk().length;
+    writeHistory([]);
+    return { ok: true, removed, message: removed ? `已清空 ${removed} 条历史记录` : '没有历史记录' };
   }
   function cacheKey(eng, songKey, voiceId, auto, c, clip) {
     const pitchPart = auto ? `auto:${c.selfVoice === 'male' ? 'male' : 'female'}` : String(c.pitch || 0);
@@ -718,7 +770,12 @@ export function createPipeline(deps = {}) {
     const enc = await audio.encodeSilk(wavBuf);
     ensureDir(p.cacheDir);
     writeFileSync(cached, enc.silk || Buffer.alloc(0));
-    try { atomicJson(cached + '.json', { pitch, auto: effectiveAuto, voice: voice && voice.id, at: now() }); } catch { /* 元数据非必需 */ }
+    try {
+      atomicJson(cached + '.json', {
+        pitch, auto: effectiveAuto, voice: voice && voice.id, at: now(),
+        title: titleOfJob(job), chatId: chatIdOfJob(job), durationSec: durationOfEnc(enc),
+      });
+    } catch { /* 元数据非必需 */ }
     try { pruneCache(p.cacheDir, CACHE_MAX); } catch { /* 清理失败不影响出歌 */ }
     return { file: cached, voice: voice && voice.id, pitch, cached: false, dir: work };
   }
@@ -753,6 +810,7 @@ export function createPipeline(deps = {}) {
     throw new Error('这几版都做不出来，请换一首或检查面板里的音色与环境设置');
   }
 
+  /** S38：失败提示固定短句直接发回原会话（对齐 aurabot：不依赖模型，llm.text 挂了也能通知到）。 */
   function noticeFail(job, why) {
     const t = now();
     for (const [id, item] of failNoticed) if (t - item.at >= FAIL_NOTICE_GAP) failNoticed.delete(id);
@@ -761,24 +819,8 @@ export function createPipeline(deps = {}) {
     if (last && t - last.at < FAIL_NOTICE_GAP) return;
     failNoticed.set(key, { at: t, why });
     const title = String(job.title || job.song || '这首歌');
-    const fallback = `「${title}」：${why}`;
     Promise.resolve()
-      .then(async () => {
-        let text = fallback;
-        try {
-          const r = await llmText({
-            apiUrl, token, prompt: failPrompt(title, why),
-            maxTokens: 120, temperature: 0.7,
-            fetchImpl, timeoutMs: FAIL_LINE_TIMEOUT_MS,
-          });
-          if (r && r.ok) {
-            const line = cleanFailLine(r.text);
-            if (line) text = line;
-            else log(`翻唱失败话术被清洗掉，回退默认提示（${title}）`);
-          }
-        } catch { /* 回退默认提示 */ }
-        await onNotice(job.chatId, text);
-      })
+      .then(() => onNotice(job.chatId, `「${title}」：${why}`))
       .catch(() => {});
   }
 
@@ -800,11 +842,13 @@ export function createPipeline(deps = {}) {
 
   function finishSuccess(job, result, startedAt) {
     pushHistory({
-      taskId: job.taskId, title: job.title, voice: result.voice, pitch: result.pitch,
+      taskId: job.taskId, title: job.title, chatId: chatIdOfJob(job),
+      voice: result.voice, pitch: result.pitch,
       ok: true, cached: Boolean(result.cached), message: result.cached ? '用了缓存，已发语音' : '做好了，已发语音', stage: '完成',
     });
     writeJobLog(job.taskId, [
-      `翻唱完成：${job.title || job.song || ''}`,
+      `翻唱完成：${titleOfJob(job)}`,
+      `来源会话：${chatIdOfJob(job)}`,
       `voice=${result.voice || ''} pitch=${result.pitch ?? ''} cached=${Boolean(result.cached)} 用时=${Math.round((now() - startedAt) / 1000)}s`,
     ]);
   }
@@ -814,11 +858,12 @@ export function createPipeline(deps = {}) {
     const why = explain(e);
     const detail = cleanDetail(raw);
     pushHistory({
-      taskId: job.taskId, title: job.title || job.song, ok: false, message: why, stage: lastStage, detail,
+      taskId: job.taskId, title: titleOfJob(job), chatId: chatIdOfJob(job), ok: false, message: why, stage: lastStage, detail,
       voice: job.voice || null, pitch: Number.isFinite(job.pitchUsed) ? job.pitchUsed : null, cached: false,
     });
     writeJobLog(job.taskId, [
-      `翻唱失败：${job.title || job.song || ''}`,
+      `翻唱失败：${titleOfJob(job)}`,
+      `来源会话：${chatIdOfJob(job)}`,
       `阶段：${lastStage}`,
       `原始错误：${raw.slice(0, 2000)}`,
     ]);
@@ -842,7 +887,7 @@ export function createPipeline(deps = {}) {
         const norm = normalizeTarget(job.chatId);
         const sent = await delivery.sendVoice({ file: result.file, scene: norm.scene, target: norm.target });
         if (sent && sent.dryRun === true) {
-          pushHistory({ taskId: job.taskId, title: job.title, ok: false, message: '已制作但没有实际送达（试运行或总开关关着）', stage: '发送' });
+          pushHistory({ taskId: job.taskId, title: job.title, chatId: chatIdOfJob(job), ok: false, message: '已制作但没有实际送达（试运行或总开关关着）', stage: '发送' });
           return { ok: false, message: '试运行，未实际送达', dryRun: true };
         }
         if (!sent || sent.ok !== true) throw new Error((sent && sent.message) || '语音发送失败，请稍后重试');
@@ -1087,12 +1132,19 @@ export function createPipeline(deps = {}) {
     }
   }
 
+  const artifactDirs = { cacheDir: p.cacheDir, jobsDir: p.jobsDir };
+
   return {
     status,
     refreshStatus,
     request,
     convertVoice,
     testCloud,
+    listArtifacts: () => listArtifactsOf(artifactDirs),
+    deleteArtifact: (name) => deleteArtifactOf(artifactDirs, name),
+    clearArtifacts: () => clearArtifactsOf(artifactDirs),
+    deleteHistory,
+    clearHistory,
     voices() {
       const c = cfg();
       return (pickEngine(c).voices(rootOf(c)) || []).map((v) => ({ ...v }));

@@ -642,3 +642,21 @@ createQueue(opts) -> {
 
 - `plugin.json`：`version` 由 `0.1.0` 定为 `0.9.0`（首个公开版本），其余字段不变；`index.json` 重建后 song-cover 条目版本 `0.9.0`，展示文案/标签取当前清单（Applio + 云端），`category` 仍 `媒体与内容`。
 - 测试：`cloud` / `commands` / `feedback` / `model-guide` / `ui-s10` / `ui-s13` 的版本断言由 `0.1.0` 改为 `0.9.0`（其余断言不变）。
+
+## S38 追加（2026-12-30）
+
+- `lib/ai-status.mjs`（新）：`aiStatus(st) -> { ready, enabled, engine, missing, message }`、`statusTool(pipeline)`；替代已删除的 `lib/wait-status.mjs`（`statusFor`/`waitForTask`/`coverResult` 全部移除）。
+- `server.mjs`：`song_cover` schema 去掉 `voice`/`waitSec`；`song_status` schema 为空对象（无 `taskId`/`waitSec`）；`voice_convert` 去掉 `voice`；handler 不再传 `voice`/`waitSec`，`song_status` 直接返回 `statusTool(pipeline)`。
+- `lib/pipeline.mjs`：`noticeFail` 固定短句不再调 `llm.text`；`makeNotice` 复用 `normalizeTarget` 并检查 `/v1/send` 响应（失败写日志）；`finishSuccess`/`finishFailure`/dryRun 历史行补 `chatId`，任务日志补「来源会话」；缓存 meta 补 `title`/`chatId`/`durationSec`；新增 `listArtifacts()`、`deleteArtifact(name)`（校验 basename + `.silk`，删除 silk/meta/对应 jobs 快照）、`clearArtifacts()`（返回 `{ ok, removed, freedBytes }`）。
+- `actions-v5.mjs`：`job` 动作新增 `op: 'overview'`（`{ current(带 progress), queue, history, artifacts }`）、`'artifacts'`、`'delete-artifact'`、`'clear-artifacts'`；默认 `job` 语义不变。
+- `page.html`：新增第 7 标签页 `tab-tasks` / `data-panel="tasks"`（当前任务进度、历史任务含来源会话、产物管理：重发/删除/清空）；`ROLES` 新增 `tasks-refresh`、`artifacts-clear`；`TAB_KEYS` 加 `tasks`，切页调用 `loadTasks()`。
+- 测试：新增 `test/ui-s38.mjs`（T1–T4）；`test/feedback.mjs` T9–T11 改固定短句与 `/v1/send` 归一化；`test/ui-s35.mjs` T4/T5/T6 同步；`test/ui-s36.mjs` T4 改用最小就绪视图断言；`test/ui-s13.mjs` T8 标签页列表加 `tasks`。
+- 宿主：`dsh-roost/ts-src/host.ts` 的 `sceneText` 增加 `chatIdHint(isGroup, fullId)`（群聊 `group:<群 openid>` / 私聊 `<用户 openid>`）。
+
+## S39 追加（2026-12-30）
+
+- `plugin.json`：`version` 由 `0.9.0` 升为 `0.9.1`；测试版本断言（`cloud` / `commands` / `feedback` / `model-guide` / `ui-s10` / `ui-s13`）同步为 `0.9.1`；`index.json` 重建收录 0.9.1。
+- 任务与产物页修复：`.tablewrap`（`overflow-x:auto` + `table-layout:fixed` + `min-width:680px`）+ 两张表 `colgroup` 定宽 + 单元格 `overflow-wrap:anywhere` + 操作列 `nowrap`；新增 `#btn-history-clear`（`data-role="history-clear"`）与历史行「删除」按钮（`doHistoryDelete` / `doHistoryClear`）。
+- `lib/pipeline.mjs`：`pushHistory` 改为先读磁盘最新 `history.json` 再写入；新增导出 `deleteHistory(taskId) -> { ok, removed, message }`、`clearHistory() -> { ok, removed, message }`。
+- `actions-v5.mjs`：`job` 动作新增 `op: 'delete-history'`（`taskId`）与 `op: 'clear-history'`。
+- 测试：`test/ui-s38.mjs` 追加 T5（历史删除/清空，pipeline + actions）与 T5b（页面表格布局与删除按钮静态断言）。

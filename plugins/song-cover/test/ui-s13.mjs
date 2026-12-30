@@ -829,7 +829,7 @@ test('T7 actions-v5 ui 启动与轮询：ui:true→running→ready 写 ui.json �
 /* T8 面板静态（新布局）                                                */
 /* ------------------------------------------------------------------ */
 function assertTabsRestored(html, js, tags) {
-  const tabKeys = ['engine', 'voices', 'train', 'sound', 'source', 'test'];
+  const tabKeys = ['engine', 'voices', 'train', 'sound', 'source', 'test', 'tasks'];
   for (const k of tabKeys) {
     const t = tags.find((x) => attr(x, 'id') === `tab-${k}`);
     assert.ok(t, `应有 #tab-${k}`);
@@ -842,7 +842,7 @@ function assertTabsRestored(html, js, tags) {
   assert.match(js, /function\s+showTab\s*\(/, '脚本应有 function showTab');
   for (const k of tabKeys) assert.ok(js.includes(`'${k}'`), `脚本应引用 tab key '${k}'`);
   const panels = [...html.matchAll(/\bdata-panel\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(panels, tabKeys, `data-panel 顺序应为 engine→voices→train→sound→source→test，实得 ${panels.join(',')}`);
+  assert.deepEqual(panels, tabKeys, `data-panel 顺序应为 engine→voices→train→sound→source→test→tasks，实得 ${panels.join(',')}`);
   return rolesMatch;
 }
 
@@ -893,7 +893,7 @@ function assertControlBindings(html, js, tags, rolesMatch) {
     assert.match(js, new RegExp(`['"]${role}['"]`), `data-role="${role}" 在脚本里没有带引号字面量`);
     assert.ok(rolesMatch[1].includes(`'${role}'`) || rolesMatch[1].includes(`"${role}"`), `ROLES 应含 ${role}`);
   }
-  for (const key of ['engine', 'voices', 'train', 'sound', 'source', 'test']) {
+  for (const key of ['engine', 'voices', 'train', 'sound', 'source', 'test', 'tasks']) {
     const seg = html.split(`data-panel="${key}"`)[1]?.split('</section>')[0] || '';
     assert.ok(INTERACTIVE_RE.test(seg), `data-panel="${key}" 块内没有可操作控件`);
     INTERACTIVE_RE.lastIndex = 0;
@@ -1004,7 +1004,7 @@ test('T10 文档/契约：README 含 S13 关键词与既有必需字串；CONTRA
   }
 
   const m = JSON.parse(readText(path.join(EXT, 'plugin.json')));
-  assert.equal(m.version, '0.9.0', 'S37 发布版 0.9.0');
+  assert.equal(m.version, '0.9.1', 'S39 发布版 0.9.1');
   assert.deepEqual(m.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 仍四项且顺序固定');
   assert.equal((m.ui && m.ui.actions || []).length, 9, 'ui.actions 仍 9 个');
   assert.equal(Object.keys(m.config || {}).length, 24, 'config 仍 24 键（S34 增 ownerOnly）');

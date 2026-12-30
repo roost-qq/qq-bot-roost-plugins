@@ -775,7 +775,7 @@
     {
       "id": "song-cover",
       "name": "翻唱",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "description": "点歌翻唱：搜歌、截段、人声分离、Applio 换声、混音编码成语音条发回会话；也可选云端引擎（自定义 HTTP 接口）把整首翻唱交给第三方服务。本地引擎依赖本机 Python 环境，首次使用需一键安装。",
       "tags": [
         "翻唱",
@@ -796,8 +796,8 @@
         "runtime": "inprocess"
       },
       "path": "plugins/song-cover",
-      "sha256": "ecac0413a58ecefc1011eabecc9c4310f3469359759be170b56b3afc5d11225b",
-      "sha256_v2": "1c7a849716d656f7dce74796664566d6d1de18c208e60220f557feff75195731",
+      "sha256": "457f7e9aebae4af6cb803213396aa84debd579920b43a971291ef14b5277b67f",
+      "sha256_v2": "c09122cf4f908ea0107e5618d735ef07d3219d205da5e0380f91f91099bac017",
       "category": "媒体与内容"
     },
     {
