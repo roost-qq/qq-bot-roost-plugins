@@ -187,7 +187,7 @@ test('T1 清单：ui.commands 恰 1 条 sing→test（权限由扩展按 config.
   assert.equal(actionIds.length, 9, 'ui.actions 仍应恰 9 个');
   assert.deepEqual(actionIds, ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'], '九动作 id 与顺序不动');
   assert.deepEqual(MANIFEST.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 扩为四项');
-  assert.equal(MANIFEST.version, '0.1.0', 'version 不 bump');
+  assert.equal(MANIFEST.version, '0.9.0', 'S37 发布版 0.9.0');
 
   const en = MANIFEST.config && MANIFEST.config.enabled;
   assert.ok(en && typeof en === 'object', 'config 应有 enabled 键');

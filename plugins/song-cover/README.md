@@ -391,3 +391,9 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - **MCP 子进程 ffmpeg 兜底**：宿主 `ext-launcher` 拉起 MCP 子进程时只透传白名单 env，不带 `ROOST_DEPS_DIR`；`server.mjs` 现在通过 `config.mjs` 的 `sharedDepsDir()` 在缺失时按安装布局回退 `<launcher>/deps`，`song_status` 的 `parts.ffmpeg` 与分离器 PATH 注入恢复正常。
 - **契约测试数据隔离**：`test/contract.mjs` 的 `rpcSession` 为每次会话建临时沙箱并注入 `SONG_COVER_DATA_DIR` / `ROOST_LAUNCHER_DIR` / `ROOST_DEPS_DIR`，本机已装扩展时不再往真实 `extension-data` 入队「测试歌」，`contract` T4 与连带的 `align` / `panel` 回归锁全绿。
 - **验证**：新增 `test/ui-s36.mjs`（T1–T5）；全量 31 套全绿；5 项改坏实证均变红。
+
+## 首次发布 0.9.0（S37）
+
+- `plugin.json` 版本定为 `0.9.0`（首个公开版本）；`index.json` 同步为 0.9.0，展示文案/标签以当前 `plugin.json` 为准（Applio 换声 + 云端接口，不再出现已移除的 SVC/WebUI/DDSP/so-vits）。
+- 本版包含 S01–S36 全部能力：Applio 一键安装与更新、音色自动发现/一键导入、HSVC/RVC 区分、多标签页面板、声音页与 aurabot 对齐、点歌权限分级（`ownerOnly` + 宿主等级）、`/sing`（别名 `/点歌` `/唱` `/翻唱`）直连、MCP 工具（`song_cover` / `song_status` / `voice_convert`）与按次参数/进度/等待、残留任务状态过滤与 MCP ffmpeg 兜底。
+- 发布前验证：插件内 31 套测试全绿；`build-index.mjs --check` 通过。

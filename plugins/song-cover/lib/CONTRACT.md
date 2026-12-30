@@ -637,3 +637,8 @@ createQueue(opts) -> {
 - `lib/config.mjs`：新增 `sharedDepsDir(env, root)`（`ROOST_DEPS_DIR` 优先，否则 `<launcherDir>/deps`）。
 - `server.mjs`：`getPipeline()` 传入 `env = { ...process.env, ROOST_DEPS_DIR: sharedDepsDir(process.env) }`，`currentConfig({ env })` 与 `dataDir(env)` 共用。
 - 测试：新增 `test/ui-s36.mjs`（T1–T5）；`test/contract.mjs` 的 `rpcSession` 注入临时沙箱数据目录；`test/pipeline.mjs` T11 状态夹具补 `pid`/`updatedAt`。
+
+## S37 发布（2026-12-30）
+
+- `plugin.json`：`version` 由 `0.1.0` 定为 `0.9.0`（首个公开版本），其余字段不变；`index.json` 重建后 song-cover 条目版本 `0.9.0`，展示文案/标签取当前清单（Applio + 云端），`category` 仍 `媒体与内容`。
+- 测试：`cloud` / `commands` / `feedback` / `model-guide` / `ui-s10` / `ui-s13` 的版本断言由 `0.1.0` 改为 `0.9.0`（其余断言不变）。

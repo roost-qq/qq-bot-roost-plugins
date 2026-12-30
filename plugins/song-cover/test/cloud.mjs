@@ -141,7 +141,7 @@ async function waitFor(fn, timeoutMs = 8000) {
 /* ------------------------------------------------------------------ */
 /* T1 清单                                                              */
 /* ------------------------------------------------------------------ */
-test('T1 清单：engine.options 含 cloud；新增 4 键默认值/secret/options 正确；既有 19 键顺序不变；9 actions/0.1.0/scopes 四项', () => {
+test('T1 清单：engine.options 含 cloud；新增 4 键默认值/secret/options 正确；既有 19 键顺序不变；9 actions/0.9.0/scopes 四项', () => {
   const m = MANIFEST;
   assert.deepEqual(m.config.engine.options, ['rvc', 'cloud'], 'S30 起 engine.options 应为 rvc/cloud（svc 已删）');
   assert.deepEqual(m.config.rvcBackend.options, ['applio'], 'S30 起 rvcBackend 只保留 applio');
@@ -179,7 +179,7 @@ test('T1 清单：engine.options 含 cloud；新增 4 键默认值/secret/option
   const actions = (m.ui && m.ui.actions) || [];
   assert.equal(actions.length, 9, 'ui.actions 仍 9 个');
   assert.deepEqual(actions.map((a) => a.id), ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'], '九动作顺序不变');
-  assert.equal(m.version, '0.1.0', 'version 不 bump');
+  assert.equal(m.version, '0.9.0', 'S37 发布版 0.9.0');
   assert.deepEqual(m.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 四项不变');
 });
 
