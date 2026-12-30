@@ -2,7 +2,7 @@
   "schema": 4,
   "repo": "roost-qq/qq-bot-roost-plugins",
   "branch": "main",
-  "updated": "2026-12-20",
+  "updated": "2026-12-30",
   "plugins": [
     {
       "id": "ai-native",
@@ -771,6 +771,34 @@
       "verified": "official",
       "category": "媒体与内容",
       "sha256_v2": "35a4e12e89f190a25a9af695f2a38569d4813a2604bb063f9d718e4f95ea4ea5"
+    },
+    {
+      "id": "song-cover",
+      "name": "翻唱",
+      "version": "0.9.0",
+      "description": "点歌翻唱：搜歌、截段、人声分离、Applio 换声、混音编码成语音条发回会话；也可选云端引擎（自定义 HTTP 接口）把整首翻唱交给第三方服务。本地引擎依赖本机 Python 环境，首次使用需一键安装。",
+      "tags": [
+        "翻唱",
+        "Applio",
+        "语音",
+        "点歌"
+      ],
+      "kind": "dsh-extension",
+      "runtime": "mcp",
+      "scopes": [
+        "state:read",
+        "message:write",
+        "mood:write",
+        "agent:write"
+      ],
+      "ui": {
+        "page": "page.html",
+        "runtime": "inprocess"
+      },
+      "path": "plugins/song-cover",
+      "sha256": "f590016d12d50be12b6f69b6d49b2bef8b4fc0bef814c2d3046b32a8a9ad491c",
+      "sha256_v2": "c9998e69a8388719d46e164a40b1202db6f7f00315ab0ff0cea6773f73b200a7",
+      "category": "媒体与内容"
     },
     {
       "id": "sticker-reply",
