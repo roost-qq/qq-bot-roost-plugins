@@ -187,6 +187,8 @@ test('T5 probe()：空目录 ready:false 且 parts 逐项；伪造齐备目录 r
   const full = tmp('probe-full');
   fs.mkdirSync(path.join(full, 'env', 'Scripts'), { recursive: true });
   fs.writeFileSync(path.join(full, 'env', 'Scripts', 'python.exe'), 'x');
+  fs.mkdirSync(path.join(full, 'env', 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(full, 'env', 'bin', 'python'), 'x');
   fs.mkdirSync(path.join(full, 'Applio', 'rvc', 'models', 'predictors'), { recursive: true });
   fs.writeFileSync(path.join(full, 'Applio', 'core.py'), 'x');
   fs.writeFileSync(path.join(full, 'Applio', 'rvc', 'models', 'predictors', 'rmvpe.pt'), 'x');

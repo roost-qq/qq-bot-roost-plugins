@@ -111,7 +111,8 @@ test('T2 openApplioUi：启动进度文案为「正在启动 Applio 界面（控
   assert.equal(spawnCalls[0].o.logFile, logFile, 'logFile 仍透传给 spawnDetached（默认实现忽略它）');
   assert.equal(spawnCalls[0].o.env.PYTHONIOENCODING, 'utf-8');
   assert.equal(spawnCalls[0].o.env.PYTHONUTF8, '0', 'S26 的 PYTHONUTF8=0 仍保持');
-  assert.ok(path.basename(spawnCalls[0].cmd).toLowerCase() === 'python.exe', `win32 下命令应是 python.exe 而不是 pythonw.exe：${spawnCalls[0].cmd}`);
+  const wantPy = process.platform === 'win32' ? 'python.exe' : 'python';
+  assert.equal(path.basename(spawnCalls[0].cmd).toLowerCase(), wantPy, `命令应是平台对应的 Python 解释器（${wantPy}）：${spawnCalls[0].cmd}`);
 });
 
 /* ------------------------------------------------------------------ */
