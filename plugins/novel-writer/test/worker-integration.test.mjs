@@ -451,11 +451,13 @@ test('两个真实 MCP 进程共享数据目录，领导者退出后幸存者接
     ROOST_API_TOKEN: 'fixture-token',
   };
   const first = spawnMcp(t, { extension: fixture.extension, env, fixture });
-  const second = spawnMcp(t, { extension: fixture.extension, env, fixture });
-
   await first.request('initialize', {});
-  await second.request('initialize', {});
+  // 两个进程启动即各自竞选 leader（与 initialize 无关）；先等 first 成为 leader
+  // 再启动 second，避免同时起跑时 second 抢先当选、first 永远等不到领导权而超时。
   await waitWorker(fixture.dataDir, first.child.pid);
+
+  const second = spawnMcp(t, { extension: fixture.extension, env, fixture });
+  await second.request('initialize', {});
 
   const native = nativeHarness(fixture.dsh);
   try {
