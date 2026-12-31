@@ -30,13 +30,27 @@ export function normalizeTarget(chatId) {
   return { scene: 'c2c', target: s };
 }
 
+/** 组 /v1/send 请求体：基础三字段 + 可选被动回复字段（空值不写键）。 */
+function voiceBody({ file, scene, target, msgId, receivedAt, eventId, passive }) {
+  const body = {
+    target: norm(target),
+    scene: scene === 'group' ? 'group' : 'c2c',
+    voice: norm(file),
+  };
+  if (norm(msgId)) body.msgId = norm(msgId);
+  if (Number(receivedAt) > 0) body.receivedAt = Number(receivedAt);
+  if (norm(eventId)) body.eventId = norm(eventId);
+  if (passive === true) body.passive = true;
+  return body;
+}
+
 export function createDelivery({ apiUrl, token, dataDir } = {}) {
   void dataDir; // 保留签名；文件合法性由宿主 checkExtDataFile 校验，这里不重复拼路径
   const base = norm(apiUrl).replace(/\/+$/, '');
   const bearer = norm(token);
 
   return {
-    async sendVoice({ file, scene, target } = {}) {
+    async sendVoice({ file, scene, target, msgId, receivedAt, eventId, passive } = {}) {
       if (!base || !bearer) {
         return { ok: false, message: '没有宿主凭据（手动跑时正常）' };
       }
@@ -47,11 +61,7 @@ export function createDelivery({ apiUrl, token, dataDir } = {}) {
         const r = await fetch(`${base}/send`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` },
-          body: JSON.stringify({
-            target: norm(target),
-            scene: scene === 'group' ? 'group' : 'c2c',
-            voice: norm(file),
-          }),
+          body: JSON.stringify(voiceBody({ file, scene, target, msgId, receivedAt, eventId, passive })),
           signal: AbortSignal.timeout(120_000),
         });
         let body = {};

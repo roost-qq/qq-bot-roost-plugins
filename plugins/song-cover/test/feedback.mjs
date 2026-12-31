@@ -748,7 +748,7 @@ test('T11 失败限频：同 chatId 60 秒内只提示一次；超 60 秒才再�
 test('T12 清单/文档/契约：scopes 四项、版本/动作/config 不变；README/CONTRACT/THIRD-PARTY/feedback.mjs', () => {
   const m = JSON.parse(fs.readFileSync(path.join(EXT, 'plugin.json'), 'utf8'));
   assert.deepEqual(m.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 应恰为四项且顺序固定');
-  assert.equal(m.version, '0.9.1', 'S39 发布版 0.9.1');
+  assert.equal(m.version, '0.9.2', '0.9.2 发布版 0.9.2');
   const actions = (m.ui && m.ui.actions) || [];
   assert.equal(actions.length, 9, 'ui.actions 仍应恰 9 个');
   assert.deepEqual(actions.map((a) => a.id), ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'], '九动作 id 与顺序不动');
@@ -757,7 +757,8 @@ test('T12 清单/文档/契约：scopes 四项、版本/动作/config 不变；R
     'pitch', 'autoPitch', 'selfVoice', 'maxVoiceSec', 'clipStart', 'vocalVolume', 'instVolume',
     'timeoutMin', 'keepWork', 'separatorModel', 'neteaseCookie',
     'cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode', 'ownerOnly',
-  ], 'config 键集合固定（S34 新增 ownerOnly）');
+    'indexRate', 'protect', 'f0Autotune', 'mixClean',
+  ], 'config 键集合固定（S34 ownerOnly + S41 质量实验 4 键）');
 
   const readme = fs.readFileSync(path.join(EXT, 'README.md'), 'utf8');
   for (const must of ['mood/nudge', 'llm.text', 'lib/feedback.mjs', 'test/feedback.mjs', 'mood:write', 'agent:write', '心情', '失败']) {

@@ -660,3 +660,31 @@ createQueue(opts) -> {
 - `lib/pipeline.mjs`：`pushHistory` 改为先读磁盘最新 `history.json` 再写入；新增导出 `deleteHistory(taskId) -> { ok, removed, message }`、`clearHistory() -> { ok, removed, message }`。
 - `actions-v5.mjs`：`job` 动作新增 `op: 'delete-history'`（`taskId`）与 `op: 'clear-history'`。
 - 测试：`test/ui-s38.mjs` 追加 T5（历史删除/清空，pipeline + actions）与 T5b（页面表格布局与删除按钮静态断言）。
+
+## S40 追加（2026-12-31）
+
+- `lib/delivery.mjs`：`sendVoice({ file, scene, target, msgId?, receivedAt?, eventId?, passive? })`，请求体按需带 `msgId` / `receivedAt` / `eventId` / `passive`。
+- `lib/pipeline.mjs`：`request` 的 job 记 `msgId` / `receivedAt`；`makeRun` 在 `produce` 后、`sendVoice` 前写 `jobs/<taskId>.json`；发送参数优先 `{ msgId, receivedAt }`，否则 `{ passive: true }`；`resend` 与失败提示 `makeNotice` 的 `/v1/send` 带 `passive: true`。
+- 新模块 `lib/sing-queue.mjs`：`passiveFromMsg(msg)` 取 `msgId` / `receivedAt`，`queueSing(pipeline, parsed, chatId, msg)` 入队并整理回复；`actions-v5.mjs` 改为导入调用（从 `createActions` 抽出，降低其复杂度）。
+- 宿主 `dsh-roost/ts-src/ext-api-hooks.ts`：新增导出 `PASSIVE_WINDOW_MS`、`resolvePassiveReply({ body, ledger, chatId, now })`；`/v1/send` 被动时跳过群 `group_push` 检查并把 `msgId` / `receivedAt` 传入 `ch.send` / `ch.sendVoice` / `outActions`。
+- 测试：新增 `test/ui-s40.mjs`（T1–T4）。
+
+## S41 追加（2026-12-31）
+
+- `plugin.json`：config 新增 `indexRate`（number 0，0–1）、`protect`（number 0.33，0–0.5）、`f0Autotune`（boolean false）、`mixClean`（boolean true）；共 28 键。
+- `lib/applio-infer.mjs`：`inferParams(pthPath, idx, cfg)` 增加 `protect`（夹紧 0–0.5）与 `f0Autotune`，`indexRate` 配置 >0 时覆盖自动值（夹紧 ≤1）；`inferArgs` 支持 `protect` 与 `--f0-autotune`。
+- `lib/engines/applio.mjs`：`convert` 接收 `cfg` 并传给 `inferParams/inferArgs`。
+- `lib/audio.mjs`：`mixArgs({ ..., clean })` 开启时人声链 `highpass=f=60,volume=${vol}`。
+- `lib/pipeline.mjs`：`mixArgs` 传 `clean: c.mixClean !== false`；`cacheKey` 前缀 `v4` 并纳入 4 个质量参数。
+- `page.html`：声音页高级区新增 `cfg-indexRate` / `cfg-protect` / `cfg-f0Autotune` / `cfg-mixClean`。
+- 测试：新增 `test/ui-s41.mjs`（T1–T4）；配置键计数/列表断言更新为 28 键；`ui-s33` 缓存版本断言改 v4。
+
+## S42 追加（2026-12-31）
+
+- `page.html`：高级区 `cfg-indexRate` / `cfg-protect` 补 `value="0"` / `value="0.33"`，`cfg-f0Autotune` 默认不勾，`cfg-mixClean` 默认 `checked`；4 项各补 `<p class="hint">` 说明；两个复选框改用 `<label class="check">` 包裹。
+- `page.html`：新增 `cfgFallback(el)`（checkbox 读 `defaultChecked`、range 保留 `el.value`、其余读 `defaultValue`），`loadConfig` 缺键回退由 `el.value` 改为 `cfgFallback(el)`。
+- 测试：`test/ui-s41.mjs` T4 追加初始值、说明文案与回退逻辑断言。
+
+## 0.9.2 发布（2026-12-31）
+
+- `plugin.json`：`version` 由 `0.9.1` 升为 `0.9.2`；测试版本断言（`cloud` / `commands` / `feedback` / `model-guide` / `ui-s10` / `ui-s13`）同步为 `0.9.2`；`index.json` 重建收录 0.9.2。

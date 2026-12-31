@@ -413,6 +413,10 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
 <div class="grid">
 <div class="field"><label for="cfg-timeoutMin">超时分钟</label><input id="cfg-timeoutMin" type="number" data-cfg="timeoutMin" min="5" max="60" step="1"></div>
 <div class="field check"><input id="cfg-keepWork" type="checkbox" data-cfg="keepWork"><label for="cfg-keepWork">保留工作目录（排错用）</label></div>
+<div class="field"><label for="cfg-indexRate">索引混合率（0=自动）</label><input id="cfg-indexRate" type="number" data-cfg="indexRate" min="0" max="1" step="0.05" value="0"><p class="hint">0=自动（HSVC 用 0.3，RVC 用 0.5）；越大越贴近训练音色，过高可能有杂音。</p></div>
+<div class="field"><label for="cfg-protect">清辅音保护</label><input id="cfg-protect" type="number" data-cfg="protect" min="0" max="0.5" step="0.01" value="0.33"><p class="hint">保护气声与齿音不被换声吃掉；0.33 为 Applio 默认。</p></div>
+<div class="field"><label class="check" for="cfg-f0Autotune"><input id="cfg-f0Autotune" type="checkbox" data-cfg="f0Autotune">音高校准（实验）</label><p class="hint">给换声结果加轻度自动校音（Applio --f0-autotune），跑调时更稳。</p></div>
+<div class="field"><label class="check" for="cfg-mixClean"><input id="cfg-mixClean" type="checkbox" data-cfg="mixClean" checked>混音清理（人声高通，实验）</label><p class="hint">混音前给人声加 60 Hz 高通，去掉低频隆隆声。</p></div>
 </div>
 <p class="hint">下载源在「环境与安装」里切换。</p>
 <div class="row" style="margin-top:12px"><button id="btn-reload-config" type="button" data-role="reload-config">重新读取配置</button></div>
@@ -1299,6 +1303,12 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
     if (el.type === 'number' || el.type === 'range') return el.value.trim() === '' ? null : Number(el.value);
     return el.value;
   }
+  /** S42：配置缺键时回退到控件初始值（checkbox 看 checked 属性、数字/文本看 value 属性、滑杆保留浏览器默认位置）。 */
+  function cfgFallback(el) {
+    if (el.type === 'checkbox') return el.defaultChecked;
+    if (el.type === 'range') return el.value;
+    return el.defaultValue;
+  }
   function writeCfgValue(el, value) {
     if (el.type === 'checkbox') { el.checked = Boolean(value); return; }
     const v = value === null || value === undefined ? '' : String(value);
@@ -1331,7 +1341,7 @@ uv 发布页 <a href="https://github.com/astral-sh/uv/releases/latest" target="_
           el.placeholder = out.secretSet[key] ? '已设置 · 留空保留' : '未设置';
           continue;
         }
-        writeCfgValue(el, own(out.values, key) ? out.values[key] : el.value);
+        writeCfgValue(el, own(out.values, key) ? out.values[key] : cfgFallback(el));
       }
       syncRangeOutputs();
       syncEngineUi();

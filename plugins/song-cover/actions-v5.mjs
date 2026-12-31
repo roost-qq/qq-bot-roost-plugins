@@ -25,6 +25,7 @@ import { pathsOf, readJson } from './lib/store.mjs';
 import { readQueueState } from './lib/queue.mjs';
 import { progressOf, queueWithPos } from './lib/progress.mjs';
 import { parseSingCommand, chatIdFromMsg, SING_USAGE } from './lib/sing-command.mjs';
+import { queueSing } from './lib/sing-queue.mjs';
 import { gateSing } from './lib/sing-perm.mjs';
 import { fetchTargets } from './lib/hoststate.mjs';
 import applio, {
@@ -182,18 +183,6 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
   };
 
   /**
-   * 把解析好的点歌参数交给 pipeline 入队，并把结果整理成聊天回复。
-   */
-  const queueSing = async (parsed, chatId) => {
-    const r = await pipeline.request({
-      song: parsed.song, chatId,
-      pitch: parsed.pitch, startSec: parsed.startSec, durationSec: parsed.durationSec,
-    }, true);
-    const fallback = r && r.ok ? '已接下，稍等' : '没接下';
-    return { reply: String((r && r.message) || fallback) };
-  };
-
-  /**
    * 聊天命令分支（S08/S34）：宿主触发 ui.commands 时 payload 带 `command` + `msg`，
    * 宿主只读 `run.result?.reply` 代发，所以这里必须返回顶层 `{ reply }`，不能走 wrap。
    * S34：参数/目标校验后先过权限门（config.ownerOnly + 发送者框架等级），不通过不入队。
@@ -217,7 +206,7 @@ export function createActions({ config = {}, secrets = {}, env = {}, root = ROOT
         log,
       });
       if (!gate.ok) return { reply: gate.reply };
-      return await queueSing(parsed, chatId);
+      return await queueSing(pipeline, parsed, chatId, msg);
     } catch (e) {
       return { reply: String((e && e.message) || '点歌没接下') };
     }

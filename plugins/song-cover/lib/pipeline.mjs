@@ -312,6 +312,30 @@ export function makeSeparator({ run, cfgOf, dir, env }) {
   };
 }
 
+/** S40：触发消息的被动回复字段（/sing 命令传入；MCP 路径为空）。 */
+function passiveFieldsOf(input) {
+  return {
+    msgId: String(input.msgId || '').trim(),
+    receivedAt: Number(input.receivedAt) || 0,
+  };
+}
+
+/** S40：发送语音时的被动参数——有触发消息就带 msgId/receivedAt，否则让宿主取最近入站。 */
+function passiveSendArgs(job) {
+  if (job.msgId && Number(job.receivedAt) > 0) return { msgId: job.msgId, receivedAt: Number(job.receivedAt) };
+  return { passive: true };
+}
+
+/** S40：发送前写任务快照（发送失败也能在面板重发）。 */
+function saveJobSnapshot({ jobsDir, job, result, norm, at }) {
+  try {
+    atomicJson(join(jobsDir, `${job.taskId}.json`), {
+      taskId: job.taskId, file: result.file, scene: norm.scene, target: norm.target,
+      title: job.title, voice: result.voice, pitch: result.pitch, at,
+    });
+  } catch { /* 重发记录非必需 */ }
+}
+
 function noticeFailed(r, body) {
   if (!r || r.ok === false) return true;
   if (r.status && r.status >= 400) return true;
@@ -345,7 +369,7 @@ function makeNotice({ apiUrl, token, fetchImpl, log }) {
       const r = await fetchImpl(`${base}/send`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ target: norm.target, scene: norm.scene, text: String(text).slice(0, 500) }),
+        body: JSON.stringify({ target: norm.target, scene: norm.scene, text: String(text).slice(0, 500), passive: true }),
         signal: AbortSignal.timeout(15_000),
       });
       const body = await noticeBody(r);
@@ -543,12 +567,14 @@ export function createPipeline(deps = {}) {
     const cloudParts = c.engine === 'cloud'
       ? ['cloud', cloudMode(c), cloudHostPath(c.cloudApiUrl)]
       : [];
-    // S33：截取改 44.1 kHz 立体声 + f0 改 auto；S35：按次音量覆盖进缓存键，前缀升 v3 失效旧缓存
+    // S33：缓存键升到 v2（截取改 44.1 kHz 立体声 + f0 改 auto）；S35：按次音量覆盖进缓存键（v3）；
+    // S41：质量实验参数（indexRate/protect/f0Autotune/mixClean）进缓存键（v4），改设置后旧成品不命中
     return createHash('md5').update([
-      'v3', eng.id, eng.engine || eng.id, String(songKey), String(voiceId || ''), pitchPart,
+      'v4', eng.id, eng.engine || eng.id, String(songKey), String(voiceId || ''), pitchPart,
       ...cloudParts,
       ...segment.clipCacheParts(clip || null, c),
       String(c.vocalVolume ?? 1), String(c.instVolume ?? 0.8),
+      String(c.indexRate ?? 0), String(c.protect ?? 0.33), Boolean(c.f0Autotune), c.mixClean !== false,
       ...(c.acapella ? ['acapella'] : []),
     ].join('|')).digest('hex').slice(0, 16);
   }
@@ -751,6 +777,7 @@ export function createPipeline(deps = {}) {
         inst: job.acapella ? null : sep.inst,
         vol: Number(c.vocalVolume) || 1,
         iv: Number(c.instVolume) || 0.8,
+        clean: c.mixClean !== false,
         out: mixed,
       });
       await run(ffmpegBin(), mixArgs, { log, timeoutMs });
@@ -883,20 +910,15 @@ export function createPipeline(deps = {}) {
       try {
         setStage('排队');
         const result = await produce(job, wrapped);
-        setStage('发送');
         const norm = normalizeTarget(job.chatId);
-        const sent = await delivery.sendVoice({ file: result.file, scene: norm.scene, target: norm.target });
+        saveJobSnapshot({ jobsDir: p.jobsDir, job, result, norm, at: now() });
+        setStage('发送');
+        const sent = await delivery.sendVoice({ file: result.file, scene: norm.scene, target: norm.target, ...passiveSendArgs(job) });
         if (sent && sent.dryRun === true) {
           pushHistory({ taskId: job.taskId, title: job.title, chatId: chatIdOfJob(job), ok: false, message: '已制作但没有实际送达（试运行或总开关关着）', stage: '发送' });
           return { ok: false, message: '试运行，未实际送达', dryRun: true };
         }
         if (!sent || sent.ok !== true) throw new Error((sent && sent.message) || '语音发送失败，请稍后重试');
-        try {
-          atomicJson(join(p.jobsDir, `${job.taskId}.json`), {
-            taskId: job.taskId, file: result.file, scene: norm.scene, target: norm.target,
-            title: job.title, voice: result.voice, pitch: result.pitch, at: now(),
-          });
-        } catch { /* 重发记录非必需 */ }
         finishSuccess(job, result, startedAt);
         await nudgeAfterSong(job);
         return { ok: true, taskId: job.taskId };
@@ -1116,6 +1138,7 @@ export function createPipeline(deps = {}) {
         chatId, pitch: input.pitch, acapella: Boolean(input.acapella),
         clip: v.clip, title: input.song || basename(String(input.file || '')),
         overrides: extra.overrides,
+        ...passiveFieldsOf(input),
       };
       const q = queue.push({
         taskId, title: job.title, chatId, run: makeRun(job),
@@ -1226,7 +1249,7 @@ export function createPipeline(deps = {}) {
       try {
         const snap = readJson(join(p.jobsDir, `${basename(String(taskId || ''))}.json`), null);
         if (!snap || !snap.file || !existsSync(snap.file)) return { ok: false, message: '这个任务的成品不在了，请重新点歌' };
-        const sent = await delivery.sendVoice({ file: snap.file, scene: snap.scene, target: snap.target });
+        const sent = await delivery.sendVoice({ file: snap.file, scene: snap.scene, target: snap.target, passive: true });
         if (sent && sent.dryRun === true) return { ok: false, message: '试运行，没有实际重发' };
         if (!sent || sent.ok !== true) return { ok: false, message: (sent && sent.message) || '重发失败' };
         return { ok: true, message: '已重新发送', id: sent.id };
