@@ -565,7 +565,7 @@
     {
       "id": "novel-writer",
       "name": "小说/人设卡创作",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "description": "个人小说书库、人设卡、章节版本、后台续写、TXT 交付、长文 MP3 朗读与任务恢复",
       "author": "haibiandefengshu",
       "tags": [
@@ -585,15 +585,15 @@
         "runtime": "inprocess"
       },
       "path": "plugins/novel-writer",
-      "sha256": "d6dc524c238790343dfb0193406a827641ae624b7c6f495c2164392a0bc51031",
-      "sha256_v2": "ad24ff5e3eae2e2d93f3cda0f0f0344b28ec6644ff9cee92c7cab8b4d0cacdbc",
+      "sha256": "845cb2e481e4958db27a3a191a38c5e9e145570c81b24bbdf593538c3d1cb864",
+      "sha256_v2": "e0956e3a798550598b71998bdcd642e238c2b908754ed28100bee0f4cb3eadb5",
       "category": "人格与人设",
       "versions": [
         {
-          "version": "1.2.2",
+          "version": "1.2.3",
           "path": "plugins/novel-writer",
-          "sha256": "d6dc524c238790343dfb0193406a827641ae624b7c6f495c2164392a0bc51031",
-          "sha256_v2": "ad24ff5e3eae2e2d93f3cda0f0f0344b28ec6644ff9cee92c7cab8b4d0cacdbc"
+          "sha256": "845cb2e481e4958db27a3a191a38c5e9e145570c81b24bbdf593538c3d1cb864",
+          "sha256_v2": "e0956e3a798550598b71998bdcd642e238c2b908754ed28100bee0f4cb3eadb5"
         },
         {
           "version": "1.2.1",
