@@ -667,8 +667,8 @@ test('T9 页面静态：uiLogTail 存在且 hidden；脚本含 prefetch/logTail/
     if (bind[0] === 'data-role') roles.add(attr(tag, 'data-role'));
   }
   assert.equal(new Set(ids).size, ids.length, '控件 id 不许重复');
-  assert.equal(CONFIG_KEYS.length, 24, 'plugin.json config 应仍 24 键');
-  for (const k of cfgs) assert.ok(CONFIG_KEYS.includes(k), `data-cfg="${k}" 不在 24 键内`);
+  assert.equal(CONFIG_KEYS.length, 28, 'plugin.json config 应仍 28 键');
+  for (const k of cfgs) assert.ok(CONFIG_KEYS.includes(k), `data-cfg="${k}" 不在 28 键内`);
   for (const a of acts) assert.ok(ACTION_IDS.includes(a), `data-act="${a}" 不在九动作内`);
   const rolesMatch = js.match(/const\s+ROLES\s*=\s*\[([^\]]*)\]/);
   assert.ok(rolesMatch, '脚本应有 ROLES 数组');

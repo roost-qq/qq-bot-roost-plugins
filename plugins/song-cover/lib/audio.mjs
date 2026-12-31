@@ -96,13 +96,15 @@ export function medianF0(pcm, rate) {
 
 /** 混音：有伴奏走 amix，清唱只留人声；两者都过 alimiter 防削顶。 */
 export function mixArgs(opts) {
-  const { vocals, inst, vol, iv, out } = opts || {};
+  const { vocals, inst, vol, iv, out, clean } = opts || {};
   const head = ['-y', '-hide_banner', '-loglevel', 'error', '-i', vocals];
   const tail = ['-ac', '2', '-ar', '44100', '-b:a', '192k', out];
-  if (!inst) return [...head, '-af', `volume=${vol},alimiter=limit=0.95`, ...tail];
+  /** S41 实验：混音前给人声加 60 Hz 高通，去掉低频隆隆声（默认由 mixClean 开启）。 */
+  const vocalChain = clean ? `highpass=f=60,volume=${vol}` : `volume=${vol}`;
+  if (!inst) return [...head, '-af', `${vocalChain},alimiter=limit=0.95`, ...tail];
   return [
     ...head, '-i', inst, '-filter_complex',
-    `[0:a]volume=${vol}[v];[1:a]volume=${iv}[i];[v][i]amix=inputs=2:duration=longest,volume=2,alimiter=limit=0.95`,
+    `[0:a]${vocalChain}[v];[1:a]volume=${iv}[i];[v][i]amix=inputs=2:duration=longest,volume=2,alimiter=limit=0.95`,
     ...tail,
   ];
 }

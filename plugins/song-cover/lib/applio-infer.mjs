@@ -13,17 +13,35 @@ const KNOWN_EMBEDDERS = new Set([
   'contentvec', 'spin', 'spin-v2', 'chinese-hubert-base', 'japanese-hubert-base', 'korean-hubert-base',
 ]);
 
-/** 按 .pth 元数据决定 index-rate 与 embedder。 */
-export function inferParams(pthPath, idx) {
+function pickIndexRate(cfg, autoRate) {
+  const custom = Number(cfg && cfg.indexRate);
+  if (!Number.isFinite(custom) || custom <= 0) return autoRate;
+  return Math.min(1, custom);
+}
+
+function pickProtect(cfg) {
+  const n = Number(cfg && cfg.protect);
+  if (!Number.isFinite(n)) return 0.33;
+  return Math.max(0, Math.min(0.5, n));
+}
+
+/** 按 .pth 元数据与配置决定 index-rate、protect、embedder、autotune。 */
+export function inferParams(pthPath, idx, cfg = {}) {
   const meta = readPthMeta(pthPath);
   const hasIdx = Boolean(idx) || meta.embeddedIndex;
-  const rate = meta.architecture === 'hsvc' ? '0.3' : '0.5';
+  const autoRate = meta.architecture === 'hsvc' ? 0.3 : 0.5;
+  const rate = pickIndexRate(cfg, autoRate);
   const embedder = KNOWN_EMBEDDERS.has(meta.embedderModel) ? meta.embedderModel : '';
-  return { indexRate: hasIdx ? rate : '0', embedder };
+  return {
+    indexRate: hasIdx ? String(rate) : '0',
+    embedder,
+    protect: String(pickProtect(cfg)),
+    f0Autotune: Boolean(cfg && cfg.f0Autotune),
+  };
 }
 
 /** 组装 `core.py infer` 参数数组。 */
-export function inferArgs({ input, output, pth, idx, pitch, indexRate, embedder }) {
+export function inferArgs({ input, output, pth, idx, pitch, indexRate, embedder, protect, f0Autotune }) {
   const args = [
     'core.py', 'infer',
     '--input-path', input,
@@ -32,9 +50,10 @@ export function inferArgs({ input, output, pth, idx, pitch, indexRate, embedder 
     '--index-path', idx,
     '--pitch', String(pitch),
     '--index-rate', indexRate,
-    '--protect', '0.33',
+    '--protect', String(protect === undefined ? '0.33' : protect),
     '--f0-method', 'auto',
   ];
+  if (f0Autotune) args.push('--f0-autotune');
   if (embedder) args.push('--embedder-model', embedder);
   args.push('--export-format', 'WAV');
   return args;

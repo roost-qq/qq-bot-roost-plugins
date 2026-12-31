@@ -343,7 +343,7 @@ test('T4 cutSong：44.1 kHz 保留声道、-ss/-t 在 -i 前（不再降成 16k 
 
   // 缓存键前缀已升（S33 v2 → S35 v3）：同参数不同缓存键（旧缓存失效）
   const src = readText(path.join(LIB, 'pipeline.mjs'));
-  assert.ok(src.includes("'v3', eng.id, eng.engine || eng.id"), 'cacheKey 版本应升到 v3');
+  assert.ok(src.includes("'v4', eng.id, eng.engine || eng.id"), 'cacheKey 版本应升到 v4');
   assert.ok(src.includes('architecture: v.architecture || \'\''), 'status().voices 应带 architecture');
 });
 

@@ -416,3 +416,27 @@ test/ui-s27.mjs          # S27：界面改用 python.exe + 可见控制台窗口
 - 版本号升为 **0.9.1**（`plugin.json` 与相关测试断言同步；`index.json` 重建收录）。
 - 合并 S38 改动：AI 侧去掉音色与进度等待（对齐 aurabot）、失败提示固定短句并加固投递、面板新增第 7 标签页「任务与产物」、宿主场景提示给出可复制 `chatId`。
 - 修复「任务与产物」页：任务/产物表格加 `.tablewrap` 横向滚动容器 + `colgroup` 定宽 + 单元格长串换行 + 操作列不换行，解决列被挤成竖排/错位；历史任务支持逐条「删除」和「清空历史」（`job` 动作新增 `op: 'delete-history' | 'clear-history'`，`pipeline.deleteHistory/clearHistory` 以磁盘 `history.json` 为准读写，跨进程不会把已删记录写回）。
+
+## S40（2026-12-31）：被动回复透传 + 发送失败保留快照
+
+- **被动回复**：`lib/delivery.mjs` 的 `sendVoice` 支持透传 `msgId` / `receivedAt` / `eventId` / `passive`；`pipeline.makeRun` 优先用触发消息的 `msgId + receivedAt`，没有时传 `passive: true` 让宿主自动取该会话最近一条用户入站消息；`/sing` 命令把 `msg.msgId` / `msg.at` 传给 `pipeline.request`；重发与失败提示 `/v1/send` 也带 `passive: true`。
+- **发送失败仍可重发**：`jobs/<taskId>.json` 任务快照改为 `produce` 拿到成品后、`sendVoice` 之前写入；发送失败（如群没有 `group_push` 授权）时面板「重发」不再报「成品不在了」。
+- **宿主配合**：`dsh-roost` 的 `/v1/send` 新增被动回复解析（`msgId` / `eventId` / `passive: true`），账本校验同会话、非自己、60 分钟窗口内才按被动处理，被动时跳过 `group_push` 授权检查并透传 `msgId` / `receivedAt` 到 `channel.send` / `sendVoice`。
+- **验证**：新增 `test/ui-s40.mjs`（T1–T4），改坏实证均变红；全量 song-cover 测试套件通过。
+
+## S41（2026-12-31）：质量实验功能
+
+- **RVC / HSVC 参数可调**：新增配置 `indexRate`（默认 0=自动：HSVC 0.3 / RVC 0.5；范围 0–1）、`protect`（默认 0.33；范围 0–0.5）、`f0Autotune`（默认关，开启后传 `--f0-autotune`）。`lib/applio-infer.mjs` 的 `inferParams(pth, idx, cfg)` / `inferArgs` 支持覆盖与夹紧；`applio.convert` 透传配置。
+- **混音清理**：新增配置 `mixClean`（默认开）；开启时 `mixArgs` 在人声链加 `highpass=f=60` 去掉低频隆隆声（无伴奏/有伴奏两条分支都生效）。
+- **SILK 采样率验证**：实测 `silk-wasm` 对 44.1 kHz WAV 编码后按 24 kHz 解码时长与频率正确（1 s/1 kHz 探针），无需额外重采样。
+- **缓存**：缓存键前缀升 `v4`，纳入 `indexRate` / `protect` / `f0Autotune` / `mixClean`，改设置后旧成品不命中。
+- **面板**：声音页「高级」新增 索引混合率、清辅音保护、音高校准（实验）、混音清理（实验）。
+- **验证**：新增 `test/ui-s41.mjs`（T1–T4）；全量测试套件通过。
+
+## 0.9.2（S40–S42）
+
+- 版本号升为 **0.9.2**（`plugin.json` 与相关测试断言同步；`index.json` 重建收录）。
+- **被动回复**（S40）：语音发送、重发与失败提示优先带触发消息的 `msgId` / `receivedAt`，否则传 `passive: true` 由宿主取该会话最近一条用户入站消息；成品快照改在 `sendVoice` 之前写入 `jobs/<taskId>.json`，发送失败后仍可在面板「重发」。宿主配合：`dsh-roost` 的 `/v1/send` 增加账本校验的被动回复解析（同会话、非自己、60 分钟窗口），被动时跳过群 `group_push` 授权检查。
+- **质量实验功能**（S41）：新增配置 `indexRate`（默认 0=自动：HSVC 0.3 / RVC 0.5）、`protect`（默认 0.33）、`f0Autotune`（默认关）、`mixClean`（默认开，人声加 60 Hz 高通）；缓存键升 `v4` 纳入 4 个质量参数；面板「高级」区新增对应控件。
+- **面板修复**（S42）：4 个新控件补默认初始值（0 / 0.33 / 不勾 / 勾选）与说明文案；配置缺键时回退控件默认值（复选框读 `defaultChecked`，避免旧配置缺键时误显勾选）。
+- **验证**：新增 `test/ui-s40.mjs`（T1–T4）、`test/ui-s41.mjs`（T1–T4）；全量测试套件通过。

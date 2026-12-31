@@ -5,7 +5,7 @@
   "serverName": "song-cover",
   "name": "翻唱",
   "description": "点歌翻唱：搜歌、截段、人声分离、Applio 换声、混音编码成语音条发回会话；也可选云端引擎（自定义 HTTP 接口）把整首翻唱交给第三方服务。本地引擎依赖本机 Python 环境，首次使用需一键安装。",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "tags": ["翻唱", "Applio", "语音", "点歌"],
   "transport": "stdio",
   "command": "node",
@@ -35,7 +35,11 @@
     "cloudApiKey": { "type": "string", "label": "云端 API Key", "secret": true, "maxLength": 4096, "hint": "可选；填写后以 Authorization: Bearer 发送。只在本机保存、不回显、不写日志。" },
     "cloudModel": { "type": "string", "label": "云端模型 / 音色名", "default": "", "maxLength": 120, "hint": "随请求发送的 model 字段（云端平台上的模型或音色标识）。" },
     "cloudMode": { "type": "select", "label": "云端模式", "default": "cover", "options": ["cover", "convert"], "hint": "cover=整首翻唱（推荐，免本地 Python）；convert=仅换声（需本地人声分离）。" },
-    "ownerOnly": { "type": "boolean", "label": "限制点歌权限", "default": true, "hint": "翻唱需要助手及以上；开启后仅限主人、管理员或单独授权的用户。" }
+    "ownerOnly": { "type": "boolean", "label": "限制点歌权限", "default": true, "hint": "翻唱需要助手及以上；开启后仅限主人、管理员或单独授权的用户。" },
+    "indexRate": { "type": "number", "label": "索引混合率", "default": 0, "min": 0, "max": 1, "hint": "0=自动（HSVC 0.3 / RVC 0.5）；越大越贴近训练音色，过高可能有杂音。" },
+    "protect": { "type": "number", "label": "清辅音保护", "default": 0.33, "min": 0, "max": 0.5, "hint": "保护气声与齿音不被换声吃掉；0.33 为 Applio 默认。" },
+    "f0Autotune": { "type": "boolean", "label": "音高校准（实验）", "default": false, "hint": "给换声结果加轻度自动校音（Applio --f0-autotune），跑调时更稳。" },
+    "mixClean": { "type": "boolean", "label": "混音清理（实验）", "default": true, "hint": "混音前给人声加 60 Hz 高通，去掉低频隆隆声。" }
   },
   "usage": "用户要点歌、把某首歌换成某个音色唱、试听或查看翻唱进度时，用 song_cover（chatId 必填，翻唱做好后发回该会话）与 song_status。音色模型请只导入你有权使用的；生成的音频不得用于冒充他人或违法用途。也可在面板把引擎切到「云端（自定义 HTTP 接口）」：填好接口地址、模型与模式后整首翻唱上传第三方接口，音频会发往你填写的服务。",
   "ui": {

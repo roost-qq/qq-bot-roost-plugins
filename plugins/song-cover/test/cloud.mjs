@@ -141,18 +141,18 @@ async function waitFor(fn, timeoutMs = 8000) {
 /* ------------------------------------------------------------------ */
 /* T1 清单                                                              */
 /* ------------------------------------------------------------------ */
-test('T1 清单：engine.options 含 cloud；新增 4 键默认值/secret/options 正确；既有 19 键顺序不变；9 actions/0.9.1/scopes 四项', () => {
+test('T1 清单：engine.options 含 cloud；新增 4 键默认值/secret/options 正确；既有 19 键顺序不变；9 actions/0.9.2/scopes 四项', () => {
   const m = MANIFEST;
   assert.deepEqual(m.config.engine.options, ['rvc', 'cloud'], 'S30 起 engine.options 应为 rvc/cloud（svc 已删）');
   assert.deepEqual(m.config.rvcBackend.options, ['applio'], 'S30 起 rvcBackend 只保留 applio');
   const keys = Object.keys(m.config || {});
-  assert.equal(keys.length, 24, `config 应 24 键，实得 ${keys.length}`);
+  assert.equal(keys.length, 28, `config 应 28 键，实得 ${keys.length}`);
   assert.deepEqual(keys.slice(0, 19), [
     'enabled', 'engine', 'rvcBackend', 'svcBackend', 'envRoot', 'pypiMirror', 'rvcVoice', 'svcVoice',
     'pitch', 'autoPitch', 'selfVoice', 'maxVoiceSec', 'clipStart', 'vocalVolume', 'instVolume',
     'timeoutMin', 'keepWork', 'separatorModel', 'neteaseCookie',
   ], '既有 19 键顺序/内容不变');
-  assert.deepEqual(keys.slice(19), ['cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode', 'ownerOnly'], 'S14 新增 4 键 + S34 ownerOnly 顺序固定');
+  assert.deepEqual(keys.slice(19), ['cloudApiUrl', 'cloudApiKey', 'cloudModel', 'cloudMode', 'ownerOnly', 'indexRate', 'protect', 'f0Autotune', 'mixClean'], 'S14 新增 4 键 + S34 ownerOnly + S41 质量实验 4 键顺序固定');
 
   const url = m.config.cloudApiUrl;
   assert.equal(url.type, 'string');
@@ -179,7 +179,7 @@ test('T1 清单：engine.options 含 cloud；新增 4 键默认值/secret/option
   const actions = (m.ui && m.ui.actions) || [];
   assert.equal(actions.length, 9, 'ui.actions 仍 9 个');
   assert.deepEqual(actions.map((a) => a.id), ['status', 'probe', 'install', 'voices', 'search', 'account', 'test', 'job', 'resend'], '九动作顺序不变');
-  assert.equal(m.version, '0.9.1', 'S39 发布版 0.9.1');
+  assert.equal(m.version, '0.9.2', '0.9.2 发布版 0.9.2');
   assert.deepEqual(m.scopes, ['state:read', 'message:write', 'mood:write', 'agent:write'], 'scopes 四项不变');
 });
 
@@ -1127,8 +1127,8 @@ test('T10 面板静态（云端）：engine/preset 含 cloud；cloudFields 控�
     if (bind[0] === 'data-role') roles.add(attr(tag, 'data-role'));
   }
   assert.equal(new Set(ids).size, ids.length, '控件 id 不许重复');
-  assert.equal(CONFIG_KEYS.length, 24);
-  for (const k of cfgs) assert.ok(CONFIG_KEYS.includes(k), `data-cfg="${k}" 不在 23 键配置清单里`);
+  assert.equal(CONFIG_KEYS.length, 28);
+  for (const k of cfgs) assert.ok(CONFIG_KEYS.includes(k), `data-cfg="${k}" 不在 28 键配置清单里`);
   for (const a of acts) assert.ok(ACTION_IDS.includes(a), `data-act="${a}" 不在九动作里`);
   for (const role of roles) {
     assert.match(js, new RegExp(`['"]${role}['"]`), `data-role="${role}" 在脚本里没有带引号字面量`);

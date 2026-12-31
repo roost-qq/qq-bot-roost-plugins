@@ -872,12 +872,12 @@ export default {
     return { ready, parts, message: ready ? 'Applio 环境齐备' : 'Applio 环境未装好，请在面板点「一键安装」' };
   },
 
-  async convert({ input, output, voice, pitch, root, log, timeoutMin }) {
+  async convert({ input, output, voice, pitch, root, log, timeoutMin, cfg }) {
     if (!voice?.files?.pth) throw new Error('没有可用的 RVC 音色模型');
     const idx = voice.files.index || '';
-    const { indexRate, embedder } = inferParams(voice.files.pth, idx);
+    const { indexRate, embedder, protect, f0Autotune } = inferParams(voice.files.pth, idx, cfg);
     const timeoutMs = Math.max(1, Number(timeoutMin) || 20) * 60_000;
-    const args = inferArgs({ input, output, pth: voice.files.pth, idx, pitch, indexRate, embedder });
+    const args = inferArgs({ input, output, pth: voice.files.pth, idx, pitch, indexRate, embedder, protect, f0Autotune });
     await run(pythonOf(root), args, { cwd: join(root, 'Applio'), log, env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, timeoutMs });
     if (!existsSync(output)) throw new Error('RVC 换声没有产出文件，请查看本机日志');
     return output;
